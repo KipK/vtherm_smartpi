@@ -19,7 +19,45 @@ LEGACY_STORAGE_KEY = "versatile_thermostat.smartpi.{}"
 SAVE_DELAY_SEC = 300
 
 
-class SmartPIStateStore:
+async def _skipped() -> None:
+    """Stand-in for a write that is refused."""
+
+
+class _GatedStore:
+    """Write gate of a store: nothing is written before its file has been read.
+
+    An algorithm that has not restored its saved state holds default values;
+    writing them would replace the stored learning. The gate opens when the
+    file has been read (even when it does not exist) and closes for good when
+    the owner is removed, so that a superseded instance cannot overwrite the
+    data of its replacement.
+    """
+
+    _LABEL = "state"
+    _loaded = False
+    _closed = False
+    _warned = False
+
+    @property
+    def writable(self) -> bool:
+        """Whether a write is allowed."""
+        return self._loaded and not self._closed
+
+    def close(self) -> None:
+        """Refuse every later write (the owner is removed)."""
+        self._closed = True
+
+    def _refuse_write(self) -> bool:
+        """Tell whether a write is refused; log it when it is not a removed owner."""
+        if self.writable:
+            return False
+        if not self._closed and not self._warned:
+            self._warned = True
+            _LOGGER.warning("SmartPI %s not written: the saved data has not been read", self._LABEL)
+        return True
+
+
+class SmartPIStateStore(_GatedStore):
     """Load and save the state of one SmartPI algorithm instance."""
 
     def __init__(self, hass: HomeAssistant, safe_name: str) -> None:
@@ -39,13 +77,17 @@ class SmartPIStateStore:
             data = await self._legacy_store.async_load()
             if data is not None:
                 self._hass.async_create_task(self._store.async_save(data))
+        self._loaded = True
         return data
 
     def save_now(self, algo) -> Coroutine[Any, Any, None]:
         """Snapshot the algorithm synchronously and return the coroutine writing it.
 
         An immediate Store.async_save supersedes any pending delayed write.
+        A refused write returns a coroutine that does nothing.
         """
+        if self._refuse_write():
+            return _skipped()
         self._save_due = 0.0
         return self._store.async_save(algo.save_state())
 
@@ -55,6 +97,8 @@ class SmartPIStateStore:
         Store.async_delay_save re-arms its timer on every call, so calling it on
         each control cycle would postpone the write indefinitely.
         """
+        if self._refuse_write():
+            return
         now = time.monotonic()
         if now < self._save_due:
             return
@@ -70,7 +114,7 @@ class SmartPIStateStore:
 HISTORY_STORAGE_KEY = "vtherm_smartpi.{}.tar_learning"
 
 
-class SmartPIRoomHistoryStore:
+class SmartPIRoomHistoryStore(_GatedStore):
     """Load and save the room history (recorded signals and quiet periods) of one thermostat.
 
     The history keeps several days of signals: it has its own store, written
@@ -87,15 +131,21 @@ class SmartPIRoomHistoryStore:
 
     async def async_load(self) -> dict[str, Any] | None:
         """Load the saved learning data."""
-        return await self._store.async_load()
+        data = await self._store.async_load()
+        self._loaded = True
+        return data
 
     def save_now(self, manager) -> Coroutine[Any, Any, None]:
-        """Snapshot the learning data and return the coroutine writing it."""
+        """Snapshot the learning data and return the coroutine writing it (a no-op when refused)."""
+        if self._refuse_write():
+            return _skipped()
         self._save_due = 0.0
         return self._store.async_save(manager.save_state())
 
     def schedule_save(self, manager) -> None:
         """Schedule a debounced write unless one is already pending."""
+        if self._refuse_write():
+            return
         now = time.monotonic()
         if now < self._save_due:
             return

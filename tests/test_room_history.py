@@ -470,6 +470,7 @@ async def test_store_round_trip_keeps_the_history_and_the_periods(hass, week) ->
     m = _manager(week)
     m.quiet_periods(week["last_t"])
     store = SmartPIRoomHistoryStore(hass, "room_history_test", HISTORY_SAVE_DELAY_S)
+    await store.async_load()
     await store.save_now(m)
     loaded = RoomHistoryManager("room", "UTC")
     loaded.set_position(rsim.LAT, rsim.LON)

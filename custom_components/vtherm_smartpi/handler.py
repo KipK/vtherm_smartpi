@@ -54,6 +54,8 @@ class SmartPIHandler:
         """Initialize handler with parent thermostat reference."""
         self._thermostat = thermostat
         self._store: SmartPIStateStore | None = None
+        # Set by remove(): a removed handler neither restores, starts nor writes
+        self._removed = False
         self._history_store: SmartPIRoomHistoryStore | None = None
         self._room_store: SmartPIRoomModelStore | None = None
         self._learning_task = None
@@ -185,6 +187,8 @@ class SmartPIHandler:
         if self._store:
             try:
                 data = await self._store.async_load()
+                if self._removed:
+                    return
                 if data and t.prop_algorithm:
                     t.prop_algorithm.load_state(data)
                     _LOGGER.debug("%s - SmartPI state loaded", t)
@@ -193,7 +197,10 @@ class SmartPIHandler:
         algo = t.prop_algorithm
         if self._history_store and isinstance(algo, SmartPI) and getattr(algo, "room_history", None) is not None:
             try:
-                algo.room_history.load_state(await self._history_store.async_load())
+                data = await self._history_store.async_load()
+                if self._removed:
+                    return
+                algo.room_history.load_state(data)
             except Exception as e:
                 _LOGGER.error("%s - Failed to load SmartPI room history: %s", t, e)
             # The quiet periods need the home position to rule out the sun (validated by the manager)
@@ -203,7 +210,10 @@ class SmartPIHandler:
             algo.room_history.set_dependencies(available)
         if self._room_store and isinstance(algo, SmartPI) and getattr(algo, "room_model", None) is not None:
             try:
-                algo.room_model.load_state(await self._room_store.async_load())
+                data = await self._room_store.async_load()
+                if self._removed:
+                    return
+                algo.room_model.load_state(data)
             except Exception as e:
                 _LOGGER.error("%s - Failed to load SmartPI room model data: %s", t, e)
 
@@ -293,6 +303,8 @@ class SmartPIHandler:
 
     async def async_startup(self):
         """Startup actions."""
+        if self._removed:
+            return
         apply_valve_config_check(self._thermostat, self._valve_linearization_configured)
         # Check if we need to start the periodic recalculation timer
         await self.on_state_changed(True)
@@ -322,6 +334,12 @@ class SmartPIHandler:
                     t.hass.async_create_task(self._room_store.save_now(room))
             except Exception as e:
                 _LOGGER.error("%s - Failed to save SmartPI state: %s", t, e)
+
+        # Nothing of this instance is written after its final save: the replacement owns the files
+        self._removed = True
+        for store in (self._store, self._history_store, self._room_store):
+            if store is not None:
+                store.close()
 
         self._stop_learning_tasks()
         self._stop_recalc_timer()
@@ -649,7 +667,7 @@ class SmartPIHandler:
     def _start_recalc_timer(self):
         """Start the periodic recalculation timer."""
         t = self._thermostat
-        if self._recalc_timer_remove:
+        if self._recalc_timer_remove or self._removed:
             return
 
         async def _recalc_callback(now):

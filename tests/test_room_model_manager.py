@@ -281,6 +281,7 @@ def test_persistence_round_trip(mass_manager) -> None:
 async def test_store_round_trip(hass, mass_manager) -> None:
     m, _ = mass_manager
     store = SmartPIRoomModelStore(hass, "room_store_test", RM_SAVE_DELAY_S)
+    await store.async_load()
     await store.save_now(m)
     loaded = RoomModelManager("room", "UTC", m._history)
     loaded.load_state(await store.async_load())
@@ -549,15 +550,15 @@ async def test_handler_feeds_saves_and_loads_the_room_model() -> None:
     with patch("custom_components.vtherm_smartpi.handler.async_dispatcher_send"):
         await handler.control_heating(force=False)
     handler._room_store.schedule_save.assert_called_once_with(algo.room_model)
-    handler.remove()
-    handler._room_store.save_now.assert_called_once_with(algo.room_model)
-    for call in thermostat.hass.async_create_task.call_args_list:
-        call.args[0].close()
     state = algo.room_model.save_state()
     handler._room_store.async_load = AsyncMock(return_value=state)
     with patch.object(algo.room_model, "load_state") as load:
         await handler.async_added_to_hass()
     load.assert_called_once_with(state)
+    handler.remove()
+    handler._room_store.save_now.assert_called_once_with(algo.room_model)
+    for call in thermostat.hass.async_create_task.call_args_list:
+        call.args[0].close()
 
 
 def test_room_model_exclusion_names_the_window_that_turns_the_heater_off() -> None:

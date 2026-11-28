@@ -37,6 +37,10 @@ Changes since 0.6.7. Configurations and states saved by 0.6.x load as they are: 
 - Changed values: during a heating cut above the setpoint `control.mode` is `heating cut above the setpoint` and the published errors follow the room; with the direct start, before the first model, the sensor state is `learning_pulses`, `control.phase` `Learning` and `learning.stage` `measurement pulses`.
 - Documentation and cards: two names only, dead time and emitter lag, with a glossary; the Markdown cards show the response model.
 
+### Fixes
+
+- The learned state is no longer lost when the thermostat is reloaded while Home Assistant starts. A thermostat removed before it had read its saved data (for example a reload requested by another integration at startup) used to replace the saved data with its default values. Nothing is written before the saved data has been read, nothing is written after the thermostat is removed, and a removed thermostat no longer finishes its startup.
+
 ### Upgrade from 0.6.x
 
 - The response model starts from the saved dead time and emitter lag (`previous version`, provisional) until its first measured event.

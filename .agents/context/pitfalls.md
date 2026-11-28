@@ -60,6 +60,7 @@ unless they start with `tests/`. Format: symptom/trap -> why -> what to do.
 ## Persistence and restart
 
 - `state_store.py`: `STORAGE_KEY` with legacy fallback `LEGACY_STORAGE_KEY` (migrated on load; removing it loses learning of existing installs). `Store.async_delay_save` re-arms on every call: never call it per tick; use `SmartPIStateStore.schedule_save` (own deadline). The room history and the room model use their own stores and delays. The history store keeps the storage key suffix `.tar_learning` (existing installs); do not rename it.
+- Never write a store before its `async_load` completed, nor after `remove()`: the stores refuse it (`_GatedStore`); a new write path must go through them, not through the raw HA `Store`.
 - Algorithm state belongs in `SmartPI.save_state/load_state` (nested, versioned), not ad hoc in the handler. Loaders must tolerate obsolete keys (e.g. old restart contexts).
 - Time conversion: `convert_monotonic_to_wall_ts`/`convert_wall_to_monotonic_ts` are DEADLINE helpers (expired -> None); past events use `monotonic_to_wall_ts`/`wall_to_monotonic_ts`, whose result can be negative after a host reboot: compare to `None`, never to zero (`smartpi/timestamp_utils.py`).
 - Monotonic timestamps are cleared in OFF and cannot measure downtime: prolonged-OFF expiry uses persisted `last_active_wall_ts` from the last valid active tick; OFF calculations must not refresh it.
