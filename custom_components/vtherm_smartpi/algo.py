@@ -1867,7 +1867,9 @@ class SmartPI:
             t_int_clean = current_temp
 
         # --- 2. Update Time Tracking ---
-        dt_min, _resumed_from_off, _startup_first_run, resume_hold_source = self._update_time_tracking(now)
+        dt_min, resumed_from_off, _startup_first_run, resume_hold_source = self._update_time_tracking(now)
+        if resumed_from_off:
+            self._anticipation.restart(now)
 
         # --- 3. Setpoint Management ---
         # Measurement pulses (direct start or calibration): the command of a pulse replaces the PI.
@@ -1877,7 +1879,7 @@ class SmartPI:
         anticipating = not self.command_is_on_off
         anticipation_c = self._anticipation.apply(correction_c(
             self.anticipation_horizon(hvac_mode).seconds if anticipating else 0.0,
-            now, current_temp, target_temp, self.learn_win.temperatures.raw, anticipating,
+            now, current_temp, target_temp, self.learn_win.temperatures.raw, anticipating, self._anticipation.since,
         ), self.deadband_mgr.in_deadband)
         setpoint_changed, error_i, error_p, old_target_temp = self._manage_setpoint(
             target_temp, current_temp, hvac_mode, anticipation_c,

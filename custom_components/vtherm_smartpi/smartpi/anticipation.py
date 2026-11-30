@@ -78,6 +78,7 @@ def correction_c(
     target_temp: float | None,
     tin_history: Iterable[Tuple[float, float]],
     active: bool,
+    since: float | None = None,
 ) -> float:
     """Return the correction (°C) added to the measured temperature for the P and I errors.
 
@@ -88,6 +89,10 @@ def correction_c(
     sensor step into a large correction). It is 0 when the horizon
     is 0, when ``active`` is false (the caller passes the stable phase),
     with fewer than 3 samples, or when the samples span less than half of the window.
+    Samples older than ``since`` (the restart of the emitter after a stop) are not
+    read: the fall of the room while the emitter was stopped (an open door or window,
+    a power shedding) is not a response of the room to the command, so the
+    correction stays 0 until half of a window has been measured since the restart.
 
     The correction c is then multiplied by w = clamp(2 - e / c, 0, 1), e being the
     raw error to the target (target - measured temperature): w is 0 when the room
@@ -97,7 +102,8 @@ def correction_c(
     if horizon_s <= 0.0 or not active:
         return 0.0
     window = min(max(ANTICIPATION_MIN_WINDOW_S, horizon_s), ANTICIPATION_MAX_WINDOW_S)
-    points = [(t, v) for t, v in tin_history if now - window <= t <= now]
+    start = now - window if since is None else max(now - window, since)
+    points = [(t, v) for t, v in tin_history if start <= t <= now]
     if not points or points[-1][0] < now:
         points.append((now, float(current_temp)))  # the current tick is not in the history yet
     if len(points) < 3 or points[-1][0] - points[0][0] < 0.5 * window:
@@ -127,20 +133,28 @@ class DeadbandGate:
     step at the entry; from then on it is 0 until the room leaves the deadband: a
     room settled at its setpoint is not approaching it, and a small quick move of
     the sensor would otherwise be extrapolated over the whole horizon.
-    ``in_deadband`` is the state the previous calculation left. The state is not
-    persisted.
+    ``in_deadband`` is the state the previous calculation left. It also keeps
+    ``since``, the time the emitter restarted after a stop (``correction_c``). The
+    state is not persisted.
     """
 
     def __init__(self) -> None:
         self.settled = False
         self.previous = 0.0
         self.value = 0.0
+        self.since: float | None = None
 
     def reset(self) -> None:
-        """Forget the settled mark and the previous correction."""
+        """Forget the settled mark, the previous correction and the restart time."""
         self.settled = False
         self.previous = 0.0
         self.value = 0.0
+        self.since = None
+
+    def restart(self, now: float) -> None:
+        """The emitter restarts after a stop (off, window, power shedding, heating unavailable): the slope is read
+        from ``now`` on."""
+        self.since = float(now)
 
     def apply(self, correction: float, in_deadband: bool) -> float:
         """Return the correction to use for this calculation."""

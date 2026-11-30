@@ -28,12 +28,19 @@ when the measurement event of the pulse is closed.
 The events of the calibration pulses are read like those of the start (smartpi/event_reading.py) but apart from them:
 two agreeing readings give the calibration reading (heating rate, loss coefficient, emitter lag). When the calibration
 ends on that reading, the heating rate and the loss coefficient are compared with the values in force in the mode of
-the calibration (``in_force``, with the anticipation horizon in use, published beside the emitter lag of the reading)
-and corrected only when the value in force is off the reading by more than ``CALIBRATION_CORRECT_REL`` of the reading
-(the reading is the estimate of the truth; ``corrections``):
+the calibration (``in_force``, with the anticipation horizon in use, published beside the emitter lag of the reading);
+a quantity off the reading by more than ``CALIBRATION_CORRECT_REL`` of the reading is a candidate (``corrections``).
 
-- the heating rate: the channel of the mode restarts and the reading stands as its starting value until the learning
-  publishes its own (smartpi/starting_values.py);
+- The heating rate (``heating_rate_decision``). The two readings of one calibration share the conditions of one day,
+  so a reading alone never overrides the learning's own measures, and nothing the learning measured is erased:
+  - the learning has no measure of its own yet: the reading stands as the starting value until the learning publishes
+    its own (smartpi/starting_values.py);
+  - the learning has measures: the reading must be confirmed by at least ``CALIBRATION_OWN_RECENT`` of its own recent
+    measures (its last ``CALIBRATION_OWN_RECENT`` accepted ones and its drift candidates) within
+    ``CALIBRATION_CORRECT_REL`` of the reading. Confirmed, it stands as the starting value while the learning has not
+    published, or, once it has, the confirming drift candidates join the history and the gate of the learning recenters
+    on the confirming measures (``ABEstimator.confirm_a``), so that the measures of the new regime are accepted and
+    ``a`` moves as they arrive. Not confirmed, the value in force is kept and the reading is only published;
 - the loss coefficient is read and published, not corrected (the reading of a pulse is biased in a room with heavy
   walls). With ``CALIBRATION_CORRECT_B`` and when the two readings' own values agree within the agreement margin of
   the readings, it is corrected: the channel restarts and the reading stands until the learning's own time constant
@@ -43,9 +50,6 @@ The emitter lag is corrected by the response model itself (smartpi/response_mode
 the events of the calibration and, when two of them agree and their emitter lag is off the one it published before
 them by more than ``CALIBRATION_CORRECT_REL``, they replace the history of the mode; the horizon, the near band and the
 learning read that model.
-
-With ``CALIBRATION_SKIP_WHEN_OWN_AGREE``, a quantity is not corrected while the learning's own recent measures agree
-with the value in force (no drift candidate and the last ``CALIBRATION_OWN_RECENT`` measures within the threshold).
 
 A calibration ends when two of its readings agree, when its pulses are done and their readings have ended, or
 ``CALIBRATION_MAX_S`` after its first calculation (the end is checked during a guard cut too). When that end comes
@@ -93,8 +97,14 @@ CALIBRATION_MIN_INTERVAL_S = 24.0 * 3600.0   # the automatic calibration waits t
 # Correction of the model by an agreeing calibration reading
 CALIBRATION_CORRECT_REL = 0.30               # a quantity is corrected when the value in force is off the reading by more than this share of it
 CALIBRATION_CORRECT_B = False                # True: the loss coefficient is corrected too (False: published only)
-CALIBRATION_SKIP_WHEN_OWN_AGREE = False      # True: no correction while the learning's recent measures agree with it
-CALIBRATION_OWN_RECENT = 3                   # recent measures of the learning read by that rule
+CALIBRATION_OWN_RECENT = 3                   # own recent measures of the learning that must confirm a heating rate reading
+
+# Decision on the heating rate at the end of a calibration whose readings agree (published in plain words)
+DECISION_CLOSE = "kept: close to the reading"
+DECISION_STANDS = "corrected: no learned value yet"
+DECISION_MOVING = "moving: confirmed by the learning"
+DECISION_NOT_CONFIRMED = "kept: not confirmed by the learning"
+_DECISIONS = (DECISION_CLOSE, DECISION_STANDS, DECISION_MOVING, DECISION_NOT_CONFIRMED)
 
 # Limits of the calibration pulses (the pulses of the learning stage keep those of smartpi/measure_pulse.py)
 CALIBRATION_START_OVER_C = 0.2               # a pulse may start up to this far past the setpoint
@@ -174,24 +184,40 @@ def _differs(value: float, reference: float) -> bool:
     return abs(value - reference) > CALIBRATION_CORRECT_REL * abs(reference)
 
 
-def own_measures_agree(history: Iterable[float], drift_buffer: Iterable[Any], in_force: float) -> bool:
-    """True when the learning's own recent measures agree with the value in force: no drift candidate and the last
-    ``CALIBRATION_OWN_RECENT`` measures within ``CALIBRATION_CORRECT_REL`` of it."""
-    recent = list(history)[-CALIBRATION_OWN_RECENT:]
-    return (not list(drift_buffer) and len(recent) == CALIBRATION_OWN_RECENT
-            and all(not _differs(abs(v), abs(in_force)) for v in recent))
+def confirms(value: float, reading: float) -> bool:
+    """True when an own measure of the learning (signed) lies within ``CALIBRATION_CORRECT_REL`` of the reading."""
+    return not _differs(abs(value), abs(reading))
 
 
-def corrections(reading: dict[str, Any], in_force: dict[str, float], own_agree: dict[str, bool]) -> list[str]:
-    """Quantities of the agreeing ``reading`` to correct: those whose value ``in_force`` is off the reading by more than
-    ``CALIBRATION_CORRECT_REL`` of the reading (``b`` also needs the two readings to agree on it)."""
-    skip = own_agree if CALIBRATION_SKIP_WHEN_OWN_AGREE else {}
+def confirming_measures(recent: Iterable[float], candidates: Iterable[float], reading: float) -> list[float]:
+    """The learning's own recent measures that confirm ``reading``: among its last ``CALIBRATION_OWN_RECENT`` accepted
+    measures (``recent``, oldest first) and its drift candidates."""
+    last = list(recent)[-CALIBRATION_OWN_RECENT:]
+    return [v for v in [*last, *candidates] if confirms(v, reading)]
+
+
+def heating_rate_decision(off: bool, own_measures: bool, published: bool, confirming: int) -> str:
+    """Decision on the heating rate of an agreeing reading: ``off`` when the value in force is off the reading
+    (``corrections``), ``own_measures`` when the learning has measured the heating rate, ``published`` when it has
+    published its own, ``confirming`` the count of its own measures that confirm the reading."""
+    if not off:
+        return DECISION_CLOSE
+    if not own_measures:
+        return DECISION_STANDS
+    if confirming < CALIBRATION_OWN_RECENT:
+        return DECISION_NOT_CONFIRMED
+    return DECISION_MOVING if published else DECISION_STANDS
+
+
+def corrections(reading: dict[str, Any], in_force: dict[str, float]) -> list[str]:
+    """Quantities of the agreeing ``reading`` whose value ``in_force`` is off the reading by more than
+    ``CALIBRATION_CORRECT_REL`` of the reading (``b`` also needs its switch and the two readings to agree on it). The
+    heating rate is then corrected only as ``heating_rate_decision`` says."""
     out = []
-    if _differs(in_force["a"], float(reading["a_per_min"])) and not skip.get("a"):
+    if _differs(in_force["a"], float(reading["a_per_min"])):
         out.append("a")
     b = reading.get("b_per_min")
-    if (CALIBRATION_CORRECT_B and b is not None and reading.get("b_agree") and _differs(in_force["b"], float(b))
-            and not skip.get("b")):
+    if CALIBRATION_CORRECT_B and b is not None and reading.get("b_agree") and _differs(in_force["b"], float(b)):
         out.append("b")
     return out
 
@@ -223,6 +249,7 @@ class Calibration:
         self.automatic = False                       # started by SmartPI itself (smartpi/auto_calibration.py)
         self.interruptions: list[dict[str, Any]] = []   # pulses interrupted: {"reason": plain words, "wall": epoch s}
         self.corrected: list[str] = []
+        self.decision_a: str | None = None           # heating_rate_decision of the last agreeing reading
         self.in_force: dict[str, float] | None = None
         self._seen: dict[str, int] = {}   # dead-time samples the estimator had added at the last look (runtime)
         self.report: dict[str, Any] | None = None   # end report waiting to be taken (runtime)
@@ -328,7 +355,7 @@ class Calibration:
             "automatic": self.automatic, "interruptions": list(self.interruptions),
         }
         if self.in_force is not None:
-            saved.update(in_force=dict(self.in_force), corrected=list(self.corrected))
+            saved.update(in_force=dict(self.in_force), corrected=list(self.corrected), decision_a=self.decision_a)
         return saved
 
     def load(self, saved: object, legacy: object = None) -> None:
@@ -361,6 +388,8 @@ class Calibration:
             self.in_force = {q: float(in_force[q]) for q in ("a", "b", "lag_s")}
             corrected = saved.get("corrected")
             self.corrected = [q for q in QUANTITIES if isinstance(corrected, list) and q in corrected]
+            decision = saved.get("decision_a")
+            self.decision_a = decision if decision in _DECISIONS else None
         if saved.get("in_progress") is not True:
             if self.result == RESULT_IN_PROGRESS:
                 self.result = RESULT_CANCELLED
@@ -389,6 +418,7 @@ class Calibration:
             "in_force_b": None if not in_force else round(in_force["b"], 6),
             "in_force_lag_s": None if not in_force else round(in_force["lag_s"]),
             "corrected": [_WORDS[q] for q in self.corrected],
+            "heating_rate_decision": self.decision_a,
             "automatic": self.automatic,
             "interruptions": self._public_interruptions(),
         }

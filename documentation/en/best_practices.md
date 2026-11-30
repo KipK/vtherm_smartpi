@@ -60,6 +60,7 @@ For it to succeed:
 
 - choose a time when **the setpoint will not change for several hours**; at night, at the night setpoint, works well;
 - **do not turn off the thermostat** and do not pause the learning during that time;
+- avoid unmeasured heat losses or gains during the pulses (a door to a cold room left open, guests, a fireplace): both pulses would be biased alike. A heating rate the learning has already measured is changed only when its own recent measures confirm the reading; otherwise the reading is only published (`calibration.heating_rate_decision`);
 - the result appears in the diagnostics card (`calibration.result`). If a pulse is interrupted or the calibration fails, a Home Assistant notification gives the reason; you can request a new calibration right away.
 
 ## When to reset the learning

@@ -20,6 +20,10 @@ from custom_components.vtherm_smartpi.smartpi.calibration import (
     CALIBRATION_MIN_INTERVAL_S,
     CALIBRATION_REST_EXTRA_S,
     CALIBRATION_STEP_MAX_S,
+    DECISION_CLOSE,
+    DECISION_MOVING,
+    DECISION_NOT_CONFIRMED,
+    DECISION_STANDS,
     REQUEST_IN_PROGRESS,
     REQUEST_LEARNING_STAGE,
     REQUEST_OFF,
@@ -34,6 +38,7 @@ from custom_components.vtherm_smartpi.smartpi.calibration import (
     fall_rate,
     pulse_limits,
 )
+from custom_components.vtherm_smartpi.smartpi.ab_drift import DriftCandidate
 from custom_components.vtherm_smartpi.smartpi.const import CALIBRATION_MAX_S, FreezeReason, GovernanceDecision, SmartPIPhase
 from custom_components.vtherm_smartpi.smartpi.measure_pulse import PULSE_MAX_COUNT, MeasurePulse
 
@@ -507,19 +512,113 @@ def _agree(algo: SmartPI, clock: _Clock, room: _Room, a=A_ROOM, b=B_ROOM, lag=48
     assert _calibration(algo)["result"] == RESULT_AGREED
 
 
+def _no_own_heating_rate(algo: SmartPI, collected: list[float] | None = None) -> None:
+    """The learning has not published its own heating rate: the value in force stands as a starting value, with the
+    measures ``collected`` so far (none by default)."""
+    est = algo.est
+    est.a_meas_hist.clear()
+    est._a_obs_hist.clear()
+    est._a_hat_hist.clear()
+    est.a_meas_hist.extend(collected or [])
+    est.learn_ok_count_a = 0
+    est.start.stand("a", est.a)
+
+
 @pytest.mark.parametrize("start", ["bootstrap", "direct"])
-def test_a_heating_rate_more_than_30_percent_off_is_corrected_and_stands_until_the_learning_has_its_own(clock, start):
+def test_without_own_measures_a_heating_rate_more_than_30_percent_off_stands_until_the_learning_has_its_own(clock, start):
     algo = _modelled(start)
     room = _Room(algo, clock)
     room.run(5)
+    _no_own_heating_rate(algo)
     ramp = algo.est.ramp_count
     _agree(algo, clock, room, a=0.08)
     cal = _calibration(algo)
     assert cal["corrected"] == ["heating rate"] and cal["in_force_a"] == A_ROOM and cal["reading_a"] == 0.08
+    assert cal["heating_rate_decision"] == DECISION_STANDS
     assert algo.est.a == pytest.approx(0.08) and algo.est.start.standing("a") and algo.est.start.value("a") == 0.08
     assert len(algo.est.a_meas_hist) == 0 and algo.est.learn_ok_count_a == 0
-    assert algo.est.ramp_count >= ramp            # the restart of the channel does not lower the ramp
+    assert algo.est.ramp_count >= ramp            # a correction does not lower the ramp
     assert algo.phase == SmartPIPhase.STABLE
+
+
+def test_the_measures_collected_before_the_first_publication_are_kept_and_must_confirm_the_reading(clock):
+    algo = _modelled("direct")
+    room = _Room(algo, clock)
+    room.run(5)
+    _no_own_heating_rate(algo, collected=[0.078, 0.079, 0.081])
+    _agree(algo, clock, room, a=0.08)
+    assert _calibration(algo)["heating_rate_decision"] == DECISION_STANDS
+    assert list(algo.est.a_meas_hist) == [0.078, 0.079, 0.081] and algo.est.start.value("a") == 0.08
+    other = _modelled("direct")
+    room = _Room(other, clock)
+    room.run(5)
+    _no_own_heating_rate(other, collected=[0.05, 0.051, 0.049])
+    clock.advance(CALIBRATION_MIN_INTERVAL_S)
+    _agree(other, clock, room, a=0.08)
+    assert _calibration(other)["heating_rate_decision"] == DECISION_NOT_CONFIRMED
+    assert other.est.a == A_ROOM and list(other.est.a_meas_hist) == [0.05, 0.051, 0.049]
+
+
+def test_a_reading_the_learnings_own_measures_do_not_confirm_changes_nothing(clock):
+    """Two agreeing pulses of one disturbed day read half the heating rate of a settled learning: the value in force
+    and its history stay, the reading is only published."""
+    algo = _modelled(a=0.039)
+    room = _Room(algo, clock)
+    room.run(5)
+    est = algo.est
+    before = (est.a, list(est.a_meas_hist), est.learn_ok_count_a, est.a_drift.state)
+    _agree(algo, clock, room, a=0.0186)
+    cal = _calibration(algo)
+    assert cal["heating_rate_decision"] == DECISION_NOT_CONFIRMED and cal["corrected"] == []
+    assert cal["reading_a"] == 0.0186 and cal["in_force_a"] == 0.039
+    assert (est.a, list(est.a_meas_hist), est.learn_ok_count_a, est.a_drift.state) == before
+    assert not est.start.standing("a")
+
+
+def test_a_reading_confirmed_by_the_learnings_own_measures_moves_the_learning_without_erasing_it(clock):
+    """Drift candidates of the learning confirm the reading: they join the history, nothing is erased, no value is
+    imposed, and the gate of the learning recenters on them so that the measures of the new regime are accepted."""
+    fresh = _modelled()
+    outlier = fresh.est._process_param_measure(name="a", value=0.077, history=fresh.est.a_meas_hist,
+                                               drift_channel=fresh.est.a_drift, min_collect_count=5, allow_drift=True,
+                                               seq=1)
+    assert not outlier.accepted                   # without the calibration, a measure of the new regime is an outlier
+    algo = _modelled()
+    room = _Room(algo, clock)
+    room.run(5)
+    est = algo.est
+    old, count = list(est.a_meas_hist), est.learn_ok_count_a
+    for seq in (101, 102, 103):
+        est.a_drift.drift_buffer.append(DriftCandidate(value=0.075, seq=seq, side=1))
+    est.a_drift.state = "DRIFT_SUSPECTED"
+    _agree(algo, clock, room, a=0.08)
+    cal = _calibration(algo)
+    assert cal["heating_rate_decision"] == DECISION_MOVING and cal["corrected"] == []
+    assert list(est.a_meas_hist) == (old + [0.075] * 3)[-31:]
+    assert est.learn_ok_count_a == count + 3 and not est.start.standing("a")
+    assert est.a == pytest.approx(A_ROOM)         # the weighted median of the history: nothing imposed yet
+    assert est.a_drift.state == "RECENTERING" and est.a_drift.virtual_center == pytest.approx(0.075)
+    delta = TARGET - T_EXT
+    for _ in range(13):                           # measures of the new regime (a = 0.077) are accepted ...
+        est.learn(0.077 - est.b * delta, 1.0, TARGET, T_EXT)
+        assert est.diag_a_last_reason in ("ACCEPTED_BY_RECENTERING", "RECENTERING_FINISHED")
+    assert est.a_drift.state == "NORMAL"          # ... until they hold the median of the history
+    assert est.a == pytest.approx(0.077, abs=1e-6)
+    assert list(est.a_meas_hist).count(A_ROOM) == 15   # the older history is still there
+    est.learn(0.077 - est.b * delta, 1.0, TARGET, T_EXT)
+    assert est.diag_a_last_reason == "NORMAL_ACCEPT"
+
+
+def test_the_heating_rate_decision_reads_the_learnings_own_recent_measures():
+    decide, confirming = calibration_module.heating_rate_decision, calibration_module.confirming_measures
+    assert decide(False, True, True, 0) == DECISION_CLOSE
+    assert decide(True, False, False, 0) == DECISION_STANDS
+    assert decide(True, True, True, 2) == DECISION_NOT_CONFIRMED
+    assert decide(True, True, True, 3) == DECISION_MOVING
+    assert decide(True, True, False, 3) == DECISION_STANDS
+    assert confirming([0.05] * 28 + [0.075] * 3, [], 0.08) == [0.075] * 3
+    assert confirming([0.075] * 3 + [0.05] * 3, [0.07], 0.08) == [0.07]   # the last three accepted ones only
+    assert confirming([-0.075] * 3, [], 0.08) == [-0.075] * 3              # cooling: signed measures, magnitudes compared
 
 
 def test_a_heating_rate_within_30_percent_is_not_corrected(clock):
@@ -528,6 +627,7 @@ def test_a_heating_rate_within_30_percent_is_not_corrected(clock):
     room.run(5)
     _agree(algo, clock, room, a=0.06)
     assert _calibration(algo)["corrected"] == [] and algo.est.a == A_ROOM and not algo.est.start.standing("a")
+    assert _calibration(algo)["heating_rate_decision"] == DECISION_CLOSE
     assert _calibration(algo)["in_force_a"] == A_ROOM
 
 
@@ -536,6 +636,7 @@ def test_the_heating_rate_of_cooling_is_corrected_with_its_sign(clock):
     room = _Room(algo, clock)
     room.mode = VThermHvacMode_COOL
     room.run(5)
+    _no_own_heating_rate(algo)
     _agree(algo, clock, room, a=0.08, mode="cool")
     assert _calibration(algo)["corrected"] == ["heating rate"] and algo.est.a == pytest.approx(-0.08)
 
@@ -562,23 +663,11 @@ def test_the_loss_coefficient_is_read_and_published_but_not_corrected(clock):
     algo = _modelled()
     room = _Room(algo, clock)
     room.run(5)
+    _no_own_heating_rate(algo)
     _agree(algo, clock, room, a=0.08, b=2.0 * B_ROOM)
     cal = _calibration(algo)
     assert cal["corrected"] == ["heating rate"] and algo.est.b == B_ROOM and not algo.est.start.standing("b")
     assert cal["reading_b"] == round(2.0 * B_ROOM, 6) and cal["in_force_b"] == B_ROOM
-
-
-def test_the_fallback_switch_keeps_a_value_the_learnings_own_measures_agree_with(clock, monkeypatch):
-    monkeypatch.setattr(calibration_module, "CALIBRATION_SKIP_WHEN_OWN_AGREE", True)
-    algo = _modelled()
-    room = _Room(algo, clock)
-    room.run(5)
-    _agree(algo, clock, room, a=0.08)
-    assert _calibration(algo)["corrected"] == [] and algo.est.a == A_ROOM
-    algo.est.a_meas_hist.extend([0.075] * 3)          # the learning's own measures now contradict the value in force
-    clock.advance(CALIBRATION_MIN_INTERVAL_S)
-    _agree(algo, clock, room, a=0.08)
-    assert _calibration(algo)["corrected"] == ["heating rate"]
 
 
 def test_the_emitter_lag_of_the_reading_is_published_not_corrected_by_the_calibration(clock):
@@ -601,6 +690,7 @@ def test_the_command_stays_continuous_at_a_correction(clock):
     algo = _modelled()
     room = _Room(algo, clock)
     room.run(360)                                 # the PI settles with its feed-forward
+    _no_own_heating_rate(algo)
     before = algo.on_percent
     ff_before = algo._last_ff_result.u_ff1
     _agree(algo, clock, room, a=0.08)
@@ -616,6 +706,7 @@ def test_corrected_values_survive_a_restart(clock, monkeypatch):
     room = _Room(algo, clock)
     room.run(5)
     assert not algo.est.start.handed              # nothing was handed over by the readings of the start
+    _no_own_heating_rate(algo)
     _agree(algo, clock, room, a=0.08, b=2.0 * B_ROOM)
     state = json.loads(json.dumps(algo.save_state()))
     other = _learned(saved_state=state)
@@ -624,14 +715,16 @@ def test_corrected_values_survive_a_restart(clock, monkeypatch):
     assert est.start.standing("b") and est.b == 2.0 * B_ROOM and est.start.corrected == {"a", "b"}
     cal = other.get_published_diagnostics()["calibration"]
     assert cal["corrected"] == ["heating rate", "loss coefficient"] and cal["in_force_a"] == A_ROOM
-    assert cal["last_request"] == REQUEST_STARTED
+    assert cal["heating_rate_decision"] == DECISION_STANDS and cal["last_request"] == REQUEST_STARTED
 
 
 def test_a_learning_reset_drops_the_corrections(clock):
     algo = _modelled("direct")
     room = _Room(algo, clock)
     room.run(5)
+    _no_own_heating_rate(algo)
     _agree(algo, clock, room, a=0.08, lag=2400.0)
+    assert algo.est.start.standing("a")
     algo.reset_learning()
     assert not algo.est.start.standing("a")
 
@@ -640,9 +733,9 @@ def test_the_threshold_is_relative_to_the_reading():
     """A heating rate in force 34 % over the reading is corrected, although it is only 25 % off the value in force."""
     reading = {"a_per_min": 0.0331, "b_per_min": None, "lag_s": 300.0, "b_agree": False}
     in_force = {"a": 0.0443, "b": 0.0007, "lag_s": 300.0}
-    assert "a" in calibration_module.corrections(reading, in_force, {})
+    assert "a" in calibration_module.corrections(reading, in_force)
     in_force["a"] = 0.0420   # 27 % over the reading: left as it is
-    assert "a" not in calibration_module.corrections(reading, in_force, {})
+    assert "a" not in calibration_module.corrections(reading, in_force)
 
 
 # -- the end of a calibration, the learning and the integral around its pulses ------------------------------------------
@@ -663,6 +756,7 @@ def _keep(algo: SmartPI, clock: _Clock, a: float) -> None:
 
 def test_an_end_during_the_heating_step_lets_the_pulse_stop_and_the_calibration_ends_with_it(clock):
     algo, room = _cal_heating(clock)
+    _no_own_heating_rate(algo)
     _keep(algo, clock, 0.08)
     room.tick()
     pulse = algo._start.pulse
@@ -734,6 +828,7 @@ def _correction_away_from_the_setpoint(clock, corrected: bool) -> dict:
     room.run(360)
     room.temp -= 0.6
     room.run(3)
+    _no_own_heating_rate(algo)
     algo.force_calibration()
     room.tick()
     if corrected:

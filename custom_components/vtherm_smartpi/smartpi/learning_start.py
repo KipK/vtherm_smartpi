@@ -33,6 +33,7 @@ its response model to the learning window. Times are monotonic seconds, as ``Sma
 from __future__ import annotations
 
 import logging
+import statistics
 import time
 from datetime import datetime
 from typing import Any
@@ -40,12 +41,16 @@ from typing import Any
 from ..const import LEARNING_START_BOOTSTRAP, LEARNING_START_DIRECT, LEARNING_STARTS
 from ..hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT
 from .calibration import (
+    DECISION_MOVING,
+    DECISION_STANDS,
     REQUEST_STARTED,
     RESULT_AGREED,
     RESULT_CANCELLED,
     Calibration,
+    confirming_measures,
+    confirms,
     corrections,
-    own_measures_agree,
+    heating_rate_decision,
     pulse_limits,
 )
 from .auto_calibration import AutoCalibration
@@ -310,7 +315,7 @@ class LearningStart:
         if hvac_mode not in (VThermHvacMode_HEAT, VThermHvacMode_COOL):
             return
         mode, wall, cal = str(hvac_mode), time.time(), self.calibration
-        self.auto.observe(wall, mode, self.model.event_count(mode) == 0 and self.model.values(mode) is not None)
+        self.auto.observe(wall, mode, self.model.carried(mode))
         position = self.model_reading.position
         if (learning_stage or position is None or self._blocked() or cal.in_progress or cal.too_soon()
                 or getattr(self._owner, "_last_restart_reason", None) == "off" or not self.auto.due(wall, mode)):
@@ -419,25 +424,32 @@ class LearningStart:
         _LOGGER.info("%s - Calibration ended: %s (corrected: %s)", self._name, result, ", ".join(cal.corrected) or "none")
 
     def _correct(self, reading: dict[str, Any], mode: str) -> None:
-        """Compare the agreeing reading with the values in force in ``mode`` and apply the corrections (rule in
-        smartpi/calibration.py). The step of the learned holding power is moved into the integral at the next
-        regulation calculation (a change of Kp is not moved into it), and the feed-forward ramp keeps its count."""
+        """Compare the agreeing reading with the values in force in ``mode`` and apply the corrections (rules in
+        smartpi/calibration.py: the heating rate only as ``heating_rate_decision`` says, from the learning's own
+        measures). The step of the learned holding power is moved into the integral at the next regulation calculation
+        (a change of Kp is not moved into it), and the feed-forward ramp keeps its count."""
         owner, est, cal = self._owner, self._owner.est, self.calibration
         in_force = {"a": abs(est.a), "b": est.b, "lag_s": owner.anticipation_horizon(mode).seconds}
-        own = {"a": own_measures_agree(est.a_meas_hist, est.a_drift.drift_buffer, in_force["a"]),
-               "b": own_measures_agree(est.b_meas_hist, est.b_drift.drift_buffer, in_force["b"])}
-        wanted = corrections(reading, in_force, own)
+        wanted = corrections(reading, in_force)
+        reading_a = float(reading["a_per_min"])
+        candidates = [c for c in est.a_drift.drift_buffer if confirms(c.value, reading_a)]
+        confirming = confirming_measures(est.a_meas_hist, [c.value for c in candidates], reading_a)
+        cal.decision_a = heating_rate_decision(
+            "a" in wanted, bool(est.a_meas_hist) or bool(est.a_drift.drift_buffer), est.learn_ok_count_a > 0,
+            len(confirming))
         cal.in_force = in_force
-        if not wanted:
-            return
         k_ff, ramp = compute_ff_gain(est, mode, owner._tau_reliable), est.ramp_count
         sign = -1.0 if mode == MODE_COOL else 1.0
         done = []
         if "b" in wanted and est.correct_b(float(reading["b_per_min"]), sign):
             done.append("b")
-        if "a" in wanted:
-            est.correct_a(mode, float(reading["a_per_min"]))
+        if cal.decision_a == DECISION_STANDS:
+            est.correct_a(mode, reading_a)
             done.append("a")
+        elif cal.decision_a == DECISION_MOVING:
+            est.confirm_a(mode, statistics.median(confirming), candidates, lambda value: confirms(value, reading_a))
+        if not done and cal.decision_a != DECISION_MOVING:
+            return
         est.start.latch(ramp)
         owner._ff_step.note(k_ff)
         cal.corrected = [q for q in ("a", "b") if q in done]

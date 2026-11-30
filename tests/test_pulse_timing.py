@@ -217,12 +217,14 @@ def test_at_most_three_attempts_per_mode_twenty_hours_apart(clock):
     assert _auto(algo) is False and _calibration(algo)["automatic_status"] == "attempts used"
 
 
-def test_the_automatic_calibration_stops_for_good_once_the_mode_has_a_measured_event(clock):
+def test_the_automatic_calibration_stops_for_good_once_two_measured_events_agree(clock):
     algo = _learned()
     _prime(algo, clock, NIGHT)
     assert algo._start.model.values(MODE_HEAT)["source"] == "previous"
     fit = {"theta_s": 60.0, "tau_e_s": 440.0, "s_s": 500.0, "split_ok": True, "rms_c": 0.01, "reject": None}
     algo._start.model.add(MODE_HEAT, SOURCE_PULSE, fit, 0.0)
+    assert algo._start.model.carried(MODE_HEAT)           # one event: the carried-over values still stand
+    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, dict(fit, tau_e_s=460.0, s_s=520.0), 1.0)
     assert _auto(algo) is False
     assert "heat" not in algo._start.auto.seen and _calibration(algo)["automatic_status"] == "not needed"
 

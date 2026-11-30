@@ -436,11 +436,24 @@ deux impulsions, la régulation fonctionne en phase stable. Les événements des
 seulement : deux lectures concordantes (`a` et retard à 20 % près) donnent la lecture de la calibration
 (`a`, `b`, retard de l'émetteur, et si les deux `b` concordent à 20 % près). À la fin sur cette lecture,
 `LearningStart._correct` compare `a` et `b` aux valeurs en vigueur dans le mode de la calibration
-(`|a|`, `b` ; l'horizon d'anticipation en usage est publié à côté du retard de la lecture) et les corrige
-quand `|lecture - en vigueur| > CALIBRATION_CORRECT_REL * en vigueur` (0,30) :
+(`|a|`, `b` ; l'horizon d'anticipation en usage est publié à côté du retard de la lecture) et retient comme
+candidats ceux pour lesquels `|lecture - en vigueur| > CALIBRATION_CORRECT_REL * lecture` (0,30) :
 
-- `a` : `ABEstimator.correct_a` réinitialise le canal du mode et pose la lecture comme valeur de départ
-  (`StartingValues.correct`), libérée à la première publication propre de `a` ;
+- `a` : les deux lectures d'une calibration partagent les conditions d'une même journée, si bien que la
+  lecture ne prime jamais seule sur les mesures propres de l'apprentissage et que rien n'est effacé
+  (`heating_rate_decision`, publiée en `live.calibration.heating_rate_decision`). Sans aucune mesure propre de
+  `a` (historique et candidats de dérive vides), `ABEstimator.correct_a` pose la lecture comme valeur de départ
+  (`StartingValues.correct`), libérée à la première publication propre de `a`. Avec des mesures propres, la
+  lecture doit être confirmée par au moins `CALIBRATION_OWN_RECENT` (3) d'entre elles dans le seuil de la
+  lecture, lues parmi les 3 dernières mesures acceptées et les candidats de dérive (`confirming_measures`) ;
+  non confirmée, rien ne change. Confirmée avant la première publication propre, la lecture est posée comme
+  ci-dessus et les mesures collectées sont conservées. Confirmée après, `ABEstimator.confirm_a` fait entrer
+  les candidats de dérive qui confirment dans l'historique (sans observation), republie `a` depuis
+  l'historique (médiane pondérée) et met le canal de dérive en `RECENTERING`, sa porte sur la médiane des
+  mesures qui confirment, jusqu'à ce que les mesures proches de la lecture tiennent la médiane de
+  l'historique (`AB_HISTORY_SIZE // 2 + 1` d'entre elles) ; une mesure que cette porte rejette met fin au
+  recentrage comme pour toute dérive. Aucune valeur n'est imposée : `a` bouge à mesure qu'arrivent les mesures
+  du nouveau niveau ;
 - `b` : lu et publié seulement (`CALIBRATION_CORRECT_B = False` : le `b` lu sur une impulsion est biaisé
   dans une pièce à murs épais). Avec l'interrupteur activé et les deux `b` concordants,
   `ABEstimator.correct_b` vide le canal de `b` (mesures, historique publié, compteur, dérive, `own_b`) et pose
@@ -451,9 +464,7 @@ Le retard de l'émetteur est corrigé par le modèle de réponse lui-même, quel
 événements concordants de la calibration remplacent son historique selon la même règle des 30 % (Modèle de
 réponse, ci-dessous), et l'horizon, la bande proche et l'apprentissage de a/b le suivent.
 
-Avec `CALIBRATION_SKIP_WHEN_OWN_AGREE = True` (désactivé par défaut), `a` ou `b` n'est pas corrigé tant que
-son tampon de dérive est vide et que ses `CALIBRATION_OWN_RECENT = 3` dernières mesures sont dans le seuil
-de la valeur en vigueur. Une correction verrouille le crédit du feed-forward au compte de la rampe d'avant
+Une correction verrouille le crédit du feed-forward au compte de la rampe d'avant
 (`StartingValues.latch`) et note le gain appris `b / a` d'avant dans le transfert de pas
 (`LearnedStepTransfer.note`) : au feed-forward suivant, le saut de la puissance de maintien apprise,
 évalué à la même consigne, la même température extérieure et la même montée en charge, est reporté dans
@@ -499,7 +510,7 @@ calibration demandée n'ont aucune règle. Rien d'autre de la logique des impuls
 
 `LearningStart._auto_calibrate` (règles dans `auto_calibration.py`) s'exécute à chaque calcul en HEAT ou COOL.
 `AutoCalibration.observe` enregistre l'instant (temps mural) où le modèle de réponse du mode a été vu repris pour la
-première fois (aucun événement, source `previous version`) et l'oublie dès que le mode a un événement. Il demande une
+première fois (source `previous version`, `ResponseModel.carried`) et l'oublie dès que deux événements du mode concordent. Il demande une
 calibration (`request_calibration(automatic=True)`, les refus du service) lorsque `due` (vu depuis
 `AUTO_CALIBRATION_WAIT_S = 3 jours`, moins de `AUTO_CALIBRATION_ATTEMPTS = 3` tentatives dans le mode, la dernière il y a
 au moins `AUTO_CALIBRATION_RETRY_S = 20 h`), que l'étape d'apprentissage est terminée, que l'apprentissage n'est pas
@@ -583,7 +594,9 @@ its lower limit`.
 
 Par mode, les 7 derniers événements acceptés sont conservés. $S$ est leur médiane, $\theta$
 la médiane des événements qui le distinguent (au plus $S$), sinon $S/2$ (le milieu de
-$[0, S]$ : temps mort effectif $3S/4$) ; $\tau_e = S - \theta$. Un événement publie le modèle en `provisional`, deux événements dont les $S$
+$[0, S]$ : temps mort effectif $3S/4$) ; $\tau_e = S - \theta$. Un $\theta$ sous `THETA_FLOOR_S`
+(30 s, la moitié du premier pas de la grille) est sur la borne basse de l'ajustement et ne le distingue
+pas : l'ajustement l'a seulement trouvé plus court que sa grille. Un événement publie le modèle en `provisional`, deux événements dont les $S$
 concordent à 20 % près le rendent `measured`, et aucun événement qui distingue $\theta$
 le rend `dead time assumed`. Les événements d'une calibration rejoignent l'historique ;
 lorsque deux d'entre eux concordent sur $S$ et que leur moyenne s'écarte de plus de 30 %
@@ -622,7 +635,9 @@ chaque mode (`dt_est_state`) et du retard de l'émetteur $S$ retenu par les lect
 $\theta = \mathrm{clamp}(2L - S, 0, L)$, ou $2L/3$ sans $S$ (la séparation en
 moitiés de $S = 4L/3$), et $\tau_e = 2(L - \theta)$, de sorte que le temps mort effectif égale $L$. L'amorçage est
 publié en `previous version`, `provisional` (valeurs reprises d'un état sauvegardé sans modèle de
-réponse), jusqu'au premier événement donné au mode ; un mode sans $L$ fiable n'a pas d'amorçage.
+réponse), jusqu'à ce que deux événements donnés au mode concordent sur $S$ à 20 % près : un événement seul est
+conservé, compté et affiché mais ne remplace pas les valeurs avec lesquelles la pièce était régulée, et l'amorçage
+reste la référence de la règle des événements éloignés en attendant ; un mode sans $L$ fiable n'a pas d'amorçage.
 
 ### 3.8 Périodes calmes du modèle de pièce
 
@@ -812,7 +827,7 @@ La régulation travaille sur la consigne brute en HEAT comme en COOL. Les branch
 
 En HEAT et en COOL, en phase stable, l'erreur proportionnelle et l'erreur intégrale lisent une température anticipée : la température mesurée plus une correction $c$, la distance que la pièce est sur le point de parcourir pendant le temps entre une commande et son effet. La deadband, la near-band, les gardes, le feed-forward et l'apprentissage conservent la température mesurée.
 
-La correction est la pente $s$ des moindres carrés de l'historique de température brute sur les $W = \min(\max(\text{ANTICIPATION\_MIN\_WINDOW\_S},\ H),\ \text{ANTICIPATION\_MAX\_WINDOW\_S})$ dernières secondes ($H$ est l'horizon ci-dessous), multipliée par $H$ et limitée à $\pm$ `ANTICIPATION_MAX_C` (`1.0 °C` ; `ANTICIPATION_MIN_WINDOW_S = 600 s`, `ANTICIPATION_MAX_WINDOW_S = 1800 s`). Une fenêtre plus courte que $H$ transformerait un saut rapide de la sonde en une grande correction. Elle vaut 0 sans horizon, hors phase stable, avec moins de 3 échantillons, ou lorsque les échantillons couvrent moins de la moitié de la fenêtre. Elle s'établit ensuite progressivement avec la distance à la consigne : avec $e = $ cible $-$ température mesurée,
+La correction est la pente $s$ des moindres carrés de l'historique de température brute sur les $W = \min(\max(\text{ANTICIPATION\_MIN\_WINDOW\_S},\ H),\ \text{ANTICIPATION\_MAX\_WINDOW\_S})$ dernières secondes ($H$ est l'horizon ci-dessous), multipliée par $H$ et limitée à $\pm$ `ANTICIPATION_MAX_C` (`1.0 °C` ; `ANTICIPATION_MIN_WINDOW_S = 600 s`, `ANTICIPATION_MAX_WINDOW_S = 1800 s`). Une fenêtre plus courte que $H$ transformerait un saut rapide de la sonde en une grande correction. Elle vaut 0 sans horizon, hors phase stable, avec moins de 3 échantillons, ou lorsque les échantillons couvrent moins de la moitié de la fenêtre. Après un arrêt de l'émetteur (arrêt, fenêtre, délestage, chauffage indisponible), seuls les échantillons depuis la reprise sont lus (`DeadbandGate.restart`) : la baisse de la pièce pendant l'arrêt n'est pas une réponse à la commande, si bien que la correction vaut 0 tant qu'une demi-fenêtre n'a pas été mesurée depuis la reprise. Elle s'établit ensuite progressivement avec la distance à la consigne : avec $e = $ cible $-$ température mesurée,
 
 $$c \leftarrow c \cdot \mathrm{clamp}\left(2 - \frac{e}{c},\ 0,\ 1\right)$$
 
@@ -1202,7 +1217,6 @@ sont propres à la session Home Assistant courante.
 | `CALIBRATION_MIN_INTERVAL_S`      | `86400`   |
 | `CALIBRATION_CORRECT_REL`         | `0.30`    |
 | `CALIBRATION_CORRECT_B`           | `False`   |
-| `CALIBRATION_SKIP_WHEN_OWN_AGREE` | `False`   |
 | `CALIBRATION_OWN_RECENT`          | `3`       |
 | `CALIBRATION_START_OVER_C`        | `0.2`     |
 | `CALIBRATION_GAP_MIN_S`           | `3600`    |

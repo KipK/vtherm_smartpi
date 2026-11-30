@@ -11,7 +11,8 @@ fit tells theta apart, source, daylight, time). An event in daylight (sun on the
 mode has no event yet: it is then kept until the first event in darkness replaces it. Published values:
 
 - S: the median S of the events; theta: the median theta of the events that tell it apart (at most S), else S / 2
-  (the middle of [0, S]: effective dead time 3 S / 4); tau_e = S - theta;
+  (the middle of [0, S]: effective dead time 3 S / 4); tau_e = S - theta. A theta on the lower bound of the fit
+  (under ``THETA_FLOOR_S``) does not tell it apart: the fit could not place it, it only found it shorter than the grid;
 - confidence: ``dead time assumed`` without an event that tells theta apart, ``measured`` when two events agree on S
   within ``READING_AGREE_REL``, else ``provisional`` (one event is enough to publish);
 - the events of a calibration enter the history; when two of them agree on S and their mean S is off the S published
@@ -35,7 +36,9 @@ the cut (``settle_s``; the split does not change it, assumed or not): the delive
 A state saved without this model is seeded once (``seed_from_saved``) so that the effective dead time equals the saved
 active dead time L: with an emitter lag S of the earlier estimators theta = clamp(2L - S, 0, L), with L only
 theta = tau_e = 2 L / 3 (the split of S / 2 each). The seed is published as ``previous version``,
-``provisional``, until the first event fed to the mode. A model saved without pending events (before the outlier
+``provisional``, until two events fed to the mode agree on S within ``READING_AGREE_REL``: a single event does not
+replace the values the room was regulated with (it is kept, counted and shown, and stands as soon as a second one
+confirms it). It stays the reference of the outlier rule meanwhile. A model saved without pending events (before the outlier
 rule) is repaired at load (``repair``): a mode whose seed can be computed again from the saved state and was dropped
 gets it back as its reference, and its saved events are read again in order through the rule.
 
@@ -60,7 +63,7 @@ import statistics
 from typing import Any
 
 from .calibration import CALIBRATION_CORRECT_REL
-from .event_fit import READING_AGREE_REL
+from .event_fit import READING_AGREE_REL, THETA_FLOOR_S
 from .measure_event import (
     MODE_COOL,
     MODE_HEAT,
@@ -107,6 +110,11 @@ def _agree(s1: float, s2: float) -> bool:
     return abs(s1 - s2) <= READING_AGREE_REL * max(s1, s2) + 1e-9
 
 
+def _agreed(events: list[dict[str, Any]]) -> bool:
+    """Whether two of ``events`` agree on S."""
+    return any(_agree(a["s_s"], b["s_s"]) for i, a in enumerate(events) for b in events[i + 1:])
+
+
 class ResponseModel:
     """Events, published values and diagnostics of the response model, per mode (``MODE_HEAT``, ``MODE_COOL``)."""
 
@@ -129,17 +137,20 @@ class ResponseModel:
         """theta_s, tau_e_s, source and confidence of ``mode``; None without event nor seed."""
         mode = None if mode is None else str(mode)
         events = self._events.get(mode) or []
-        if not events:
-            seed = self._seed.get(mode)
-            if seed is None:
-                return None
+        seed = self._seed.get(mode)
+        if seed is not None:
             return dict(seed, source=SOURCE_PREVIOUS, confidence=CONFIDENCE_PROVISIONAL)
+        if not events:
+            return None
         s_pub = statistics.median(e["s_s"] for e in events)
-        split = [e["theta_s"] for e in events if e["split_ok"]]
+        split = [e["theta_s"] for e in events if e["split_ok"] and e["theta_s"] >= THETA_FLOOR_S]
         theta = min(statistics.median(split), s_pub) if split else s_pub / 2.0
-        agreed = any(_agree(a["s_s"], b["s_s"]) for i, a in enumerate(events) for b in events[i + 1:])
-        confidence = CONFIDENCE_ASSUMED if not split else CONFIDENCE_MEASURED if agreed else CONFIDENCE_PROVISIONAL
+        confidence = CONFIDENCE_ASSUMED if not split else CONFIDENCE_MEASURED if _agreed(events) else CONFIDENCE_PROVISIONAL
         return {"theta_s": theta, "tau_e_s": s_pub - theta, "source": events[-1]["source"], "confidence": confidence}
+
+    def carried(self, mode: object) -> bool:
+        """Whether the values carried over by an upgrade (the seed) still stand for ``mode``."""
+        return (None if mode is None else str(mode)) in self._seed
 
     def effective_dead_time_s(self, mode: object) -> float | None:
         """theta + tau_e / 2."""
@@ -226,7 +237,8 @@ class ResponseModel:
         else:
             events.append(event)
         del events[:-RESPONSE_MODEL_HISTORY]
-        self._seed.pop(mode, None)
+        if _agreed(events):
+            self._seed.pop(mode, None)
         return OUTCOME_CONFIRMED if side else None
 
     def _add_calibration(self, mode: str, event: dict[str, Any], events: list[dict[str, Any]]) -> None:
@@ -250,8 +262,8 @@ class ResponseModel:
         del self._peaks[:-PEAK_SAMPLES_KEPT]
 
     def seed(self, mode: str, theta_s: float, tau_e_s: float) -> None:
-        """Values of the previous estimators, published until the first event fed to ``mode``."""
-        if not self._events.get(mode):
+        """Values of the previous estimators, published until two events fed to ``mode`` agree."""
+        if not _agreed(self._events.get(mode) or []):
             self._seed[mode] = {"theta_s": float(theta_s), "tau_e_s": float(tau_e_s)}
 
     def repair(self, seeds: dict[str, tuple[float, float]]) -> None:

@@ -167,13 +167,15 @@ dernière jusqu'à la demande suivante.
 | `in_force_b` | Coefficient de pertes en usage lorsque les impulsions ont concordé, en 1/min (6 décimales) ; `null` tant que deux impulsions ne concordent pas |
 | `in_force_lag_s` | Horizon de l'anticipation en usage lorsque les impulsions ont concordé, en secondes, affiché à côté de `reading_lag_s` ; `null` tant que deux impulsions ne concordent pas |
 | `corrected` | Ce que la calibration a corrigé : une liste parmi `heating rate` (vitesse de chauffe), `loss coefficient` (coefficient de pertes) ; vide si rien n'a été corrigé |
+| `heating_rate_decision` | Ce que la dernière lecture concordante a fait de la vitesse de chauffe : `kept: close to the reading` (à moins de 30 %), `corrected: no learned value yet` (la lecture tient lieu de valeur jusqu'à ce que l'apprentissage publie la sienne), `moving: confirmed by the learning` (au moins 3 mesures récentes propres de l'apprentissage confirment la lecture : rien n'est remplacé, l'apprentissage rejoint le nouveau niveau à mesure que ses mesures arrivent), `kept: not confirmed by the learning` (la lecture est seulement publiée) ; `null` tant que deux impulsions ne concordent pas |
 | `automatic` | `true` lorsque la calibration en cours, ou la dernière, a été lancée par SmartPI lui-même (après une mise à jour), `false` lorsqu'elle a été demandée |
 | `interruptions` | Impulsions de la calibration en cours, ou de la dernière, qui ont été interrompues : une liste de `{reason, at}`, `reason` valant `setpoint change`, `thermostat stopped`, `mode change` ou `learning paused`, `at` l'heure locale (ISO 8601) ; vide s'il n'y en a pas |
 | `automatic_status` | Où en est la calibration automatique du mode courant : `not needed` (le modèle de réponse du mode a des événements mesurés, ou rien n'est repris), `waiting: 3 days after the update`, `waiting: quiet night` (toute autre condition, dont la fenêtre calme, est attendue), `in progress`, `attempts used` (trois calibrations automatiques ont été lancées), `home position unknown` |
 
 Les temps morts après un démarrage mesurés par les impulsions rejoignent les
 temps morts appris comme toute autre mesure. Une grandeur de la lecture n'est corrigée que si elle
-s'écarte de plus de 30 % de la valeur en usage (voir **Calibration** dans la
+s'écarte de plus de 30 % de la valeur en usage ; la vitesse de chauffe demande aussi la confirmation des mesures
+propres de l'apprentissage lorsqu'il en a (voir **Calibration** dans la
 [documentation SmartPI](vtherm_smartpi.md)). Le retard de l'émetteur est corrigé
 par le modèle de réponse lui-même : les impulsions de calibration sont des
 événements du modèle, et deux d'entre elles qui concordent remplacent son
@@ -244,8 +246,8 @@ temps mort après un démarrage, pas ce modèle.
 |---|---|
 | `model.dead_time_s` | Temps mort en secondes, `null` sans modèle |
 | `model.response_time_constant_s` | Constante de temps de réponse en secondes, `null` sans modèle |
-| `model.response_source` | Origine du dernier événement accepté : `measurement pulses`, `bootstrap`, `calibration`, `regulation`, ou `previous version` (valeurs reprises d'un état sauvegardé sans modèle de réponse, jusqu'au premier événement accepté) ; `null` sans modèle |
-| `model.response_confidence` | `measured` (deux événements concordent sur le temps mort plus la constante de temps à 20 % près), `provisional` (un événement, ou valeurs reprises d'un état sauvegardé), `dead time assumed` (aucun événement ne distingue le temps mort : la moitié du total est supposée) ; `null` sans modèle |
+| `model.response_source` | Origine du dernier événement accepté : `measurement pulses`, `bootstrap`, `calibration`, `regulation`, ou `previous version` (valeurs reprises d'un état sauvegardé sans modèle de réponse, jusqu'à ce que deux événements acceptés concordent ; un événement seul ne les remplace pas) ; `null` sans modèle |
+| `model.response_confidence` | `measured` (deux événements concordent sur le temps mort plus la constante de temps à 20 % près), `provisional` (un événement, ou valeurs reprises d'un état sauvegardé), `dead time assumed` (aucun événement ne distingue le temps mort, un temps mort ajusté à 0 compris : la moitié du total est supposée) ; `null` sans modèle |
 
 `analysis.learning.response_model` :
 

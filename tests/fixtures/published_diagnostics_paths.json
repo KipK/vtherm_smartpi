@@ -59,6 +59,7 @@
   "calibration.automatic_status",
   "calibration.corrected",
   "calibration.deadtime_start_s",
+  "calibration.heating_rate_decision",
   "calibration.in_force_a",
   "calibration.in_force_b",
   "calibration.in_force_lag_s",

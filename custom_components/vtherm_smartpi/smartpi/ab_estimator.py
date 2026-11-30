@@ -20,6 +20,7 @@ from ..hvac_mode import (
 )
 from .ab_aggregator import ab_publish
 from .ab_drift import (
+    DriftCandidate,
     DriftChannelState,
     DriftDecision,
     append_drift_candidate,
@@ -364,14 +365,46 @@ class ABEstimator:
         self._follow_a(a_before, mode_sign)
 
     def correct_a(self, hvac_mode: VThermHvacMode, value: float) -> None:
-        """A calibration corrects ``a`` (magnitude in C/min at full power) in ``hvac_mode``: the channel of the mode
-        restarts and the value stands until the learning publishes its own."""
+        """A calibration corrects ``a`` (magnitude in C/min at full power) in ``hvac_mode`` while the learning has not
+        published its own: the value stands until it does; the measures collected so far are kept."""
         a_before = self._a_for_b()
-        self._reset_a_channel(hvac_mode)
         self.a = self._mode_sign(hvac_mode) * clamp(abs(value), self.A_MIN, self.A_MAX)
         self.start.correct("a", self.a)
         self._follow_a(a_before, self._mode_sign(hvac_mode))
         self.diag_a_last_reason = self.learn_last_reason = "corrected: calibration"
+
+    def confirm_a(
+        self, hvac_mode: VThermHvacMode, center: float, candidates: list[DriftCandidate], near: Callable[[float], bool]
+    ) -> None:
+        """A calibration reading off the published ``a`` is confirmed by the learning's own recent measures: nothing is
+        erased and no value is imposed. The confirming drift ``candidates`` join the history as accepted measures, ``a``
+        is published again from the history, and the gate of the channel recenters on ``center`` (signed median of the
+        confirming measures) until the measures of the new regime (``near`` the reading) hold the median of the
+        history, so that they are accepted and ``a`` moves as they arrive. A measure the recentered gate rejects ends
+        the recentering, as for a drift (smartpi/ab_drift.py)."""
+        mode_sign = self._mode_sign(hvac_mode)
+        moved = sorted((c for c in self.a_drift.drift_buffer if any(c is k for k in candidates)), key=lambda c: c.seq)
+        self._a_obs_hist = _aligned(self._a_obs_hist, self.a_meas_hist)
+        for candidate in moved:
+            self.a_meas_hist.append(candidate.value)
+            self._a_obs_hist.append(None)          # a drift candidate keeps no observation: not replayed
+        held = sum(1 for value in self.a_meas_hist if near(value))
+        clear_channel_state(self.a_drift)
+        self.a_drift.state = "RECENTERING"
+        self.a_drift.virtual_center = float(center)
+        self.a_drift.last_gate_center = float(center)
+        self.a_drift.recenter_cycles_left = max(1, AB_HISTORY_SIZE // 2 + 1 - held)
+        self.a_drift.last_reason = "RECENTERING_CONFIRMED_BY_CALIBRATION"
+        a_before = self._a_for_b()
+        if moved:
+            new_a, _ = ab_publish(self.a_meas_hist, plateau_n=AB_WMED_PLATEAU_N, alpha=AB_WMED_ALPHA, r=AB_WMED_R)
+            self.a = mode_sign * clamp(abs(new_a), self.A_MIN, self.A_MAX)
+            self._a_hat_hist.append(self.a)
+            self.learn_ok_count += len(moved)
+            self.learn_ok_count_a += len(moved)
+            self._follow_a(a_before, mode_sign)
+        self._update_mad_diag("a", self.a_meas_hist)
+        self.diag_a_last_reason = self.learn_last_reason = "recentering: calibration confirmed by the learning"
 
     def correct_b(self, value: float, mode_sign: float) -> bool:
         """A calibration corrects ``b`` (1/min): the channel restarts and the value stands until the learning's own

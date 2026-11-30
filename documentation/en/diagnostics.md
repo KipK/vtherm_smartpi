@@ -164,13 +164,15 @@ last one until the next request.
 | `in_force_b` | Loss coefficient in use when the pulses agreed, in 1/min (6 decimals); `null` until two pulses agree |
 | `in_force_lag_s` | Horizon of the anticipation in use when the pulses agreed, in seconds, shown beside `reading_lag_s`; `null` until two pulses agree |
 | `corrected` | What the calibration corrected: a list of `heating rate`, `loss coefficient`; empty when nothing was corrected |
+| `heating_rate_decision` | What the last agreeing reading did to the heating rate: `kept: close to the reading` (within 30 %), `corrected: no learned value yet` (the reading stands until the learning publishes its own), `moving: confirmed by the learning` (at least 3 of the learning's own recent measures confirm the reading: nothing is replaced, the learning moves to the new level as its measures arrive), `kept: not confirmed by the learning` (the reading is only published); `null` until two pulses agree |
 | `automatic` | `true` when the calibration in progress, or the last one, was started by SmartPI itself (after an upgrade), `false` when it was requested |
 | `interruptions` | Pulses of the calibration in progress, or of the last one, that were interrupted: a list of `{reason, at}`, `reason` being `setpoint change`, `thermostat stopped`, `mode change` or `learning paused`, `at` the local time (ISO 8601); empty when none |
 | `automatic_status` | Where the automatic calibration of the current mode stands: `not needed` (the response model of the mode has measured events, or none is carried over), `waiting: 3 days after the update`, `waiting: quiet night` (every other condition, including a quiet window, is awaited), `in progress`, `attempts used` (three automatic calibrations were started), `home position unknown` |
 
 The dead times after a start measured by the pulses join the learned ones like
 any other measurement. A quantity of the reading is corrected only when it differs from
-the value in use by more than 30 % (see **Calibration** in the
+the value in use by more than 30 %; the heating rate also needs the confirmation of the learning's own measures when
+it has some (see **Calibration** in the
 [SmartPI documentation](vtherm_smartpi.md)). The emitter lag is corrected by the
 response model itself: the calibration pulses are events of the model, and two
 of them that agree replace its history when their emitter lag is more than 30 %
@@ -240,8 +242,8 @@ gains read the dead time after a start, not this model.
 |---|---|
 | `model.dead_time_s` | Dead time in seconds, `null` without a model |
 | `model.response_time_constant_s` | Response time constant in seconds, `null` without a model |
-| `model.response_source` | Source of the latest accepted event: `measurement pulses`, `bootstrap`, `calibration`, `regulation`, or `previous version` (values carried over from a saved state without a response model, until the first accepted event); `null` without a model |
-| `model.response_confidence` | `measured` (two events agree on the dead time plus the time constant within 20 %), `provisional` (one event, or values carried over from a saved state), `dead time assumed` (no event tells the dead time apart: half of the total is assumed); `null` without a model |
+| `model.response_source` | Source of the latest accepted event: `measurement pulses`, `bootstrap`, `calibration`, `regulation`, or `previous version` (values carried over from a saved state without a response model, until two accepted events agree; a single event does not replace them); `null` without a model |
+| `model.response_confidence` | `measured` (two events agree on the dead time plus the time constant within 20 %), `provisional` (one event, or values carried over from a saved state), `dead time assumed` (no event tells the dead time apart, a dead time fitted at 0 included: half of the total is assumed); `null` without a model |
 
 `analysis.learning.response_model`:
 

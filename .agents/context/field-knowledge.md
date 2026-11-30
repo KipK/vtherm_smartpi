@@ -29,6 +29,7 @@ What real installations look like, to calibrate judgement and benches. Generic o
 - Slope anticipation (regulate on `T + slope * horizon`, faded in only near the setpoint, horizon about half the emitter inertia) reduced simulated overshoot by large factors in slow-emitter cells with a rise-time cost of 5-10 min; it is a candidate not yet adopted (see `decisions.md`).
 - Gains of massive slow rooms already sit at the floors (`KP_MIN`/`KI_MIN`); counting emitter inertia in the gains alone does not fix floor heating in a massive room.
 - A heating-balance estimate (heating rate at full power, emitter lag from the peak after a cut) was unusable in regulation at variable power, usable in bootstrap/calibration, biased low 25-60 % in massive rooms and good in massless rooms; the response model replaced it.
+- A requested daytime calibration read half the settled heating rate of a room: the emitter drew its full measured power during both pulses, yet the room rose a few hundredths of a degree in 20 min (about 1 C on another day); an unmeasured heat sink biased both pulses alike, so two agreeing readings of one day are not independent evidence.
 - Simulated field-like cells leave the bootstrap after about 36 h through the "full collection" path (31 measurements of a and b); with full histories SmartPI must never remain in bootstrap.
 
 ## Home Assistant access (for maintainers' agents)

@@ -138,13 +138,15 @@ class LearningBlock:
                      f"blocked ({self.reason})" if blocked else "resumed")
 
     def _heating_back(self, now: float) -> None:
-        """The emitter produces again: its effective dead time counts from now, and the integral is held over it."""
+        """The emitter produces again: its effective dead time counts from now, the integral is held over it and the
+        anticipation reads the slope from now on."""
         owner = self._owner
         if owner._t_heat_episode_start is not None:
             owner._t_heat_episode_start = now
         if owner._t_cool_episode_start is not None:
             owner._t_cool_episode_start = now
         owner.resume_hold.start(ResumeHoldSource.HEATING_UNAVAILABLE_RESUME)
+        owner._anticipation.restart(now)
 
     # -- what the learning sees --------------------------------------------------------------------------------
     def feed_deadtime(self, now: float, tin: float, tin_raw: float | None, u_applied: float, hvac_mode: Any) -> None:

@@ -191,6 +191,19 @@ def test_without_an_event_that_tells_the_dead_time_apart_s_is_split_in_halves():
     assert fast.values(MODE_HEAT)["theta_s"] == 75.0 and fast.values(MODE_HEAT)["tau_e_s"] == 75.0
 
 
+def test_a_dead_time_on_the_lower_bound_of_the_fit_does_not_tell_it_apart():
+    """A fit that puts the dead time at 0 only found it shorter than its grid: S is split in halves, as without a
+    split, and the published dead time is not 0 (an event saved with that fit reads the same)."""
+    model = ResponseModel()
+    model.add(MODE_HEAT, SOURCE_REGULATION, _fit(0.0, 589.0), 0.0)
+    values = model.values(MODE_HEAT)
+    assert values["theta_s"] == pytest.approx(294.5) and values["tau_e_s"] == pytest.approx(294.5)
+    assert values["confidence"] == CONFIDENCE_ASSUMED
+    other = ResponseModel()
+    other.add(MODE_HEAT, SOURCE_REGULATION, _fit(60.0, 589.0), 0.0)       # one grid step: told apart
+    assert other.values(MODE_HEAT)["theta_s"] == 60.0
+
+
 @pytest.mark.parametrize("source", [SOURCE_PULSE, SOURCE_BOOTSTRAP, SOURCE_CALIBRATION, SOURCE_REGULATION])
 def test_a_daylight_event_is_kept_only_while_the_mode_has_none_until_one_in_darkness(source):
     model = ResponseModel()
@@ -278,7 +291,7 @@ def test_two_outliers_that_disagree_or_lie_on_both_sides_do_not_move_the_model()
     assert seeded.values(MODE_HEAT)["source"] == "previous"
 
 
-def test_a_blank_mode_feeds_its_first_event_and_a_seed_stays_the_reference_until_one_is_fed():
+def test_a_blank_mode_feeds_its_first_event_and_a_seed_stands_until_two_events_agree():
     blank = ResponseModel()
     assert blank.add(MODE_HEAT, SOURCE_REGULATION, _fit(540.0, 9343.0, split_ok=False), 0.0) == OUTCOME_ACCEPTED
     assert blank.emitter_lag_s(MODE_HEAT) == pytest.approx(9883.0)
@@ -288,7 +301,26 @@ def test_a_blank_mode_feeds_its_first_event_and_a_seed_stays_the_reference_until
     assert model.values(MODE_HEAT)["source"] == "previous" and model.emitter_lag_s(MODE_HEAT) == 312.0
     assert "heat" in model.save()["seed"]
     assert model.add(MODE_HEAT, SOURCE_REGULATION, _fit(100.0, 300.0), 1.0) == OUTCOME_ACCEPTED
-    assert model.save()["seed"] == {} and model.emitter_lag_s(MODE_HEAT) == 400.0
+    assert "heat" in model.save()["seed"] and model.emitter_lag_s(MODE_HEAT) == 312.0   # one event: the seed stands
+    assert model.carried(MODE_HEAT) and model.event_count(MODE_HEAT) == 1
+    assert model.add(MODE_HEAT, SOURCE_REGULATION, _fit(110.0, 310.0), 2.0) == OUTCOME_ACCEPTED
+    assert model.save()["seed"] == {} and model.emitter_lag_s(MODE_HEAT) == 410.0   # two agree: they stand
+    assert not model.carried(MODE_HEAT)
+
+
+def test_a_single_event_does_not_replace_the_values_carried_over_by_an_upgrade():
+    """A living room regulated well with the carried-over emitter lag (about 940 s): one regulation event read 1395 s
+    (dead time assumed) and, standing alone, stretched the anticipation horizon; the room then stayed under its setpoint
+    after each morning step. The seed stands until a second event agrees, across a restart too."""
+    model = ResponseModel()
+    model.seed(MODE_HEAT, 10.0, 927.7)
+    assert model.add(MODE_HEAT, SOURCE_REGULATION, _fit(475.0, 920.0, split_ok=False), 0.0) == OUTCOME_ACCEPTED
+    assert model.emitter_lag_s(MODE_HEAT) == pytest.approx(937.7) and model.values(MODE_HEAT)["source"] == "previous"
+    other = ResponseModel()
+    other.load(model.save())
+    assert other.emitter_lag_s(MODE_HEAT) == pytest.approx(937.7) and other.event_count(MODE_HEAT) == 1
+    other.add(MODE_HEAT, SOURCE_REGULATION, _fit(450.0, 900.0, split_ok=False), 1.0)          # 1350 s: agrees
+    assert other.emitter_lag_s(MODE_HEAT) == pytest.approx(1372.5) and not other.carried(MODE_HEAT)
 
 
 def test_calibration_events_skip_the_outlier_rule():
@@ -338,7 +370,8 @@ def test_a_model_saved_before_the_outlier_rule_gets_its_seed_back_at_load():
     near = dict(outlier, theta_s=150.0, tau_e_s=250.0, s_s=400.0, split_ok=True)
     kept = LearningStart("bootstrap", MagicMock())
     kept.load(_field_state([near, outlier]))
-    assert kept.model.event_count(MODE_HEAT) == 1 and kept.model.emitter_lag_s(MODE_HEAT) == 400.0
+    assert kept.model.event_count(MODE_HEAT) == 1 and kept.model.emitter_lag_s(MODE_HEAT) == pytest.approx(312.0)
+    assert kept.model.carried(MODE_HEAT)                 # one fed event: the seed stands until a second one agrees
     blank = LearningStart("bootstrap", MagicMock())
     blank.load(_field_state([outlier], dead=None))
     assert blank.model.emitter_lag_s(MODE_HEAT) == pytest.approx(9883.0)
@@ -400,13 +433,15 @@ def test_the_seed_keeps_the_effective_dead_time_at_the_saved_dead_time():
     assert cool == {MODE_COOL: (200.0, 200.0)}
 
 
-def test_a_seed_is_previous_and_provisional_until_the_first_accepted_event():
+def test_a_seed_is_previous_and_provisional_until_two_accepted_events_agree():
     model = ResponseModel()
     model.seed(MODE_HEAT, 300.0, 600.0)
     assert model.public_model(MODE_HEAT) == {"dead_time_s": 300, "response_time_constant_s": 600,
                                              "response_source": "previous version",
                                              "response_confidence": CONFIDENCE_PROVISIONAL}
     model.add(MODE_HEAT, SOURCE_PULSE, _fit(100.0, 500.0), 0.0)
+    assert model.values(MODE_HEAT)["source"] == "previous"
+    model.add(MODE_HEAT, SOURCE_PULSE, _fit(110.0, 520.0), 1.0)
     assert model.values(MODE_HEAT)["source"] == SOURCE_PULSE
     model.reset()
     assert model.values(MODE_HEAT) is None

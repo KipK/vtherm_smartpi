@@ -5,7 +5,7 @@ A thermostat upgraded from an earlier version starts with a response model seede
 for one calibration by itself, through the path and the refusal rules of the service (smartpi/learning_start.py
 ``request_calibration``), at a quiet window (smartpi/pulse_timing.py, the two-day history required) and at most
 ``AUTO_CALIBRATION_ATTEMPTS`` times per mode, ``AUTO_CALIBRATION_RETRY_S`` apart. It stops for good once the mode has a
-measured event, and does nothing without a known home position. Wall-clock epoch seconds.
+measured model (two events that agree replace the carried-over values), and does nothing without a known home position. Wall-clock epoch seconds.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class AutoCalibration:
 
     def observe(self, wall: float, mode: str, carried: bool) -> None:
         """Once per calculation: remember when the carried-over state of ``mode`` was first seen, forget it when the
-        mode has a measured event."""
+        mode has a measured model (two events that agree)."""
         self.mode = mode
         if carried:
             self.seen.setdefault(mode, wall)

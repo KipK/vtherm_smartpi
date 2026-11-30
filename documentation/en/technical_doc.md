@@ -502,12 +502,28 @@ reading of the calibration (`a`, `b`, emitter lag, and whether the two `b` agree
 within 20 %). At the end on that reading, `LearningStart._correct` compares `a`
 and `b` with the values in force in the mode of the calibration (`|a|`, `b`; the
 anticipation horizon in use is published beside the lag of the reading) and
-corrects them when `|reading - in force| > CALIBRATION_CORRECT_REL * in force`
+takes as candidates those with `|reading - in force| > CALIBRATION_CORRECT_REL * reading`
 (0.30):
 
-- `a`: `ABEstimator.correct_a` resets the channel of the mode and stands the
+- `a`: the two readings of one calibration share the conditions of one day, so
+  the reading never overrides the learning's own measures alone and nothing is
+  erased (`heating_rate_decision`, published as
+  `live.calibration.heating_rate_decision`). Without any own measure of `a`
+  (history and drift candidates empty), `ABEstimator.correct_a` stands the
   reading as a starting value (`StartingValues.correct`), released at the first
-  own publication of `a`;
+  own publication of `a`. With own measures, the reading must be confirmed by at
+  least `CALIBRATION_OWN_RECENT` (3) of them within the threshold of the reading,
+  read among the last 3 accepted measures and the drift candidates
+  (`confirming_measures`); unconfirmed, nothing changes. Confirmed before the
+  first own publication, the reading stands as above and the collected measures
+  are kept. Confirmed after it, `ABEstimator.confirm_a` moves the confirming
+  drift candidates into the history (without observation), publishes `a` again
+  from the history (weighted median) and puts the drift channel in
+  `RECENTERING` with its gate on the median of the confirming measures, until
+  the measures near the reading hold the median of the history
+  (`AB_HISTORY_SIZE // 2 + 1` of them); a measure that gate rejects ends the
+  recentering as for any drift. No value is imposed: `a` moves as the measures
+  of the new level arrive;
 - `b`: read and published only (`CALIBRATION_CORRECT_B = False`: the `b` of a
   pulse reading is biased in a room with heavy walls). With the switch on and the
   two `b` agreeing, `ABEstimator.correct_b` clears the `b` channel (measures,
@@ -520,10 +536,7 @@ mode: the agreeing calibration events replace its history under the same 30 %
 rule (Response model, below), and the horizon, the near band and the a/b
 learning follow it.
 
-With `CALIBRATION_SKIP_WHEN_OWN_AGREE = True` (off by default), `a` or `b` is not
-corrected while its drift buffer is empty and its last
-`CALIBRATION_OWN_RECENT = 3` measures are within the threshold of the value in
-force. A correction latches the feed-forward credit at the ramp count before it
+A correction latches the feed-forward credit at the ramp count before it
 (`StartingValues.latch`) and notes the learned gain `b / a` before it in the
 step transfer (`LearnedStepTransfer.note`): at the next feed-forward
 the step of the learned holding power, evaluated at the same setpoint, outdoor
@@ -578,8 +591,9 @@ the pulse logic changes.
 
 `LearningStart._auto_calibrate` (rules in `auto_calibration.py`) runs at each
 calculation in HEAT or COOL. `AutoCalibration.observe` records the wall time at
-which the response model of the mode was first seen carried over (no event, source
-`previous version`) and forgets it when the mode has an event. It asks for a
+which the response model of the mode was first seen carried over (source
+`previous version`, `ResponseModel.carried`) and forgets it when two events of the
+mode agree. It asks for a
 calibration (`request_calibration(automatic=True)`, the refusals of the service)
 when `due` (seen for `AUTO_CALIBRATION_WAIT_S = 3 days`, fewer than
 `AUTO_CALIBRATION_ATTEMPTS = 3` attempts in the mode, the last one at least
@@ -666,7 +680,9 @@ its lower limit`.
 
 Per mode the last 7 accepted events are kept. $S$ is their median, $\theta$ the
 median of the events that tell it apart (at most $S$), else $S/2$ (the middle
-of $[0, S]$: effective dead time $3S/4$); $\tau_e = S - \theta$. One event publishes the model as `provisional`, two events whose
+of $[0, S]$: effective dead time $3S/4$); $\tau_e = S - \theta$. A $\theta$ under
+`THETA_FLOOR_S` (30 s, half the first step of the grid) sits on the lower bound
+of the fit and does not tell it apart: the fit only found it shorter than its grid. One event publishes the model as `provisional`, two events whose
 $S$ agree within 20 % make it `measured`, no event that tells $\theta$ apart
 makes it `dead time assumed`. The events of a calibration join the history;
 when two of them agree on $S$ and their mean is off the $S$ of the history by
@@ -705,7 +721,10 @@ state saved without it is seeded from the active dead time $L$ of each mode
 $\theta = \mathrm{clamp}(2L - S, 0, L)$, or $2L/3$ without $S$ (the split in
 halves of $S = 4L/3$), and $\tau_e = 2(L - \theta)$, so that the effective dead time equals $L$. The seed is
 published as `previous version`, `provisional` (values carried over from a saved
-state without a response model), until the first event fed to the mode; a mode
+state without a response model), until two events fed to the mode agree on $S$
+within 20 %: a single event is kept, counted and shown but does not replace the
+values the room was regulated with, and the seed stays the reference of the
+outlier rule meanwhile; a mode
 without a reliable $L$ has no seed.
 
 ### 3.8 Quiet periods of the room model
@@ -1074,7 +1093,11 @@ $\pm$ `ANTICIPATION_MAX_C` (`1.0 °C`; `ANTICIPATION_MIN_WINDOW_S = 600 s`,
 `ANTICIPATION_MAX_WINDOW_S = 1800 s`). A window shorter than $H$ would turn a
 quick step of the sensor into a large correction. It is 0 without horizon, outside
 the stable phase, with fewer than 3 samples, or when the samples span less than
-half of the window. It then fades in with the distance to the setpoint: with
+half of the window. After a stop of the emitter (off, window, power shedding,
+heating unavailable) only the samples since the restart are read
+(`DeadbandGate.restart`): the fall of the room while the emitter was stopped is
+not a response to the command, so the correction is 0 until half a window has
+been measured since the restart. It then fades in with the distance to the setpoint: with
 $e = $ target $-$ measured temperature,
 
 $$c \leftarrow c \cdot \mathrm{clamp}\left(2 - \frac{e}{c},\ 0,\ 1\right)$$
@@ -1537,7 +1560,6 @@ are specific to the current Home Assistant session.
 | `CALIBRATION_MIN_INTERVAL_S`      | `86400`   |
 | `CALIBRATION_CORRECT_REL`         | `0.30`    |
 | `CALIBRATION_CORRECT_B`           | `False`   |
-| `CALIBRATION_SKIP_WHEN_OWN_AGREE` | `False`   |
 | `CALIBRATION_OWN_RECENT`          | `3`       |
 | `CALIBRATION_START_OVER_C`        | `0.2`     |
 | `CALIBRATION_GAP_MIN_S`           | `3600`    |

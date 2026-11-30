@@ -237,6 +237,7 @@ FIT_MIN_RISE_C = 0.10          # smallest rise of the room, in degrees: a rise o
 FIT_MAX_RMS_STEPS = 2.0        # largest distance of the fit to the room temperature (rms), in sensor steps
 SPLIT_MIN_S = 300.0            # the dead time is told apart when its range is at most max(this, SPLIT_REL x S)
 SPLIT_REL = 0.5
+THETA_FLOOR_S = PROFILE_THETA_S[1] / 2.0   # a dead time under this sits on the lower bound of the grid: not told apart
 
 REJECT_CROSSINGS = "too few temperature changes"
 REJECT_RISE = "temperature rise too small"

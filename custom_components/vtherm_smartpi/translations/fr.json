@@ -117,7 +117,7 @@
     },
     "force_smartpi_calibration": {
       "name": "Forcer la calibration SmartPI",
-      "description": "Lance une calibration SmartPI pour un thermostat : jusqu'à trois impulsions de mesure près de la consigne, une fois le premier modèle publié ; le modèle appris est corrigé là où la mesure s'en écarte de plus de 30 %. Peut être appelé par une automatisation : la demande est refusée pendant l'apprentissage du premier modèle, avec l'apprentissage en pause ou avec le thermostat éteint, et ignorée pendant une calibration en cours."
+      "description": "Lance une calibration SmartPI pour un thermostat : jusqu'à trois impulsions de mesure près de la consigne, une fois le premier modèle publié ; le modèle appris est corrigé là où la mesure s'en écarte de plus de 30 % et, pour la vitesse de chauffe, là où les mesures propres de l'apprentissage la confirment. Peut être appelé par une automatisation : la demande est refusée pendant l'apprentissage du premier modèle, avec l'apprentissage en pause ou avec le thermostat éteint, et ignorée pendant une calibration en cours."
     },
     "reset_smartpi_integral": {
       "name": "Réinitialiser l'intégrale SmartPI",

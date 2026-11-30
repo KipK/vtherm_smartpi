@@ -10,7 +10,8 @@ import pytest
 
 from custom_components.vtherm_smartpi import algo as algo_module
 from custom_components.vtherm_smartpi.algo import SmartPI
-from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT
+from custom_components.vtherm_smartpi.const import HVAC_OFF_REASON_WINDOW_DETECTION
+from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT, VThermHvacMode_OFF
 from custom_components.vtherm_smartpi.smartpi.anticipation import (
     DeadbandGate,
     anticipated_error,
@@ -809,3 +810,52 @@ def test_fade_in_of_a_null_slope_stays_null() -> None:
     now = 10_000.0
     flat = _history(now, 0.0, 600.0)
     assert correction_c(1800.0, now, 19.0, 20.0, flat, True) == 0.0
+
+
+# --- restart of the emitter after a stop --------------------------------------------------------
+
+
+def test_correction_reads_no_sample_before_the_restart() -> None:
+    """The fall while the emitter was stopped is not read: no correction until half a window since the restart, then
+    the slope of the samples after it only."""
+    now = 10_000.0
+    flat = _history(now - 600.0, 0.0, 1200.0, base=19.0)
+    dip = [(now - 600.0 + 60.0 * i, 19.0 - 0.03 * i) for i in range(5)]          # stopped: the room falls
+    restart = now - 300.0
+    after = [(restart + 60.0 * i, 18.9) for i in range(5)]                         # back on: flat
+    history = flat + dip + after
+    assert correction_c(1800.0, now, 18.9, None, history, True) < 0.0               # the dip read as a trend
+    assert correction_c(1800.0, now, 18.9, None, history, True, since=restart) == 0.0   # 300 s < 900 s since
+    later = now + 900.0
+    history += [(now + 60.0 * i, 18.9 + 0.001 * i) for i in range(15)]
+    c = correction_c(1800.0, later, 18.9 + 0.015, None, history, True, since=restart)
+    assert 0.0 < c < 0.05                                                           # the slope after the restart
+
+
+def _door(smartpi: SmartPI, clk: _Clock, door: bool) -> list[float]:
+    """Steady room, a door opened 3 minutes (the thermostat is stopped when ``door``), the room falls and comes back;
+    returns the anticipation of the 14 calculations after the door closed."""
+    clk.now = 10_000.0
+    for _ in range(30):
+        clk.now += STEP_S
+        smartpi.calculate(target_temp=TARGET, current_temp=19.9, ext_current_temp=EXT, slope=None,
+                          hvac_mode=VThermHvacMode_HEAT)
+    for temp in (19.8, 19.7, 19.65):
+        clk.now += STEP_S
+        smartpi.calculate(target_temp=TARGET, current_temp=temp, ext_current_temp=EXT, slope=None,
+                          hvac_mode=VThermHvacMode_OFF if door else VThermHvacMode_HEAT,
+                          off_reason=HVAC_OFF_REASON_WINDOW_DETECTION if door else None)
+    out = []
+    for i in range(14):
+        clk.now += STEP_S
+        smartpi.calculate(target_temp=TARGET, current_temp=round(19.6 + 0.02 * i, 2), ext_current_temp=EXT,
+                          slope=None, hvac_mode=VThermHvacMode_HEAT)
+        out.append(smartpi.anticipation_c)
+    return out
+
+
+def test_no_anticipation_of_the_fall_during_a_door_opening(clock: _Clock) -> None:
+    """After a window stop, the fall of the room during the stop gives no correction (it would ask for heat the room
+    does not need) until half a window has been measured since the restart."""
+    assert min(_door(_make(horizon_s=1800.0), clock, door=False)) < -0.1   # read as a trend without the stop
+    assert _door(_make(horizon_s=1800.0), clock, door=True) == [0.0] * 14

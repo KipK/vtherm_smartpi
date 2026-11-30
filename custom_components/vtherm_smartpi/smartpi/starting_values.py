@@ -11,14 +11,15 @@ own:
 A released quantity takes the learning's own value. A learning reset drops what stands, and so does the reset of the
 mode-dependent channel of ``a``. A starting value is not a measurement: no history and no counter moves with it.
 
-A calibration (smartpi/calibration.py) may correct ``a`` or ``b`` once the first model is published: the channel of the
-quantity restarts and the reading of the calibration stands as its starting value (``correct``), released by the same
-rules. A corrected value is saved and restored even when the blank start handed nothing over.
+A calibration (smartpi/calibration.py) may correct ``a`` while the learning has not published its own (the measures it
+collected are kept), or ``b`` (with its switch; the channel of ``b`` restarts first): the reading of the calibration
+stands as the starting value (``correct``), released by the same rules. A corrected value is saved and restored even
+when the blank start handed nothing over.
 
 The feed-forward ramp counts accepted measures; the values of the first hand-over add ``KEPT_RAMP_MEASURES`` for each
 quantity given in this blank start. That credit is latched at the give and does not shrink at a release, and the ramp reads the larger of
 the credit and the accepted measures (``ramp_count``). A correction latches the credit at the ramp count it had before
-(``latch``), so the restart of a channel never lowers the ramp.
+(``latch``), so a correction never lowers the ramp.
 """
 from __future__ import annotations
 
@@ -86,7 +87,7 @@ class StartingValues:
         self.corrected.add(quantity)
 
     def latch(self, ramp_before: int) -> None:
-        """The ramp keeps the count it had before a correction restarted a channel."""
+        """The ramp keeps the count it had before a correction."""
         self.credit = max(self.credit, int(ramp_before))
 
     def stand(self, quantity: str, value: float) -> None:

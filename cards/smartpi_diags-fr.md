@@ -113,6 +113,7 @@
 {% set calibration_in_b = calibration.get('in_force_b') %}
 {% set calibration_in_lag = calibration.get('in_force_lag_s') %}
 {% set calibration_corrected = calibration.get('corrected') or [] %}
+{% set calibration_decision_a = calibration.get('heating_rate_decision') %}
 {% set calibration_interruptions = calibration.get('interruptions') or [] %}
 {% set calibration_auto_status = calibration.get('automatic_status') %}
 
@@ -416,6 +417,7 @@
 | Lecture a · b · retard | {% if calibration_a is not none %}{{ calibration_a }} °C/min · {{ calibration_b }} /min · {{ calibration_lag }} s{% else %}—{% endif %} |
 | En usage a · b · retard | {% if calibration_in_a is not none %}{{ calibration_in_a }} °C/min · {{ calibration_in_b }} /min · {{ calibration_in_lag }} s{% else %}—{% endif %} |
 | Corrigé | {% if calibration_corrected %}{{ calibration_corrected | join(', ') }}{% else %}—{% endif %} |
+| Décision vitesse de chauffe | {{ calibration_decision_a if calibration_decision_a is not none else '—' }} |
 | Dernière demande | {% if calibration_request %}`{{ calibration_request }}`{% else %}—{% endif %} |
 | Dernière calibration | {% if calibration_last %}`{{ calibration_last }}`{% else %}—{% endif %} |
 | Lancée automatiquement | {% if calibration.get('automatic') %}oui{% else %}non{% endif %} |
