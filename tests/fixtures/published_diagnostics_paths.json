@@ -203,5 +203,11 @@
   "valve.opening_remap_active",
   "valve.quantization_step_linear_percent",
   "valve.vt_dpercent",
-  "valve.vt_period_min"
+  "valve.vt_period_min",
+  "water",
+  "water.emitter",
+  "water.heat_output_factor",
+  "water.mode",
+  "water.water_temperature",
+  "water.water_too_cold"
 ]

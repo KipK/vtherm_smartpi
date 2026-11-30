@@ -1,6 +1,6 @@
 # Testing
 
-- Framework: pytest with `pytest-homeassistant-custom-component`; `asyncio_mode = "auto"` (see `pyproject.toml`). Python >= 3.13. Use the project virtualenv (`.venv` in the repo or the shared one in the workspace root).
+- Framework: pytest with `pytest-homeassistant` (its version pins the Home Assistant version; `-p no:respx` in `pyproject.toml`); `asyncio_mode = "auto"` (see `pyproject.toml`). Python >= 3.13. Use the project virtualenv (`.venv` in the repo or the shared one in the workspace root).
 - `tests/conftest.py` adds the repo, `../vtherm_api/src` and `../versatile_thermostat` to `sys.path`: the VT and vtherm_api sibling folders must exist (CI checks VT out inside the workspace, sets `PYTHONPATH`, installs `vtherm-api` from PyPI and runs Python 3.14; `conftest.py` adds the sibling folders only when they exist). If `vtherm_api` is not published yet, install the sibling editable: `pip install --no-deps -e ../vtherm_api`.
 - Run from the repo root:
   - one file: `pytest -q tests/test_smartpi_feedback.py`

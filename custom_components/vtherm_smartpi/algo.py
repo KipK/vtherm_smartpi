@@ -101,6 +101,7 @@ from .smartpi.ff_ab_confidence import ABConfidence
 from .smartpi.tint_filter import AdaptiveTintFilter
 from .smartpi.resume_hold import ResumeDeadtimeHold, ResumeHoldSource, deadtime_window_active
 from .smartpi.valve_curve import ValveCurveParams, build_valve_curve
+from .smartpi.water_curve import WaterCurve
 from .smartpi.room_history.manager import RoomHistoryManager
 from .smartpi.room_model.manager import RoomModelManager
 from .smartpi.room_model.const import RM_EXCLUDED_SHEDDING
@@ -249,6 +250,7 @@ class SmartPI:
 
         # Learning start timestamp
         self.learning_block = LearningBlock(self)  # pause, disturbance, heating unavailable
+        self.water = WaterCurve()  # hot-water heating curve: heat output factor (smartpi/water_curve.py)
         self._learning_start_date: Optional[datetime] = datetime.now()
         self._session_learn_ok_count_base: int = 0
         self._session_learn_skip_count_base: int = 0
@@ -495,6 +497,7 @@ class SmartPI:
         if self.learning_block.records_only(now, dt_min, u_active, ext_temp):
             return
 
+        a_learning_block_reason = a_learning_block_reason or self.water.a_learning_block_reason
         if a_learning_block_reason is None and setpoint_changed:
             a_learning_block_reason = "skip: setpoint transition"
 
@@ -695,16 +698,15 @@ class SmartPI:
 
     def _to_actuator_power(self, linear_power: float) -> float:
         """Convert internal linear demand to actuator command."""
-        return self.valve_curve.apply(linear_power)
+        return self.water.apply(self.valve_curve, linear_power)
 
     def _to_linear_power(self, actuator_power: float) -> float:
         """Convert actuator feedback to internal linear demand."""
-        return self.valve_curve.invert(actuator_power)
+        return self.water.invert(self.valve_curve, actuator_power)
 
     def _linear_max_on(self) -> float | None:
         """Return max_on_percent, an actuator limit in VT, in linear demand space."""
-        cap = self._max_on_percent
-        return self.valve_curve.invert(cap) if cap is not None and self.valve_curve.params else cap
+        return self.water.limit(self.valve_curve, self._max_on_percent)
 
     def configure_valve_linearization(
         self,
@@ -732,11 +734,12 @@ class SmartPI:
 
     def _set_linear_output(self, linear_power: float) -> None:
         """Set the candidate output in the internal linear command space."""
-        self._on_percent = clamp(linear_power, 0.0, 1.0)
+        self._on_percent = clamp(linear_power, 0.0, self.water.ceiling)
         self._sync_actuator_on_percent()
 
     def _set_committed_actuator_output(self, actuator_power: float) -> float:
         """Commit an actuator command and return its linear equivalent."""
+        self.water.commit(time.monotonic(), actuator_power, self._valve_mode_enabled, self._cycle_min * 60.0)
         self._actuator_committed_on_percent = clamp(actuator_power, 0.0, 1.0)
         linear_power = self._to_linear_power(self._actuator_committed_on_percent)
         self._committed_on_percent = linear_power
@@ -746,6 +749,7 @@ class SmartPI:
 
     def _commit_current_linear_output(self) -> None:
         """Commit the current linear candidate output and refresh actuator state."""
+        self.water.track(time.monotonic(), self._actuator_on_percent, self._valve_mode_enabled, self._cycle_min * 60.0)
         self._committed_on_percent = self._on_percent
         self.u_prev = self._on_percent
         self._last_u_applied = self._on_percent
@@ -1102,6 +1106,7 @@ class SmartPI:
                 "hvac_mode": hysteresis["hvac_mode"],
             }
         state.update(self._start.save(time.monotonic()))
+        state.update(self.water.save_state())
         restart = self._restart_context()
         if restart is not None:
             state["restart"] = restart
@@ -1343,6 +1348,7 @@ class SmartPI:
         self.ctl.load_state(state.get("ctl_state", {}))
         self.sp_mgr.load_state(state.get("sp_mgr_state", {}))
         self.learn_win.load_state(state.get("lw_state", {}))
+        self.water.load_state(state)
         self._learning_start_date = self.learn_win.learning_start_date
         self.deadband_mgr.load_state(state.get("db_state", {}))
         self.gain_scheduler.load_state(state.get("gs_state", {}))
@@ -1700,6 +1706,7 @@ class SmartPI:
             ext_temp=ext_current_temp,
             warmup_scale=warmup_scale,
         )
+        ff_result = self.water.feedforward(ff_result, self._ff_step)
         delta = self._ff_step.update(learned=ff_result, target_temp=target_temp_ff, ext_temp=ext_current_temp)
         if delta != 0.0:
             moved = self.ctl.absorb_feedforward_step(ki=self.Ki, delta_ff=delta)
@@ -1774,6 +1781,7 @@ class SmartPI:
         now = time.monotonic()
         self._ext_control = self._ext_control if ext_current_temp is None else ext_current_temp
         self._start.begin(hvac_mode, target_temp)
+        self.water.read(now, hvac_mode, current_temp, self._valve_mode_enabled)
         self.learning_block.read(now)
 
         # --- 0. HVAC mode transition (HEAT↔COOL) → reset integral ---

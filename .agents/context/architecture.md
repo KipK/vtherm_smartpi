@@ -135,7 +135,7 @@ Find a test by module name: `tests/test_<module>.py` or `tests/test_smartpi_<top
 | Regulation reference | `test_regulation_reference` (helper `regulation_sim.py`) |
 
 Support files:
-- `conftest.py`: adds repo, `tests/`, sibling `vtherm_api/src` and `versatile_thermostat` to `sys.path`; loads `pytest_homeassistant_custom_component`; fixtures `fake_runtime`, `fake_handler_runtime`; autouse custom-integration enabling.
+- `conftest.py`: adds repo, `tests/`, sibling `vtherm_api/src` and `versatile_thermostat` to `sys.path`; the `pytest-homeassistant` plugin registers itself (entry point; `-p no:respx` in `pyproject.toml` keeps httpx from loading before Home Assistant); fixtures `fake_runtime`, `fake_handler_runtime`; autouse custom-integration enabling.
 - `fakes/fake_thermostat_runtime.py` (`FakeThermostatRuntime`), `fakes/fake_cycle_scheduler.py`.
 - `helpers.py`: e.g. `force_smartpi_stable_mode(algo)`.
 - `fixtures/published_diagnostics_paths.json`: expected key paths of the published live tree, checked by `test_published_diagnostics_schema.py`. After an intentional tree change regenerate with `SMARTPI_UPDATE_DIAG_PATHS=1 python -m pytest tests/test_published_diagnostics_schema.py`.

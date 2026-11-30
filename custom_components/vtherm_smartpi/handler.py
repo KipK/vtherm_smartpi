@@ -151,6 +151,7 @@ class SmartPIHandler:
         )
         t.prop_algorithm.restart_exclusion_probe = self._restart_exclusion
         t.prop_algorithm.learning_block.configure(t.hass, entry)  # disturbance and heating-unavailable entities
+        t.prop_algorithm.water.configure(t.hass, entry)  # hot-water heating curve (option, emitter, sensor)
 
         _LOGGER.info("%s - SmartPI Algorithm initialized", t)
         async_dispatcher_send(t.hass, SIGNAL_SMARTPI_TARGET_UPDATED, t.unique_id)

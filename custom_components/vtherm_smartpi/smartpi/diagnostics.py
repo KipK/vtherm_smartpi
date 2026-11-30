@@ -415,6 +415,7 @@ def build_published_diagnostics(algo: SmartPI) -> Dict[str, Any]:
         "calibration": _build_calibration(algo),
         "analysis": _build_analysis(algo),
         "valve": _build_valve_diagnostics(algo),
+        "water": algo.water.public(),
     }
     if getattr(algo, "room_model", None) is not None:
         tree["room_model"] = _build_room_model(algo)

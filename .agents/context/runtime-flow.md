@@ -256,7 +256,7 @@ Pipeline inside `calculate`, in execution order:
 - `manifest.json`: `dependencies: ["versatile_thermostat"]`, `config_flow: true`, `integration_type: service`,
   `iot_class: calculated`, requirements `vtherm_api>=0.7.0`, `numpy` (unpinned), `scipy>=1.14`; version is a
   placeholder (`0.0.0`) set from the release tag by the release workflow.
-- `hacs.json`: minimum Home Assistant `2025.8.0`. Minimum VT 10.6.2 (`compatibility.py::MIN_VTHERM_VERSION`). The
+- `hacs.json`: minimum Home Assistant `2026.11.0`. Minimum VT 10.6.2 (`compatibility.py::MIN_VTHERM_VERSION`). The
   receipt contract is optional at runtime (capability check in `on_scheduler_ready`). `pyproject.toml`:
   `requires-python >= 3.13`.
 - numpy/scipy are imported lazily: only the learning executor jobs (`smartpi/room_model/jobs.py`, `smartpi/room_history/signals.py`, imported inside functions) load them, so the event loop never imports scipy.

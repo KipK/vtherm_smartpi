@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import probatio
 import voluptuous as vol
+from homeassistant import data_entry_flow
 from homeassistant.config_entries import ConfigFlow, OptionsFlow
 from homeassistant.helpers import selector
 from homeassistant.helpers import entity_registry as er
@@ -25,11 +27,19 @@ from .const import (
     CONF_SMART_PI_LEARNING_START,
     CONF_SMART_PI_MAX_VALVE,
     CONF_SMART_PI_MIN_VALVE,
+    CONF_SMART_PI_WATER_CURVE,
+    CONF_SMART_PI_WATER_EMITTER,
+    CONF_SMART_PI_WATER_SENSOR,
+    CONF_SMART_PI_WATER_USE_SENSOR,
     CONF_TARGET_VTHERM,
     DEFAULT_OPTIONS,
+    DEFAULT_WATER_CURVE,
+    DEFAULT_WATER_EMITTER,
+    DEFAULT_WATER_USE_SENSOR,
     DOMAIN,
     LEARNING_BLOCK_ENTITY_KEYS,
     LEARNING_STARTS,
+    WATER_EMITTERS,
 )
 
 ERROR_INVALID_VALVE_CURVE = "invalid_valve_curve"
@@ -51,7 +61,8 @@ def build_main_options_schema(
     include_valve_linearization: bool,
     include_learning_block_entities: bool = False,
 ) -> vol.Schema:
-    """Build the SmartPI main options schema; the entities that block the learning belong to a thermostat entry."""
+    """Build the SmartPI main options schema; the entities that block the learning and the hot-water heating curve
+    belong to a thermostat entry."""
     schema = {
         vol.Optional(
             CONF_MINIMAL_ACTIVATION_DELAY,
@@ -141,6 +152,12 @@ def build_main_options_schema(
             )
         ] = bool
     if include_learning_block_entities:
+        schema[
+            vol.Optional(
+                CONF_SMART_PI_WATER_CURVE,
+                default=defaults.get(CONF_SMART_PI_WATER_CURVE, DEFAULT_WATER_CURVE),
+            )
+        ] = bool
         for key in LEARNING_BLOCK_ENTITY_KEYS:
             schema[
                 vol.Optional(key, description={"suggested_value": defaults.get(key)})
@@ -201,6 +218,43 @@ def build_valve_curve_schema(defaults: dict[str, Any]) -> vol.Schema:
             ),
         }
     )
+
+
+def build_water_curve_schema(defaults: dict[str, Any]) -> probatio.Schema:
+    """Build the SmartPI hot-water heating curve schema: the sensor field shows only when the sensor is used."""
+    return probatio.Schema(
+        {
+            data_entry_flow.Optional(
+                CONF_SMART_PI_WATER_EMITTER,
+                default=defaults.get(CONF_SMART_PI_WATER_EMITTER, DEFAULT_WATER_EMITTER),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(WATER_EMITTERS),
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                    translation_key=CONF_SMART_PI_WATER_EMITTER,
+                )
+            ),
+            data_entry_flow.Optional(
+                CONF_SMART_PI_WATER_USE_SENSOR,
+                default=defaults.get(CONF_SMART_PI_WATER_USE_SENSOR, DEFAULT_WATER_USE_SENSOR),
+            ): bool,
+            data_entry_flow.Required(
+                CONF_SMART_PI_WATER_SENSOR,
+                description={"suggested_value": defaults.get(CONF_SMART_PI_WATER_SENSOR)},
+                visible={"field": CONF_SMART_PI_WATER_USE_SENSOR, "value": True},
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
+            ),
+        }
+    )
+
+
+def _water_curve_data(data: dict[str, Any], user_input: dict[str, Any]) -> dict[str, Any]:
+    """Merge the hot-water heating curve input; a hidden or cleared sensor field is stored as unset."""
+    data = dict(data)
+    data.update(user_input)
+    data[CONF_SMART_PI_WATER_SENSOR] = user_input.get(CONF_SMART_PI_WATER_SENSOR)
+    return data
 
 
 def build_options_schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -381,13 +435,7 @@ class SmartPIConfigFlow(ConfigFlow, domain=DOMAIN):
                     data_schema=build_valve_curve_schema(_schema_defaults(user_input)),
                 )
 
-            return self.async_create_entry(
-                title=(
-                    self._pending_thermostat_title
-                    or self._pending_thermostat_entity_id
-                ),
-                data=data,
-            )
+            return self._thermostat_water_curve_or_create(data)
 
         return self.async_show_form(
             step_id="thermostat_settings",
@@ -412,17 +460,45 @@ class SmartPIConfigFlow(ConfigFlow, domain=DOMAIN):
                     data_schema=build_valve_curve_schema(_schema_defaults(data)),
                     errors=errors,
                 )
-            return self.async_create_entry(
-                title=(
-                    self._pending_thermostat_title
-                    or self._pending_thermostat_entity_id
-                ),
-                data=data,
-            )
+            self._pending_thermostat_data = data
+            return self._thermostat_water_curve_or_create(data)
 
         return self.async_show_form(
             step_id="thermostat_valve_curve",
             data_schema=build_valve_curve_schema(_schema_defaults(data)),
+        )
+
+    async def async_step_thermostat_water_curve(
+        self, user_input: dict[str, Any] | None = None
+    ):
+        """Handle the per-thermostat hot-water heating curve entry."""
+        data = dict(self._pending_thermostat_data or {})
+
+        if user_input is not None:
+            return self._create_thermostat_entry(_water_curve_data(data, user_input))
+
+        return self.async_show_form(
+            step_id="thermostat_water_curve",
+            data_schema=build_water_curve_schema(data),
+        )
+
+    def _thermostat_water_curve_or_create(self, data: dict[str, Any]):
+        """Show the hot-water heating curve step when the option is checked, else create the entry."""
+        if data.get(CONF_SMART_PI_WATER_CURVE):
+            return self.async_show_form(
+                step_id="thermostat_water_curve",
+                data_schema=build_water_curve_schema(data),
+            )
+        return self._create_thermostat_entry(data)
+
+    def _create_thermostat_entry(self, data: dict[str, Any]):
+        """Create the per-thermostat entry."""
+        return self.async_create_entry(
+            title=(
+                self._pending_thermostat_title
+                or self._pending_thermostat_entity_id
+            ),
+            data=data,
         )
 
     @staticmethod
@@ -479,7 +555,7 @@ class SmartPIOptionsFlow(OptionsFlow):
                     step_id="valve_curve",
                     data_schema=build_valve_curve_schema(data),
                 )
-            return self.async_create_entry(title="", data=data)
+            return self._water_curve_or_create(data)
 
         return self.async_show_form(
             step_id="init",
@@ -505,9 +581,33 @@ class SmartPIOptionsFlow(OptionsFlow):
                     data_schema=build_valve_curve_schema(_schema_defaults(data)),
                     errors=errors,
                 )
-            return self.async_create_entry(title="", data=data)
+            self._pending_options_data = data
+            return self._water_curve_or_create(data)
 
         return self.async_show_form(
             step_id="valve_curve",
             data_schema=build_valve_curve_schema(_schema_defaults(data)),
         )
+
+    async def async_step_water_curve(self, user_input: dict[str, Any] | None = None):
+        """Handle the options hot-water heating curve flow."""
+        defaults = dict(DEFAULT_OPTIONS)
+        defaults.update(self._config_entry.options or self._config_entry.data)
+        data = dict(self._pending_options_data or defaults)
+
+        if user_input is not None:
+            return self.async_create_entry(title="", data=_water_curve_data(data, user_input))
+
+        return self.async_show_form(
+            step_id="water_curve",
+            data_schema=build_water_curve_schema(data),
+        )
+
+    def _water_curve_or_create(self, data: dict[str, Any]):
+        """Show the hot-water heating curve step when the option is checked, else save the options."""
+        if data.get(CONF_SMART_PI_WATER_CURVE):
+            return self.async_show_form(
+                step_id="water_curve",
+                data_schema=build_water_curve_schema(data),
+            )
+        return self.async_create_entry(title="", data=data)

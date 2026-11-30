@@ -6,7 +6,7 @@ SmartPI is a Home Assistant custom integration (`custom_components/vtherm_smartp
 
 SmartPI is a discrete **PI regulator on a 1R1C thermal model** with adaptive gains, feed-forward, dead-time estimation, learning governance, calibration and valve-curve linearization. The 0.7 line adds a room history, a room model and quiet-period selection. Theory basis: Astrom & Hagglund, *PID Controllers* (2nd ed.) (see `theory.md`).
 
-Users install it through HACS (zip release) or by copying the integration folder into Home Assistant. Minimum HA 2025.8 (`hacs.json`), Python >= 3.13, VT >= 10.6.2 (enforced at setup by `smartpi/compatibility.py`), `vtherm_api >= 0.7.0` (see `manifest.json` for the exact requirements).
+Users install it through HACS (zip release) or by copying the integration folder into Home Assistant. Minimum HA 2026.11 (`hacs.json`; config-flow conditional fields), Python >= 3.13, VT >= 10.6.2 (enforced at setup by `smartpi/compatibility.py`), `vtherm_api >= 0.7.0` (see `manifest.json` for the exact requirements).
 
 ## Repositories and layout (monorepo workspace)
 

@@ -1,6 +1,6 @@
 """Learning block: every learning stops while the regulation goes on unchanged.
 
-Three causes block the learning, each on its own:
+Four causes block the learning, each on its own:
 
 - the pause of the ``set_smartpi_learning`` service (``paused``, saved with the state);
 - the optional disturbance entity (``disturbance``): an unmeasured heat gain or loss (guests, fireplace, sun,
@@ -8,7 +8,9 @@ Three causes block the learning, each on its own:
 - the optional heating-unavailable entity (``heating unavailable``): the driven emitter does not produce (boiler off,
   hot-water priority, heat-pump defrost, tariff cut-off, circulator stopped), in HEAT and COOL alike. The integral is
   held (``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held for the effective dead
-  time of the emitter through the resume hold (smartpi/resume_hold.py), counted from that instant.
+  time of the emitter through the resume hold (smartpi/resume_hold.py), counted from that instant;
+- the water-temperature sensor of a hot-water emitter has no value (``water temperature missing``,
+  smartpi/water_curve.py): before the first value is known and while the sensor gives no number. The integral stays free.
 
 An entity is a ``binary_sensor`` or an ``input_boolean``; only the state ``on`` counts as on: ``off``, ``unavailable``,
 ``unknown`` and an absent entity count as off. The states are read at the start of every calculation, the first one
@@ -39,6 +41,7 @@ _LOGGER = logging.getLogger(__name__)
 BLOCK_PAUSED = "paused"
 BLOCK_DISTURBANCE = "disturbance"
 BLOCK_HEATING_UNAVAILABLE = "heating unavailable"
+BLOCK_WATER_MISSING = "water temperature missing"
 
 # Integral hold source while the heating is unavailable (live.temperature.integral_hold_source).
 INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE = "heating_unavailable"
@@ -48,6 +51,7 @@ _EXCLUSION = {
     BLOCK_PAUSED: "learning paused",
     BLOCK_DISTURBANCE: "disturbance",
     BLOCK_HEATING_UNAVAILABLE: "heating unavailable",
+    BLOCK_WATER_MISSING: "water temperature missing",
 }
 
 
@@ -70,6 +74,7 @@ class LearningBlock:
         self.paused = False
         self.disturbance = False
         self.heating_unavailable = False
+        self.water_missing = False
         self._hass: Any = None
         self._disturbance_entity: str | None = None
         self._heating_unavailable_entity: str | None = None
@@ -88,7 +93,9 @@ class LearningBlock:
             return BLOCK_HEATING_UNAVAILABLE
         if self.disturbance:
             return BLOCK_DISTURBANCE
-        return BLOCK_PAUSED if self.paused else None
+        if self.paused:
+            return BLOCK_PAUSED
+        return BLOCK_WATER_MISSING if self.water_missing else None
 
     @property
     def blocked(self) -> bool:
@@ -120,6 +127,7 @@ class LearningBlock:
         was_unavailable = self.heating_unavailable
         self.disturbance = entity_on(self._hass, self._disturbance_entity)
         self.heating_unavailable = entity_on(self._hass, self._heating_unavailable_entity)
+        self.water_missing = self._owner.water.missing
         self._apply(now)
         if was_unavailable and not self.heating_unavailable:
             self._heating_back(now)

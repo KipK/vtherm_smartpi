@@ -13,8 +13,6 @@ WORKSPACE_ROOT = REPO_ROOT.parent
 VTHERM_API_ROOT = WORKSPACE_ROOT / "vtherm_api" / "src"
 VERSATILE_THERMOSTAT_ROOT = WORKSPACE_ROOT / "versatile_thermostat"
 
-pytest_plugins = "pytest_homeassistant_custom_component"
-
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 

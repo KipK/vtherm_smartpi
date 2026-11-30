@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import SOURCE_USER
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import entity_registry as er
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 import voluptuous as vol
 
 from custom_components.vtherm_smartpi.const import (
@@ -17,6 +17,10 @@ from custom_components.vtherm_smartpi.const import (
     CONF_SMART_PI_LEARNING_START,
     CONF_SMART_PI_MAX_VALVE,
     CONF_SMART_PI_MIN_VALVE,
+    CONF_SMART_PI_WATER_CURVE,
+    CONF_SMART_PI_WATER_EMITTER,
+    CONF_SMART_PI_WATER_SENSOR,
+    CONF_SMART_PI_WATER_USE_SENSOR,
     CONF_TARGET_VTHERM,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -436,3 +440,124 @@ async def test_an_entry_saved_before_the_option_shows_the_bootstrap_and_keeps_th
     assert done["type"] == FlowResultType.CREATE_ENTRY
     assert done["data"][CONF_SMART_PI_LEARNING_START] == "direct"
     assert done["data"][CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE] is True
+
+
+# -- hot-water heating curve -----------------------------------------------------------------------------------
+WATER_SENSOR = "sensor.water_supply"
+
+
+async def _thermostat_settings_form(hass, kind: str = "thermostat_over_switch"):
+    """Open the per-thermostat settings form of a new thermostat entry."""
+    MockConfigEntry(domain=DOMAIN, title="SmartPI defaults", unique_id=DOMAIN, data=dict(DEFAULT_OPTIONS)).add_to_hass(hass)
+    registry = er.async_get(hass)
+    climate_entry = registry.async_get_or_create("climate", VT_DOMAIN, f"{kind}-target", suggested_object_id="water_target")
+    hass.states.async_set(climate_entry.entity_id, "heat", {"configuration": {"type": kind}})
+    hass.states.async_set(WATER_SENSOR, "55.0", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"target_vtherm_unique_id": climate_entry.entity_id}
+    )
+
+
+def _schema_key(schema, name: str):
+    return next(key for key in schema.schema if getattr(key, "schema", key) == name)
+
+
+@pytest.mark.asyncio
+async def test_the_water_curve_is_a_thermostat_option_with_its_own_step(hass) -> None:
+    """The option is on the thermostat settings, not on the defaults; checked, it opens the water step, where the
+    sensor field shows only while the sensor is used."""
+    assert CONF_SMART_PI_WATER_CURVE not in _schema_keys(build_options_schema(dict(DEFAULT_OPTIONS)))
+    settings = await _thermostat_settings_form(hass)
+    assert settings["step_id"] == "thermostat_settings"
+    assert _schema_key(settings["data_schema"], CONF_SMART_PI_WATER_CURVE).default() is False
+
+    water = await hass.config_entries.flow.async_configure(settings["flow_id"], {CONF_SMART_PI_WATER_CURVE: True})
+    assert water["type"] == FlowResultType.FORM
+    assert water["step_id"] == "thermostat_water_curve"
+    schema = water["data_schema"]
+    assert _schema_keys(schema) == {CONF_SMART_PI_WATER_EMITTER, CONF_SMART_PI_WATER_USE_SENSOR, CONF_SMART_PI_WATER_SENSOR}
+    assert _schema_key(schema, CONF_SMART_PI_WATER_EMITTER).default() == "radiator"
+    assert _schema_key(schema, CONF_SMART_PI_WATER_USE_SENSOR).default() is False
+    assert _schema_key(schema, CONF_SMART_PI_WATER_SENSOR).visible == {"field": CONF_SMART_PI_WATER_USE_SENSOR, "value": True}
+
+    done = await hass.config_entries.flow.async_configure(
+        water["flow_id"], {CONF_SMART_PI_WATER_EMITTER: "floor", CONF_SMART_PI_WATER_USE_SENSOR: True,
+                           CONF_SMART_PI_WATER_SENSOR: WATER_SENSOR}
+    )
+    assert done["type"] == FlowResultType.CREATE_ENTRY
+    assert done["data"][CONF_SMART_PI_WATER_CURVE] is True
+    assert done["data"][CONF_SMART_PI_WATER_EMITTER] == "floor"
+    assert done["data"][CONF_SMART_PI_WATER_USE_SENSOR] is True
+    assert done["data"][CONF_SMART_PI_WATER_SENSOR] == WATER_SENSOR
+
+
+@pytest.mark.asyncio
+async def test_the_water_sensor_is_required_only_when_used_and_dropped_when_hidden(hass) -> None:
+    settings = await _thermostat_settings_form(hass)
+    water = await hass.config_entries.flow.async_configure(settings["flow_id"], {CONF_SMART_PI_WATER_CURVE: True})
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(water["flow_id"], {CONF_SMART_PI_WATER_USE_SENSOR: True})
+
+    done = await hass.config_entries.flow.async_configure(
+        water["flow_id"], {CONF_SMART_PI_WATER_USE_SENSOR: False, CONF_SMART_PI_WATER_SENSOR: WATER_SENSOR}
+    )
+    assert done["type"] == FlowResultType.CREATE_ENTRY
+    assert done["data"][CONF_SMART_PI_WATER_USE_SENSOR] is False
+    assert done["data"][CONF_SMART_PI_WATER_SENSOR] is None
+
+
+@pytest.mark.asyncio
+async def test_unchecked_the_water_curve_adds_no_step(hass) -> None:
+    settings = await _thermostat_settings_form(hass)
+    done = await hass.config_entries.flow.async_configure(settings["flow_id"], {})
+    assert done["type"] == FlowResultType.CREATE_ENTRY
+    assert done["data"][CONF_SMART_PI_WATER_CURVE] is False
+    assert CONF_SMART_PI_WATER_SENSOR not in done["data"]
+
+
+@pytest.mark.asyncio
+async def test_the_water_step_follows_the_valve_curve_step(hass) -> None:
+    settings = await _thermostat_settings_form(hass, "thermostat_over_valve")
+    valve = await hass.config_entries.flow.async_configure(
+        settings["flow_id"], {CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION: True, CONF_SMART_PI_WATER_CURVE: True}
+    )
+    assert valve["step_id"] == "thermostat_valve_curve"
+    water = await hass.config_entries.flow.async_configure(valve["flow_id"], _valve_curve(7.0, 80.0, 15.0, 100.0))
+    assert water["step_id"] == "thermostat_water_curve"
+    done = await hass.config_entries.flow.async_configure(water["flow_id"], {})
+    assert done["type"] == FlowResultType.CREATE_ENTRY
+    assert done["data"][CONF_SMART_PI_MIN_VALVE] == 7.0
+    assert done["data"][CONF_SMART_PI_WATER_EMITTER] == "radiator"
+
+
+@pytest.mark.asyncio
+async def test_the_options_open_the_water_step_with_the_saved_values(hass) -> None:
+    hass.states.async_set(WATER_SENSOR, "55.0", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Dedicated SmartPI", unique_id=f"{DOMAIN}-water-options-target",
+        data={CONF_TARGET_VTHERM: "water-options-target", **DEFAULT_OPTIONS, CONF_SMART_PI_WATER_CURVE: True,
+              CONF_SMART_PI_WATER_EMITTER: "floor", CONF_SMART_PI_WATER_USE_SENSOR: True,
+              CONF_SMART_PI_WATER_SENSOR: WATER_SENSOR},
+    )
+    entry.add_to_hass(hass)
+
+    init = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _schema_key(init["data_schema"], CONF_SMART_PI_WATER_CURVE).default() is True
+    water = await hass.config_entries.options.async_configure(init["flow_id"], {CONF_SMART_PI_WATER_CURVE: True})
+    assert water["step_id"] == "water_curve"
+    schema = water["data_schema"]
+    assert _schema_key(schema, CONF_SMART_PI_WATER_EMITTER).default() == "floor"
+    assert _schema_key(schema, CONF_SMART_PI_WATER_USE_SENSOR).default() is True
+    assert _schema_key(schema, CONF_SMART_PI_WATER_SENSOR).description == {"suggested_value": WATER_SENSOR}
+
+    done = await hass.config_entries.options.async_configure(water["flow_id"], {CONF_SMART_PI_WATER_USE_SENSOR: False})
+    assert done["type"] == FlowResultType.CREATE_ENTRY
+    assert done["data"][CONF_SMART_PI_WATER_EMITTER] == "floor"
+    assert done["data"][CONF_SMART_PI_WATER_USE_SENSOR] is False
+    assert done["data"][CONF_SMART_PI_WATER_SENSOR] is None
+
+    init = await hass.config_entries.options.async_init(entry.entry_id)
+    done = await hass.config_entries.options.async_configure(init["flow_id"], {CONF_SMART_PI_WATER_CURVE: False})
+    assert done["type"] == FlowResultType.CREATE_ENTRY
+    assert done["data"][CONF_SMART_PI_WATER_CURVE] is False
