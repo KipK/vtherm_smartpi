@@ -80,7 +80,21 @@ def _establish(water: WaterCurve, t0: float = 1000.0, valve: bool = True) -> flo
 
 
 def _phi(water_temp: float, t_ref: float = 75.0) -> float:
-    return ((water_temp - HALF_DROP_K - ROOM) / (t_ref - HALF_DROP_K - ROOM)) ** EXPONENT
+    """The factor whose mean water excess is the supply excess minus HALF_DROP_K x factor, solved by bisection."""
+    reference = t_ref - HALF_DROP_K - ROOM
+    low, high = 0.0, water_temp - ROOM
+    for _ in range(100):
+        mid = (low + high) / 2
+        if mid + HALF_DROP_K * (mid / reference) ** EXPONENT > water_temp - ROOM:
+            high = mid
+        else:
+            low = mid
+    return (low / reference) ** EXPONENT
+
+
+def _supply(mean_excess: float, t_ref: float = 75.0) -> float:
+    """The supply temperature whose mean water is mean_excess above the room."""
+    return ROOM + mean_excess + HALF_DROP_K * (mean_excess / (t_ref - HALF_DROP_K - ROOM)) ** EXPONENT
 
 
 # -- the factor ------------------------------------------------------------------------------------------------
@@ -92,6 +106,17 @@ def test_phi_is_one_at_the_reference_temperature_and_follows_the_excess():
     _establish(water)
     assert water.phi == pytest.approx(_phi(60.0))
     assert water.dividing and water.a_learning_block_reason is None
+
+
+def test_the_half_drop_shrinks_with_the_power_delivered():
+    """A floor on a mild-weather supply delivers little power, so its water barely cools across it: the factor reads
+    the supply excess minus a fraction of the reference half drop, not minus the whole of it."""
+    floor, _ = _water(26.5, emitter="floor")
+    _establish(floor)
+    mean_excess = (floor.phi ** (1 / EXPONENT)) * (45.0 - HALF_DROP_K - ROOM)
+    assert mean_excess == pytest.approx(26.5 - ROOM - HALF_DROP_K * floor.phi, abs=1e-4)
+    assert floor.phi == pytest.approx(_phi(26.5, t_ref=45.0), rel=1e-4)
+    assert floor.phi > ((26.5 - HALF_DROP_K - ROOM) / (45.0 - HALF_DROP_K - ROOM)) ** EXPONENT * 1.3
 
 
 def test_the_reference_temperature_follows_the_emitter_type():
@@ -200,12 +225,12 @@ def test_an_absent_sensor_before_any_value_is_a_gap_with_no_division():
 
 # -- too cold --------------------------------------------------------------------------------------------------
 def test_too_cold_has_a_hysteresis_in_kelvin_and_gates_the_learning_of_a():
-    water, states = _water(ROOM + HALF_DROP_K + 3.9)
+    water, states = _water(_supply(3.9))
     now = _establish(water)
     assert water.too_cold and water.a_learning_block_reason == A_SKIP_TOO_COLD
     for value, expected in ((4.5, True), (5.0, True), (5.2, False), (4.5, False), (3.9, True)):
         # a long time between samples: the filter follows the value
-        states.values[SENSOR] = str(ROOM + HALF_DROP_K + value)
+        states.values[SENSOR] = str(_supply(value))
         now += 20 * FILTER_TAU_S
         water.read(now, VThermHvacMode_HEAT, ROOM, True)
         assert water.too_cold is expected, value
@@ -407,7 +432,7 @@ def test_the_learning_of_a_is_skipped_while_too_cold_or_clamped_and_b_goes_on(cl
     states.values[SENSOR] = "60.0"
     room.run(20)
     assert seen[-1]["a_learning_allowed"] is True and seen[-1]["a_learning_block_reason"] is None
-    states.values[SENSOR] = str(ROOM + HALF_DROP_K + 3.0)
+    states.values[SENSOR] = str(_supply(3.0))
     room.run(60)
     assert seen[-1]["a_learning_allowed"] is False and seen[-1]["a_learning_block_reason"] == A_SKIP_TOO_COLD
     assert algo.ctl.last_integral_hold_source not in ("heating_unavailable",)

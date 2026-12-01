@@ -4,7 +4,12 @@ On a hot-water emitter the supply temperature follows the outdoor temperature (h
 delivers at a given command changes with it. The factor ``phi`` (heat output factor) is the share of the reference power
 that the emitter delivers at the present water temperature:
 
-    phi = clamp(((T_water - HALF_DROP - T_room) / (T_ref - HALF_DROP - T_REF_ROOM)) ** N, PHI_FLOOR, 1)
+    phi = clamp((excess / (T_ref - HALF_DROP - T_REF_ROOM)) ** N, PHI_FLOOR, 1)
+    excess = T_water - T_room - HALF_DROP x (excess / (T_ref - HALF_DROP - T_REF_ROOM)) ** N
+
+``excess`` is the excess of the mean water of the emitter over the room. The water cools down across the emitter by the
+heat it gives, so the half drop between the supply and the mean water is ``HALF_DROP`` at the reference power and
+shrinks with the power delivered (the flow at its full rate); the second line is solved by a few fixed-point steps.
 
 ``T_water`` is the supply temperature read from the water-temperature sensor. The regulation works in power at the
 reference water temperature; only the conversion to the actuator command divides by ``phi`` (and the conversion of the
@@ -55,8 +60,11 @@ from .feedforward import FFResult
 
 _LOGGER = logging.getLogger(__name__)
 
-# Drop of the water between the supply sensor and the mean water temperature of the emitter, in kelvin.
+# Drop of the water between the supply sensor and the mean water temperature of the emitter at the reference power, in
+# kelvin; it scales with the power delivered.
 HALF_DROP_K = 2.5
+# Fixed-point steps of the half drop (each one divides the error by about 8 on a floor, 18 on a radiator).
+DROP_STEPS = 8
 # Supply temperature at which the emitter delivers its reference power, by emitter type, in degrees Celsius.
 T_REF = {WATER_EMITTER_RADIATOR: 75.0, WATER_EMITTER_FLOOR: 45.0}
 # Room temperature of the reference power, in degrees Celsius.
@@ -73,7 +81,7 @@ START_GRACE_S = 300.0
 # Two consecutive on periods closer than this are one continuous period, and a calculation this close to the end of a
 # switch cycle opens the next one, in seconds.
 CONTIGUITY_S = 10.0
-# Water too cold for the learning of a: excess of the water over the room, entry and exit of the state, in kelvin.
+# Water too cold for the learning of a: excess of the mean water over the room, entry and exit of the state, in kelvin.
 TOO_COLD_ENTER_K = 4.0
 TOO_COLD_CLEAR_K = 5.0
 # A valve adopts a new factor when it moves by more than this share of the factor in force.
@@ -92,6 +100,16 @@ A_SKIP_TOO_COLD = "skip: water too cold"
 A_SKIP_LIMITED = "skip: water output limited"
 
 STATE_KEY = "water_state"
+
+
+def mean_excess(supply_excess: float, reference: float) -> float:
+    """Excess of the mean water of the emitter over the room, from the excess of the supply: the half drop is
+    ``HALF_DROP_K`` times the share of the reference power delivered (``reference`` is the mean excess at that power)."""
+    excess = supply_excess
+    for _ in range(DROP_STEPS):
+        share = (excess / reference) ** EXPONENT if excess > 0.0 else 0.0
+        excess = supply_excess - HALF_DROP_K * share
+    return excess
 
 
 def water_value(hass: Any, entity_id: str | None) -> float | None:
@@ -243,12 +261,12 @@ class WaterCurve:
             self._filter(now, value)
         if self._t_w is None or room_temp is None:
             return
-        excess = self._t_w - HALF_DROP_K - room_temp
+        reference = T_REF[self.emitter] - HALF_DROP_K - T_REF_ROOM
+        excess = mean_excess(self._t_w - room_temp, reference)
         if excess < TOO_COLD_ENTER_K:
             self._too_cold = True
         elif excess > TOO_COLD_CLEAR_K:
             self._too_cold = False
-        reference = T_REF[self.emitter] - HALF_DROP_K - T_REF_ROOM
         raw = (excess / reference) ** EXPONENT if excess > 0.0 else 0.0
         self._limited = raw <= PHI_FLOOR or raw > 1.0
         self._candidate = clamp(raw, PHI_FLOOR, 1.0)
