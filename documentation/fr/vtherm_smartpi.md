@@ -13,7 +13,7 @@
     - [Quand l'activer](#quand-lactiver)
     - [Choisir les valeurs](#choisir-les-valeurs)
     - [Réglages de vanne dans Versatile Thermostat](#réglages-de-vanne-dans-versatile-thermostat)
-  - [Chauffage à eau avec loi d'eau](#chauffage-à-eau-avec-loi-deau)
+  - [Chauffage à eau chaude](#chauffage-à-eau-chaude)
     - [À quoi sert l'option](#à-quoi-sert-loption)
     - [Quand l'utiliser](#quand-lutiliser)
     - [Mise en place de l'option](#mise-en-place-de-loption)
@@ -116,7 +116,7 @@ Pour ajouter SmartPI à un thermostat supplémentaire, ouvrez la configuration d
 
 ![SmartPI — configuration par thermostat](../../assets/screens/config_smartpi.png)
 
-Les paramètres disponibles sont identiques à ceux des valeurs par défaut globales, avec en plus l'option de chauffage à eau avec loi d'eau (voir [Chauffage à eau avec loi d'eau](#chauffage-à-eau-avec-loi-deau)) et deux entités facultatives propres à ce thermostat qui suspendent l'apprentissage (voir [Suspendre l'apprentissage](#suspendre-lapprentissage)). Tout paramètre défini ici remplace la valeur globale correspondante pour ce thermostat uniquement.
+Les paramètres disponibles sont identiques à ceux des valeurs par défaut globales, avec en plus l'option de chauffage à eau chaude (voir [Chauffage à eau chaude](#chauffage-à-eau-chaude)) et deux entités facultatives propres à ce thermostat qui suspendent l'apprentissage (voir [Suspendre l'apprentissage](#suspendre-lapprentissage)). Tout paramètre défini ici remplace la valeur globale correspondante pour ce thermostat uniquement.
 
 Une entrée SmartPI désactivée est ignorée. Un thermostat dont l'entrée dédiée est désactivée utilise l'entrée de valeurs par défaut activée, ou les valeurs intégrées s'il n'en existe pas, et les thermostats qui dépendent d'une entrée sont rechargés lorsqu'elle est désactivée ou supprimée. Si l'entrée de valeurs par défaut a été supprimée, elle est recréée lorsque vous réajoutez l'intégration SmartPI.
 
@@ -222,21 +222,26 @@ SmartPI vérifie ces réglages au démarrage du thermostat et affiche, dans Home
 
 Le seuil de régulation et la période minimale de régulation se configurent dans le menu **Sous-jacents** des réglages de Versatile Thermostat. Réglez-les à `0` uniquement si le matériel le permet. Si le radiateur ne commence à chauffer qu'au-delà d'une certaine ouverture et que votre matériel permet les réglages d'ouverture VT par défaut, réglez cette ouverture dans **Ouverture minimale de vanne** de la courbe de vanne SmartPI. Si vous devez conserver une transformation d'ouverture VT, désactivez la linéarisation de vanne SmartPI.
 
-## Chauffage à eau avec loi d'eau
+## Chauffage à eau chaude
 
 ### À quoi sert l'option
 
-Sur un émetteur à eau chaude (radiateurs ou plancher chauffant) alimenté par une chaudière ou une pompe à chaleur, la température de l'eau de départ suit en général la température extérieure : c'est la loi d'eau. Une même commande donne alors une puissance différente en semaine douce et en vague de froid. Avec une pièce à 20 °C, un radiateur alimenté à 55 °C fournit environ 58 % de ce qu'il fournit à 75 °C, et à 45 °C environ 39 % ; un plancher chauffant alimenté à 35 °C fournit environ 55 % de ce qu'il fournit à 45 °C, et à 30 °C environ 34 %.
+Sur un émetteur à eau chaude (radiateurs ou plancher chauffant) alimenté par une chaudière, une pompe à chaleur ou un ballon, la puissance fournie pour une commande donnée suit la température de l'eau de départ. Cette température suit en général la température extérieure (la loi d'eau) : une même commande donne alors une puissance différente en semaine douce et en vague de froid. L'eau d'un circuit maintenu à température fixe baisse elle aussi par moments : chaudière qui ne s'allume pas, ballon vidé ou délesté, départ partagé avec la production d'eau chaude sanitaire. Avec une pièce à 20 °C, un radiateur alimenté à 55 °C fournit environ 58 % de ce qu'il fournit à 75 °C, et à 45 °C environ 39 % ; un plancher chauffant alimenté à 35 °C fournit environ 55 % de ce qu'il fournit à 45 °C, et à 30 °C environ 34 %.
 
 Avec l'option, SmartPI lit la température de l'eau de départ et régule en puissance à une température d'eau de référence : il divise sa commande par la part de la puissance de référence que l'émetteur fournit à la température d'eau mesurée (le facteur de puissance de l'émetteur), et apprend la pièce dans cette puissance de référence. La vitesse de chauffe apprise `a` reste alors la même d'une saison à l'autre.
 
 ### Quand l'utiliser
 
-Cochez l'option quand l'émetteur est un radiateur ou un plancher à eau chaude dont la température d'eau suit la température extérieure (loi d'eau). Laissez-la décochée pour un radiateur électrique et pour un circuit d'eau à température fixe. Elle se règle par thermostat et n'a aucun effet en refroidissement. Elle demande Home Assistant 2026.11 ou plus récent.
+Cochez l'option pour un radiateur ou un plancher à eau chaude :
+
+- avec une sonde de température d'eau, dès que la température de l'eau de départ varie, par une loi d'eau ou non (chaudière ou ballon maintenu à température fixe dont l'eau peut baisser) ;
+- sans sonde, seulement quand la température d'eau suit la température extérieure (loi d'eau), car l'option coupe alors le feed-forward extérieur.
+
+Laissez-la décochée pour un radiateur électrique, et pour un circuit d'eau à température fixe sans sonde. Elle se règle par thermostat et n'a aucun effet en refroidissement. Elle demande Home Assistant 2026.11 ou plus récent.
 
 ### Mise en place de l'option
 
-L'option **Chauffage à eau avec loi d'eau** se trouve dans les réglages SmartPI d'un thermostat, à la création de l'entrée et dans ses options. Quand elle est cochée, un second écran, **Chaudière / loi d'eau**, demande :
+L'option **Chauffage à eau chaude** se trouve dans les réglages SmartPI d'un thermostat, à la création de l'entrée et dans ses options. Quand elle est cochée, un second écran, **Chaudière / eau de départ**, demande :
 
 - **Type d'émetteur** : **Radiateurs** ou **Plancher chauffant**. Il fixe la température d'eau de départ à laquelle l'émetteur fournit sa puissance de référence : 75 °C pour des radiateurs, 45 °C pour un plancher chauffant. Cette référence est une unité de puissance, pas une température que l'eau doit atteindre : une chaudière limitée à 60 °C ou une pompe à chaleur fonctionnent de la même façon, et le facteur de puissance de l'émetteur reste alors sous 1 même par grand froid.
 - **Utiliser une sonde de température d'eau** : à cocher quand une sonde mesure la température de l'eau de départ de l'émetteur.
@@ -257,13 +262,14 @@ SmartPI lit la sonde à chaque calcul. Seul un état numérique compte : `unavai
 
 ### Sans sonde
 
-La commande n'est pas divisée et le feed-forward extérieur est coupé (raison `no water sensor`), car la loi d'eau suit déjà la température extérieure ; l'intégrale porte la puissance de maintien. L'apprentissage continue comme pour tout autre émetteur.
+La commande n'est pas divisée et le feed-forward extérieur est coupé (raison `no water sensor`), car la loi d'eau suit déjà la température extérieure ; l'intégrale porte la puissance de maintien. L'apprentissage continue comme pour tout autre émetteur. Sans sonde, l'option ne convient qu'à une loi d'eau : laissez-la décochée quand l'eau est maintenue à température fixe.
 
 ### Où placer la sonde
 
 - Sur le départ commun aux émetteurs du circuit, avant la vanne ou la tête thermostatique propre à la pièce, pas après : après la vanne, l'eau mesurée suivrait le propre cycle de chauffe de la pièce, et le facteur avec elle.
-- Quand la chaudière le permet, désactivez son influence d'ambiance et son abaissement de nuit, pour que la température d'eau suive la seule loi d'eau.
-- Une sonde de départ interne à la chaudière peut rester chaude pendant la priorité eau chaude sanitaire alors que le chauffage ne reçoit rien. SmartPI ne peut pas le voir : seule l'**Entité de chauffage indisponible** couvre ce cas (voir [Suspendre l'apprentissage](#suspendre-lapprentissage)).
+- Avec une vanne mélangeuse, après la vanne mélangeuse : la sonde lit l'eau qui arrive aux émetteurs. Un ballon qui alimente directement les émetteurs se lit à sa sortie chauffage.
+- Avec une loi d'eau, quand la chaudière le permet, désactivez son influence d'ambiance et son abaissement de nuit, pour que la température d'eau suive la seule loi d'eau.
+- Une sonde qui ne voit pas de débit pendant la priorité eau chaude sanitaire (interne à la chaudière, ou sur un tuyau que la vanne de priorité coupe) peut rester chaude alors que le chauffage ne reçoit rien. SmartPI ne peut pas le voir : seule l'**Entité de chauffage indisponible** couvre ce cas (voir [Suspendre l'apprentissage](#suspendre-lapprentissage)).
 
 ### Changer l'option
 
@@ -276,7 +282,7 @@ L'option, le type d'émetteur et la sonde peuvent être changés sur un thermost
 
 ### Diagnostics
 
-Le bloc `live.water` publie le mode, le type d'émetteur, la température d'eau filtrée, le facteur de puissance de l'émetteur en vigueur et l'état « eau trop froide ». Voir [Chauffage à eau avec loi d'eau](diagnostics.md#chauffage-à-eau-avec-loi-deau) dans le guide des diagnostics.
+Le bloc `live.water` publie le mode, le type d'émetteur, la température d'eau filtrée, le facteur de puissance de l'émetteur en vigueur et l'état « eau trop froide ». Voir [Chauffage à eau chaude](diagnostics.md#chauffage-à-eau-chaude) dans le guide des diagnostics.
 
 ## Temps mort et retard de l'émetteur
 
@@ -605,7 +611,7 @@ Ces valeurs viennent de simulations de chaque type d'installation. Un cycle à u
 | **Demande au coude**                 | Demande SmartPI correspondant au changement de pente de la vanne.                                      | `80%`             |
 | **Ouverture de vanne au coude**      | Ouverture physique de la vanne au changement de pente.                                                 | `15%`             |
 | **Ouverture maximale de vanne**      | Ouverture maximale autorisée lorsque la linéarisation est activée.                                     | `100%`            |
-| **Chauffage à eau avec loi d'eau** | Par thermostat uniquement. Pour un émetteur à eau chaude dont la température d'eau suit la température extérieure : ouvre l'écran **Chaudière / loi d'eau** (type d'émetteur, sonde de température d'eau facultative). Voir [Chauffage à eau avec loi d'eau](#chauffage-à-eau-avec-loi-deau). | `désactivé` |
+| **Chauffage à eau chaude** | Par thermostat uniquement. Pour un émetteur à eau chaude dont la température de l'eau de départ varie (loi d'eau, ou départ à température fixe avec une sonde de température d'eau) : ouvre l'écran **Chaudière / eau de départ** (type d'émetteur, sonde de température d'eau facultative). Voir [Chauffage à eau chaude](#chauffage-à-eau-chaude). | `désactivé` |
 | **Entité de perturbation (facultative)** | Par thermostat uniquement. Un `binary_sensor` ou un `input_boolean` à `on` pendant qu'un apport ou une perte de chaleur non mesuré perturbe la pièce : l'apprentissage est suspendu. Voir [Suspendre l'apprentissage](#suspendre-lapprentissage). | aucune |
 | **Entité de chauffage indisponible (facultative)** | Par thermostat uniquement. Un `binary_sensor` ou un `input_boolean` à `on` pendant que l'émetteur ne peut pas produire : l'apprentissage est suspendu et l'intégrale est maintenue. Voir [Suspendre l'apprentissage](#suspendre-lapprentissage). | aucune |
 
@@ -636,7 +642,7 @@ Trois causes suspendent tout apprentissage SmartPI, chacune à elle seule : le s
 
 Rien de ce qui est appris n'est effacé. À la fin de la suspension, les mesures repartent d'observations neuves, avec leurs règles d'attente habituelles.
 
-Avec la [loi d'eau](#chauffage-à-eau-avec-loi-deau) et une sonde de température d'eau, une température d'eau absente suspend l'apprentissage de la même façon (raison `water temperature missing`), sans maintenir l'intégrale.
+Avec l'option [chauffage à eau chaude](#chauffage-à-eau-chaude) et une sonde de température d'eau, une température d'eau absente suspend l'apprentissage de la même façon (raison `water temperature missing`), sans maintenir l'intégrale.
 
 Les deux entités sont facultatives et se règlent par thermostat dans la configuration SmartPI. Chacune accepte un `binary_sensor` (un capteur binaire template, par exemple) ou un `input_boolean` (une entrée booléenne pilotée par des automatisations). SmartPI lit leur état à chaque cycle de régulation, dès le premier cycle après un redémarrage. Seul l'état `on` compte : `off`, `unavailable` (indisponible), `unknown` (inconnu) et une entité qui n'existe pas comptent comme off. Les entités ne modifient jamais le réglage du service.
 

@@ -19,6 +19,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, carrying the red
 
 - **1.0 finish** (current): docs, cards and README aligned with the code; states saved by 0.6.7 and 0.7 load in `tests/test_saved_state_upgrade.py`. Known and left: a saved `None` estimator value makes the load fail (strict xfail, as in 0.6.7); a 0.6.7 bootstrap on/off output is not resumed at the upgrade. Next: `CHANGELOG.md` for 1.0 and release notes, then the 1.0 release.
 - **Calibration by pulses**: the code with the owner's fixes is unit-tested; its bench is pending. The automatic calibration after an upgrade and the calibration report are not yet run in the field or benched.
+- **Hot-water option on a fixed-temperature supply**: the docs offer the option with a water sensor for any supply whose temperature varies (boiler or tank whose water can drop); not benched yet. Next: harness cells with a fixed supply and its drops (boiler off, hot-water priority, tank shedding), switch and valve, option off / sensor / sensor with the heating-unavailable entity.
 - **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
 
 ## Next steps (owner's order)
@@ -33,7 +34,6 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, carrying the red
 - Room model emitter search (13-value grid): kept, though the design deletes it; with the exact emitter a wall-mass room gives `b_eq/a` 16 % low and fails the 5 % energy-balance agreement. Delete it or not.
 - Port of the restart hold to 0.6.x: recommended against; not decided.
 - A heat-need observer replacing the error integral: on hold until field results of the anticipation.
-- Slow floors with a correct plant gain (hot-water option with a sensor) rise later and still heat when a setback starts, compared with an under-estimated gain: gains or setback anticipation for slow emitters, not studied.
 - Anticipation fade ramp (error between c and 2c): the anticipated error is 2e - 2c, so P reacts at twice Kp there; a possible source of command spikes, not benched. Attribute the command jumps of a field history before any change.
 
 ## Process notes for this line

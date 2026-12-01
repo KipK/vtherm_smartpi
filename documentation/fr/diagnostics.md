@@ -82,7 +82,7 @@ Le bloc `live` est organisé par responsabilité :
 | `analysis` | Champs avancés utilisés par les cartes de diagnostic fournies |
 | `valve` | Réglages de vanne Versatile Thermostat vus par SmartPI, `null` hors mode vanne |
 | `room_model` | Modèle de pièce |
-| `water` | Chauffage à eau avec loi d'eau : mode, type d'émetteur, température d'eau, facteur de puissance de l'émetteur et état « eau trop froide » |
+| `water` | Chauffage à eau chaude : mode, type d'émetteur, température d'eau, facteur de puissance de l'émetteur et état « eau trop froide » |
 
 Les champs les plus utiles en un coup d'œil :
 
@@ -119,7 +119,7 @@ retour à `off`.
 `learning.block_reason` vaut `null` quand SmartPI apprend, sinon la raison pour
 laquelle tout apprentissage est suspendu : `heating unavailable` (entité de
 chauffage indisponible à `on`), `disturbance` (entité de perturbation à `on`),
-`paused` (service) ou `water temperature missing` (loi d'eau avec une sonde qui ne donne pas de valeur), dans cet ordre quand plusieurs s'appliquent.
+`paused` (service) ou `water temperature missing` (chauffage à eau chaude avec une sonde qui ne donne pas de valeur), dans cet ordre quand plusieurs s'appliquent.
 
 `control.last_restart` décrit le dernier redémarrage de Home Assistant ou de
 l'intégration. Il vaut `null` avant le premier calcul de la régulation après le
@@ -303,11 +303,11 @@ feed-forward structurel) :
 |---|---|
 | `source` | Toujours `learned model` : le modèle A/B, `model.b / model.a`. Le modèle de pièce n'entre jamais dans la puissance de maintien (`room_model.used_by_regulation` vaut `false`) |
 
-`analysis.feedforward` publie `u_ff1`, la puissance de maintien injectée dans la commande, et sa `reason` (`no water sensor` sur une loi d'eau sans sonde d'eau, où `u_ff1` vaut `0`) ; `u_ff_final` et `u_ff_effective` portent la même valeur.
+`analysis.feedforward` publie `u_ff1`, la puissance de maintien injectée dans la commande, et sa `reason` (`no water sensor` en chauffage à eau chaude sans sonde d'eau, où `u_ff1` vaut `0`) ; `u_ff_final` et `u_ff_effective` portent la même valeur.
 
-### Chauffage à eau avec loi d'eau
+### Chauffage à eau chaude
 
-`water` décrit l'option [Chauffage à eau avec loi d'eau](vtherm_smartpi.md#chauffage-à-eau-avec-loi-deau). Il est toujours présent.
+`water` décrit l'option [Chauffage à eau chaude](vtherm_smartpi.md#chauffage-à-eau-chaude). Il est toujours présent.
 
 | Champ | Signification |
 |---|---|

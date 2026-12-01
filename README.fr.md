@@ -31,7 +31,7 @@ SmartPI est un algorithme de contrôle thermique avancé basé sur un modèle de
 - **Chauffage et refroidissement** : chaque mode conserve son propre taux de chauffe ou de refroidissement appris, son temps mort et sa réponse de l'émetteur
 - **Calibration sur demande** : quelques impulsions de mesure près de la consigne mesurent de nouveau la pièce et corrigent le modèle appris lorsqu'il est nettement faux ; peut être appelée par une automatisation
 - **Linéarisation de courbe de vanne** : Traduit la demande SmartPI en position de vanne adaptée au comportement non linéaire des vannes thermostatiques (TRV)
-- **Chauffage à eau avec loi d'eau** : Pour des radiateurs ou un plancher chauffant dont la température d'eau suit la température extérieure, régule en puissance à une température d'eau de référence, avec ou sans sonde de température d'eau (Home Assistant 2026.11 ou plus récent)
+- **Chauffage à eau chaude** : Pour des radiateurs ou un plancher chauffant à eau chaude, régule en puissance à une température d'eau de référence : avec une sonde de température d'eau dès que la température de l'eau de départ varie (loi d'eau, ou chaudière ou ballon dont l'eau peut baisser), sans sonde pour une loi d'eau seulement (Home Assistant 2026.11 ou plus récent)
 - **Diagnostics détaillés** : Publie l'état de l'apprentissage, l'état du modèle et les données de régulation — consultable via une carte Markdown Home Assistant dédiée ou le panel de régulation [Equinox](https://github.com/KipK/equinox)
 
 ## 🔗 Intégration avec Versatile Thermostat
