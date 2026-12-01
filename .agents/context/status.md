@@ -11,6 +11,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, carrying the red
 - Calibration by pulses (on request, and automatic once after an upgrade); the former automatic calibration is deleted.
 - Room history, quiet periods and room model, observation only: the holding power is always the learned `b / a`.
 - Learning block (pause, disturbance, heating unavailable); FF2, FF3, thermal twin and command ownership removed.
+- Hot-water heating curve option (command in power at a reference water temperature with a water sensor; no feed-forward without); Home Assistant 2026.11 minimum.
 
 `CHANGELOG.md` `[Unreleased]` lists them in user wording; mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`.
 
@@ -32,6 +33,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, carrying the red
 - Room model emitter search (13-value grid): kept, though the design deletes it; with the exact emitter a wall-mass room gives `b_eq/a` 16 % low and fails the 5 % energy-balance agreement. Delete it or not.
 - Port of the restart hold to 0.6.x: recommended against; not decided.
 - A heat-need observer replacing the error integral: on hold until field results of the anticipation.
+- Slow floors with a correct plant gain (hot-water option with a sensor) rise later and still heat when a setback starts, compared with an under-estimated gain: gains or setback anticipation for slow emitters, not studied.
 - Anticipation fade ramp (error between c and 2c): the anticipated error is 2e - 2c, so P reacts at twice Kp there; a possible source of command spikes, not benched. Attribute the command jumps of a field history before any change.
 
 ## Process notes for this line
