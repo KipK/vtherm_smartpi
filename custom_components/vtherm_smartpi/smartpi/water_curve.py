@@ -311,9 +311,16 @@ class WaterCurve:
         self._cycle_end = None if valve_mode else now + cycle_s
 
     # -- persistence -------------------------------------------------------------------------------------------
+    @property
+    def last_phi(self) -> float | None:
+        """The last factor known, restored or sampled (None before any); it is not the one in force when the conversions
+        do not divide."""
+        return self._phi
+
     def save_state(self) -> dict:
-        """The last factor and filtered water temperature; empty while none was known."""
-        if self._phi is None and self._t_w is None:
+        """The last factor and filtered water temperature of a configuration with a sensor; empty while none was known
+        and in the other modes (a later start with a sensor then waits for a first value)."""
+        if self.mode != MODE_WITH_SENSOR or (self._phi is None and self._t_w is None):
             return {}
         return {STATE_KEY: {"phi": self._phi, "water_temperature": self._t_w}}
 

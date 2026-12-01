@@ -30,6 +30,7 @@ from .ab_drift import (
     detect_persistent_drift,
     robust_mad,
     robust_median,
+    scale_channel_state,
     serialize_channel_state,
 )
 from .const import (
@@ -324,6 +325,60 @@ class ABEstimator:
         self.diag_a_last_reason = "restored: hvac mode"
         self.learn_last_reason = "restored: hvac mode"
         return True
+
+    def _scaled_a(self, value: float, factor: float) -> tuple[float, bool]:
+        """A published a (signed) multiplied by ``factor``, bounded as the learning bounds it, and whether a bound moved it."""
+        scaled = abs(value) * factor
+        bounded = clamp(scaled, self.A_MIN, self.A_MAX)
+        return math.copysign(bounded, value), bounded != scaled
+
+    def scale_a_channel(self, factor: float, mode_name: str) -> bool:
+        """Express the a channel of ``mode_name`` in a unit in which a is ``factor`` times larger (the power of the
+        command is then ``1 / factor`` times its former value, as the observations behind the measurements hold it): the
+        published value, the measurements, the history, the drift state, the starting value, the powers of the a
+        observations and of the b observations of the mode (a p stays). The channel is the active one, or the one set
+        aside while the other mode is active; b is a unit-free rate and stays. Returns whether a bound moved a published
+        value."""
+        clamped = False
+        if self.model_hvac_mode in (None, mode_name):
+            if self.usable_a:
+                self.a, moved = self._scaled_a(self.a, factor)
+                clamped |= moved
+            self.a_meas_hist = deque((v * factor for v in self.a_meas_hist), maxlen=AB_HISTORY_SIZE)
+            self._a_hat_hist = deque((v * factor for v in self._a_hat_hist), maxlen=20)
+            self._a_obs_hist = deque(
+                (None if o is None else (o[0], o[1], o[2] / factor) + tuple(
+                    (g[0] / factor,) + tuple(g[1:]) for g in o[3:]) for o in self._a_obs_hist),
+                maxlen=AB_HISTORY_SIZE)
+            scale_channel_state(self.a_drift, factor)
+            if self.start.standing("a"):
+                value, moved = self._scaled_a(self.start.value("a"), factor)
+                self.start.stand("a", value)
+                clamped |= moved
+        elif mode_name in self._mode_stash:
+            clamped |= self._scale_snapshot(self._mode_stash[mode_name], factor)
+        sign = 1.0 if mode_name == str(VThermHvacMode_HEAT) else -1.0
+        self._b_obs_hist = deque(
+            (o[:2] + (o[2] / factor,) + o[3:] if o is not None and o[3] == sign else o for o in self._b_obs_hist),
+            maxlen=AB_HISTORY_SIZE)
+        return clamped
+
+    def _scale_snapshot(self, snap: dict, factor: float) -> bool:
+        """``scale_a_channel`` of a channel set aside as saved state; a malformed snapshot is left as it is."""
+        try:
+            a, moved = self._scaled_a(float(snap["a"]), factor)
+            meas = [float(v) * factor for v in snap["a_meas_hist"]]
+            hat = [float(v) * factor for v in snap["a_hat_hist"]]
+            obs = [None if o is None else [float(o[0]), float(o[1]), float(o[2]) / factor] for o in snap["a_obs_hist"]]
+            drift = deserialize_channel_state(snap.get("a_drift", {}), buffer_maxlen=AB_DRIFT_BUFFER_MAXLEN)
+            scale_channel_state(drift, factor)
+            start = snap.get("start_a")
+            start, start_moved = (None, False) if start is None else self._scaled_a(float(start), factor)
+        except (KeyError, TypeError, ValueError, IndexError):
+            return False
+        snap.update(a=a, a_meas_hist=meas, a_hat_hist=hat, a_obs_hist=obs, a_drift=serialize_channel_state(drift),
+                    start_a=start)
+        return moved or start_moved
 
     @property
     def usable_a(self) -> bool:

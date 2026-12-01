@@ -254,6 +254,11 @@ class Calibration:
         self._seen: dict[str, int] = {}   # dead-time samples the estimator had added at the last look (runtime)
         self.report: dict[str, Any] | None = None   # end report waiting to be taken (runtime)
 
+    def scale_a(self, factor: float, mode: str) -> None:
+        """The heating rate in force is expressed in a unit ``factor`` times larger when it was read in ``mode``."""
+        if self.in_force is not None and self.mode == mode:
+            self.in_force["a"] *= factor
+
     def begin(self, automatic: bool = False) -> None:
         """A request accepted: a calibration starts with no pulse."""
         self.clear()

@@ -296,6 +296,22 @@ class EventReader:
             ):
                 self._end(r, reason, now)
 
+    def scale_a(self, factor: float, mode: str) -> None:
+        """The heating rates read in ``mode`` are expressed in a unit ``factor`` times larger: the kept values, the
+        complete readings and the fits (the readings in progress end: their record holds the power in the former unit)."""
+        self._end_in_progress("power unit changed")
+        self._record.reset_power()
+        for store in (self._kept, self._cal_kept):
+            if mode in store:
+                store[mode]["a_per_min"] *= factor
+        for done in self._done:
+            if done["mode"] == mode:
+                done["a_per_min"] *= factor
+        for reading in self._readings:
+            if reading["mode"] == mode:
+                for fit in reading["fits"]:
+                    fit["a_per_min"] *= factor
+
     def interrupt(self, now: float, reason: str) -> None:
         """The thermostat stops (off, window, shedding): the readings in progress end without result, and so does the
         reading of the event that was running."""

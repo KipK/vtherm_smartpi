@@ -144,6 +144,8 @@ class RoomModelManager:
         self._generation = 0
         # Set at a stop: the computation running in the executor ends as soon as it can
         self._abort = threading.Event()
+        # The next saved state to load is dropped (it was identified on a power in another unit)
+        self._discard_load = False
         self._reset_results()
 
     def _reset_results(self) -> None:
@@ -179,6 +181,10 @@ class RoomModelManager:
         """Forget the identified parameters and the observer state."""
         self._reset_results()
         self.dirty = True
+
+    def discard_next_load(self) -> None:
+        """Drop the saved state that is loaded next instead of loading it: the model starts from nothing."""
+        self._discard_load = True
 
     # ------------------------------------------------------------------
     # Status
@@ -557,6 +563,10 @@ class RoomModelManager:
 
     def load_state(self, state: dict[str, Any] | None) -> None:
         """Load a saved state; the earlier format keeps its model and observer state, a later one is ignored."""
+        if self._discard_load:
+            self._discard_load = False
+            self.reset()
+            return
         if not isinstance(state, dict) or state.get("version") not in (1, STATE_VERSION):
             return
         old = state.get("version") == 1

@@ -253,6 +253,16 @@ class RestartBridge:
             return dict(self._saved) if self._saved is not None else None
         return dict(self._tick) if self._tick is not None else None
 
+    def scale_committed(self, factor: float, hvac_mode: str) -> None:
+        """The power of the committed command saved at the last tick of ``hvac_mode`` is expressed in a unit ``factor`` times
+        larger (the actuator command, second, stays). The saved context is replaced, not changed in place."""
+        saved = self._saved
+        if saved is None or saved.get("hvac_mode") != hvac_mode:
+            return
+        committed = saved.get("committed")
+        if isinstance(committed, (list, tuple)) and len(committed) == 2 and _finite(committed[0]) is not None:
+            self._saved = dict(saved, committed=[float(committed[0]) * factor, committed[1]])
+
     def load(self, data: Any) -> None:
         """Keep the saved context until the first tick decides the restart."""
         self.pending = True

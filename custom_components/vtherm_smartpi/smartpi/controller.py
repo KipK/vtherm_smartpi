@@ -340,6 +340,13 @@ class SmartPIController:
         integral = self.integral + delta
         self.integral = 0.0 if integral * self.integral < 0.0 else integral
 
+    def scale_power(self, factor: float) -> None:
+        """The command is expressed in a unit ``factor`` times larger: the integral (whose term, with the gain
+        recalculated at the next calculation, is kept bumpless) and the previous commands follow."""
+        self.integral *= factor
+        self.u_prev *= factor
+        self.u_hold *= factor
+
     def transfer_gains(self, old_ki: float, new_ki: float, name: str) -> None:
         """Bumpless change of Ki: the integral is rescaled so that Ki * I does not move.
 

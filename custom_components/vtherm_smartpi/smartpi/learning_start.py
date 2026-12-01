@@ -354,6 +354,14 @@ class LearningStart:
     def _name(self) -> str:
         return str(getattr(self._owner, "_name", ""))
 
+    def scale_a(self, factor: float, mode: str) -> None:
+        """The power of the command changes its unit: the heating rates of ``mode`` that the readings and the calibration
+        hold are expressed in a unit ``factor`` times larger, and the readings in progress end with the record of the
+        power they were taken on."""
+        self.calibration.scale_a(factor, mode)
+        self.reading.scale_a(factor, mode)
+        self.model_reading.scale_a(factor, mode)
+
     def cancel_calibration(self, report: bool = True) -> None:
         """Cancel a calibration in progress (learning reset or learning blocked); a reset gives no end report."""
         if self.calibration.in_progress:

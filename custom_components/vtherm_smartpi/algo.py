@@ -102,6 +102,7 @@ from .smartpi.tint_filter import AdaptiveTintFilter
 from .smartpi.resume_hold import ResumeDeadtimeHold, ResumeHoldSource, deadtime_window_active
 from .smartpi.valve_curve import ValveCurveParams, build_valve_curve
 from .smartpi.water_curve import WaterCurve
+from .smartpi.water_transition import WaterTransition
 from .smartpi.room_history.manager import RoomHistoryManager
 from .smartpi.room_model.manager import RoomModelManager
 from .smartpi.room_model.const import RM_EXCLUDED_SHEDDING
@@ -251,6 +252,7 @@ class SmartPI:
         # Learning start timestamp
         self.learning_block = LearningBlock(self)  # pause, disturbance, heating unavailable
         self.water = WaterCurve()  # hot-water heating curve: heat output factor (smartpi/water_curve.py)
+        self.water_transition = WaterTransition()  # unit of the saved state, converted when the option changes
         self._learning_start_date: Optional[datetime] = datetime.now()
         self._session_learn_ok_count_base: int = 0
         self._session_learn_skip_count_base: int = 0
@@ -1108,6 +1110,7 @@ class SmartPI:
             }
         state.update(self._start.save(time.monotonic()))
         state.update(self.water.save_state())
+        state.update(self.water_transition.save(self))
         restart = self._restart_context()
         if restart is not None:
             state["restart"] = restart
@@ -1418,6 +1421,14 @@ class SmartPI:
                 self._name, self.est.learn_ok_count_a, tau_info.reliable,
                 self._cycles_since_reset, self.ff_warmup_cycles,
             )
+        self.water_transition.load(state, self)  # a state saved in the other unit of the command (smartpi/water_transition.py)
+
+    def scale_power_state(self, factor: float) -> None:
+        """The command is expressed in a unit ``factor`` times larger: the PI state and the previous commands follow."""
+        self.ctl.scale_power(factor)
+        for name in ("_last_u_ff", "_last_u_pi", "_last_u_cmd", "_last_u_limited", "_last_u_applied", "_on_percent",
+                     "_committed_on_percent"):
+            setattr(self, name, getattr(self, name) * factor)
 
     def _force_off_output(self) -> None:
         """Zero the output and committed command; drop the episode context."""
@@ -1708,8 +1719,10 @@ class SmartPI:
             ext_temp=ext_current_temp,
             warmup_scale=warmup_scale,
         )
+        learned_ff = ff_result
         ff_result = self.water.feedforward(ff_result, self._ff_step)
         delta = self._ff_step.update(learned=ff_result, target_temp=target_temp_ff, ext_temp=ext_current_temp)
+        delta += self.water_transition.feedforward_step(learned_ff, ff_result)
         if delta != 0.0:
             moved = self.ctl.absorb_feedforward_step(ki=self.Ki, delta_ff=delta)
             _LOGGER.info(
@@ -1784,6 +1797,7 @@ class SmartPI:
         self._ext_control = self._ext_control if ext_current_temp is None else ext_current_temp
         self._start.begin(hvac_mode, target_temp)
         self.water.read(now, hvac_mode, current_temp, self._valve_mode_enabled)
+        self.water_transition.activate(self)
         self.learning_block.read(now)
 
         # --- 0. HVAC mode transition (HEAT↔COOL) → reset integral ---

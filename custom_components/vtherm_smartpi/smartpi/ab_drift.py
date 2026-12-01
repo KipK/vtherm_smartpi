@@ -109,6 +109,18 @@ def clear_channel_state(channel: DriftChannelState) -> None:
     channel.last_reason = "init"
 
 
+def scale_channel_state(channel: DriftChannelState, factor: float) -> None:
+    """Multiply the quantities of a drift channel that are values of the parameter by ``factor`` (a change of the
+    unit the parameter is expressed in)."""
+
+    for candidate in channel.drift_buffer:
+        candidate.value *= factor
+    for name in ("virtual_center", "last_candidate_center", "last_candidate_mad", "last_shift", "last_gate_center"):
+        value = getattr(channel, name)
+        if value is not None:
+            setattr(channel, name, value * factor)
+
+
 def serialize_channel_state(channel: DriftChannelState) -> dict[str, Any]:
     """Serialize a drift channel to JSON-friendly primitives."""
 

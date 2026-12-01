@@ -440,6 +440,11 @@ class PowerSteps:
         self._mode_stash = {}
         self._clear_active()
 
+    def clear_runtime(self) -> None:
+        """Forget the command history, the delivered power and the step in progress, and what a restart was to resume of
+        them; the episodes learned stay."""
+        self._clear_runtime()
+
     def _switch_mode(self, mode: str) -> None:
         """Set the episodes of the active mode aside and take back the ones set aside for ``mode``, if any."""
         learned = self._learned_snapshot()

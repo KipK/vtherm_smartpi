@@ -249,6 +249,16 @@ class LearningWindowManager:
         self._learning_resume_ts = None
         self._restart_window = None
 
+    def clear_power_stores(self) -> None:
+        """Forget what the learning holds in the power of the command, which is short-lived: the window in progress and
+        its accumulators (the one saved before a restart too), the balance pools, the command history of the power steps
+        and the phase of the event detector. What was learned (episodes, readings, measurements) stays."""
+        self.reset()
+        self._balance.clear()
+        self._steps.clear_runtime()
+        self._events.clear()
+        self._restart_window = None
+
     def set_learning_resume_ts(self, ts: Optional[float]) -> None:
         """Set the learning resume timestamp for cooldown after interruption.
         

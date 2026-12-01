@@ -207,6 +207,11 @@ class MeasureRecord:
         self._ch: dict[str, tuple[list[float], list[float]]] = {name: ([], []) for name in _CHANNELS}
         self._seen: float | None = None     # time of the last room sample of the history taken
 
+    def reset_power(self) -> None:
+        """Forget the record and the noted cycles: the power they hold is in another unit."""
+        self.clear()
+        self._cycles.clear()
+
     @property
     def rows(self) -> int:
         """Points of the longest channel."""
