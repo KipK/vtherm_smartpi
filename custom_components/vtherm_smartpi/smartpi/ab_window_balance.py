@@ -223,8 +223,10 @@ class ABWindowBalance:
         hvac_mode: "VThermHvacMode | None",
         target_temp: float | None,
         estimator: "ABEstimator",
+        power_scale: float = 1.0,
     ) -> tuple[str, bool] | None:
-        """Pool the closed window segment and submit a pool when precise.
+        """Pool the closed window segment and submit a pool when precise. ``power_scale`` is the power of the full
+        command: the power classes of a segment are shares of it.
 
         Returns ``(param, submitted)`` when a segment was pooled, else None.
         """
@@ -237,7 +239,7 @@ class ABWindowBalance:
                 pool.clear()
             self._pool_mode = hvac_mode
 
-        segment = self._build_segment(anchors, hvac_mode, target_temp)
+        segment = self._build_segment(anchors, hvac_mode, target_temp, power_scale)
         if segment is None:
             return None
         pool = self._pools[segment.param]
@@ -247,7 +249,7 @@ class ABWindowBalance:
             or now - pool[0].end_ts > AB_BALANCE_POOL_MAX_AGE_S
         ):
             pool.popleft()
-        submitted = self._submit_if_precise(segment.param, hvac_mode, estimator)
+        submitted = self._submit_if_precise(segment.param, hvac_mode, estimator, power_scale)
         return segment.param, submitted
 
     def _build_segment(
@@ -255,6 +257,7 @@ class ABWindowBalance:
         anchors: list[BalanceAnchor],
         hvac_mode: "VThermHvacMode",
         target_temp: float | None,
+        power_scale: float = 1.0,
     ) -> BalanceSegment | None:
         """Return the segment between the first and last raw steps of a window."""
         if len(anchors) < 2:
@@ -264,9 +267,9 @@ class ABWindowBalance:
         if dt_min < AB_BALANCE_MIN_SEGMENT_MIN:
             return None
         u_mean = (last.u_int - first.u_int) / dt_min
-        if u_mean > U_ON_MIN:
+        if u_mean > U_ON_MIN * power_scale:
             param = "a"
-        elif u_mean < U_OFF_MAX:
+        elif u_mean < U_OFF_MAX * power_scale:
             param = "b"
         else:
             return None
@@ -297,6 +300,7 @@ class ABWindowBalance:
         param: str,
         hvac_mode: "VThermHvacMode",
         estimator: "ABEstimator",
+        power_scale: float = 1.0,
     ) -> bool:
         """Submit the pooled balance once its uncertainty is low enough."""
         pool = self._pools[param]
@@ -327,6 +331,7 @@ class ABWindowBalance:
             t_int=t_ext + d_int / dt_min,
             t_ext=t_ext,
             hvac_mode=hvac_mode,
+            power_scale=power_scale,
         )
         _LOGGER.debug(
             "%s - balance pool %s submitted (%d segments, %.0f min, rel unc %.2f)",

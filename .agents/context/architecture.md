@@ -171,7 +171,7 @@ Rules for any user-visible change: update `documentation/en` and `documentation/
 
 ## 6. Size and modularization rule
 
-`algo.py` and `handler.py` must not grow. New logic goes into a new or existing module under `smartpi/`; `algo.py` only wires it (construct, call, persist, publish), and `handler.py` only bridges VT. Extract before adding.
+`algo.py` and `handler.py` stay thin. New logic goes into a new or existing module under `smartpi/`; `algo.py` only wires it (construct, call, persist, publish), and `handler.py` only bridges VT. They may grow by the wiring a feature needs; factor it as well as possible (one call per hook, extract before adding).
 
 Current sizes (lines): `algo.py` 2152, `handler.py` 760, all of `custom_components/vtherm_smartpi/smartpi/` (including subpackages) 21606. Largest `smartpi/` files: `ab_estimator.py` 1329, `learning_window.py` 1030, `deadtime_estimator.py` 879, `event_reading.py` 753.
 

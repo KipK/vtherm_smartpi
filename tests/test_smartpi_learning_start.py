@@ -86,7 +86,7 @@ async def test_a_switch_receipt_notes_the_applied_cycle_in_the_record():
     algo = _make(learning_start="direct")
     receipt = make_receipt(0.3, cycle_duration_sec=600.0)
     await algo.on_command_receipt(receipt)
-    assert algo._start.record._cycles == [(receipt.cycle_start_monotonic, 180.0, 600.0)]
+    assert algo._start.record._cycles == [(receipt.cycle_start_monotonic, 180.0, 600.0, 1.0)]
     assert algo.committed_on_percent == pytest.approx(0.3)
 
 

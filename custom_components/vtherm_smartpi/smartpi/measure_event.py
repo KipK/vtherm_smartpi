@@ -189,14 +189,16 @@ class MeasureRecord:
     beginning of the record: the held value of each channel at ``t0`` is its last point at or before it.
 
     The power channel holds the emitter state. For a switch, the owner notes each applied cycle (``note_cycle``) and an
-    observation whose interval the noted cycles cover entirely records their on (1) and off (0) edges; any other
+    observation whose interval the noted cycles cover entirely records their on (the power of the cycle at full command, 1
+    unless the emitter delivers less, smartpi/water_curve.py) and off (0) edges; any other
     observation records the power it was given, held over the interval. The noted cycles are not part of the record
     (``clear``, ``save`` and ``load`` leave them); a stop forgets them.
     """
 
     def __init__(self) -> None:
         self.enabled = False
-        self._cycles: list[tuple[float, float, float]] = []   # (start, on time, duration) of the applied switch cycles
+        # (start, on time, duration, power when on) of the applied switch cycles
+        self._cycles: list[tuple[float, float, float, float]] = []
         self.clear()
 
     def clear(self) -> None:
@@ -234,35 +236,36 @@ class MeasureRecord:
             self._put("room", t, v)
             self._seen = t
 
-    def note_cycle(self, start: float, on_s: float, duration_s: float) -> None:
-        """A switch cycle the scheduler applied: from ``start`` (monotonic s) the emitter is on for ``on_s`` seconds, then
-        off until the end of the cycle (``duration_s``)."""
+    def note_cycle(self, start: float, on_s: float, duration_s: float, power: float = 1.0) -> None:
+        """A switch cycle the scheduler applied: from ``start`` (monotonic s) the emitter is on for ``on_s`` seconds at
+        ``power``, then off until the end of the cycle (``duration_s``)."""
         if self._cycles and start <= self._cycles[-1][0]:
             self._cycles.pop()
-        self._cycles.append((start, on_s, duration_s))
+        self._cycles.append((start, on_s, duration_s, power))
         del self._cycles[:-_CYCLES_KEPT]
 
-    def _heater_on(self, t: float) -> bool | None:
-        """Emitter state at ``t`` from the noted cycles: True (on), False (off), None when no noted cycle covers ``t``."""
-        for start, on_s, duration_s in reversed(self._cycles):
+    def _heater_power(self, t: float) -> float | None:
+        """Emitter power at ``t`` from the noted cycles: the power of the cycle when on, 0 when off, None when no noted
+        cycle covers ``t``."""
+        for start, on_s, duration_s, power in reversed(self._cycles):
             if start <= t:
                 if t >= start + duration_s + _CYCLE_TOL_S:
                     return None
-                return on_s >= duration_s - 1e-6 or t < start + on_s
+                return power if on_s >= duration_s - 1e-6 or t < start + on_s else 0.0
         return None
 
     def _power_points(self, t_step: float, now: float, u: float) -> list[tuple[float, float]]:
         """Change points of the power over [t_step, now]: the on and off edges of the noted cycles when they cover the
         whole interval, else the constant ``u``."""
         times = {t_step}
-        for start, on_s, duration_s in self._cycles:
+        for start, on_s, duration_s, _ in self._cycles:
             times.update(t for t in (start, start + on_s, start + duration_s + _CYCLE_TOL_S) if t_step < t < now)
         points: list[tuple[float, float]] = []
         for t in sorted(times):
-            on = self._heater_on(t)
-            if on is None:
+            power = self._heater_power(t)
+            if power is None:
                 return [(t_step, u)]
-            points.append((t, 1.0 if on else 0.0))
+            points.append((t, power))
         return points
 
     def _put(self, name: str, t: float, v: float) -> None:

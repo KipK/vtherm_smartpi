@@ -465,7 +465,9 @@ def test_saved_history_of_a_restart_not_yet_applied_is_saved_again():
     restored.load_state(saved)
     again = restored.save_state()["commands"]
     assert [u for _, u in again["points"]] == [u for _, u in saved["commands"]["points"]] == [0.0, 1.0, 0.0]
-    assert [t for t, _ in again["points"]] == pytest.approx([t for t, _ in saved["commands"]["points"]], abs=0.2)
+    # The wall-clock origin is a whole second and may move by one between the two saves: compare absolute times.
+    assert [again["origin"] + t for t, _ in again["points"]] == pytest.approx(
+        [saved["commands"]["origin"] + t for t, _ in saved["commands"]["points"]], abs=0.2)
 
 
 @pytest.mark.parametrize("value", [None, "x", {"origin": 1.0}, {"origin": 1.0, "from_s": 0.0, "end_s": 1.0,

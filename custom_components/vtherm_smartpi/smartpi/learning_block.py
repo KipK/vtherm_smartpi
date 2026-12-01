@@ -163,7 +163,8 @@ class LearningBlock:
         if self.blocked:
             dt_est.history.append(now, tin, tin_raw)
             return
-        dt_est.update(now=now, tin=tin, tin_raw=tin_raw, u_applied=u_applied, hvac_mode=hvac_mode)
+        # the dead-time thresholds are shares of the full command (smartpi/water_curve.py)
+        dt_est.update(now=now, tin=tin, tin_raw=tin_raw, u_applied=self._owner.water.share(u_applied), hvac_mode=hvac_mode)
 
     def records_only(self, now: float, dt_min: float, u: float, ext: float | None) -> bool:
         """While the learning is blocked, feed only the records of the measurement events (they stay continuous) and

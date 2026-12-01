@@ -92,14 +92,16 @@ def imc_simc_gains(
     tau_min: float,
     cycle_min: float,
     valve_mode_enabled: bool = False,
+    kp_min_scale: float = 1.0,
 ) -> tuple[float, float]:
     """Kp and Ki of the IMC/SIMC rule for a heating rate ``a_abs`` (C/min at full power), a delay ``deadtime_s``
     (L, ``start_dead_time``) and a time constant ``tau_min`` (``math.inf`` when no loss coefficient is known: the
-    integral time is then the bound of a slow room, 4 (lambda + L))."""
+    integral time is then the bound of a slow room, 4 (lambda + L)). The floor of Kp is ``KP_MIN`` times
+    ``kp_min_scale``, the power of the full command (smartpi/water_curve.py)."""
     L_min = float(deadtime_s) / 60.0
     lambda_min = closed_loop_time_min(deadtime_s, cycle_min, valve_mode_enabled)
     kp_calc = 1.0 / (abs(float(a_abs)) * (lambda_min + L_min))
-    kp = clamp(kp_calc, KP_MIN, KP_MAX)
+    kp = clamp(kp_calc, KP_MIN * kp_min_scale, KP_MAX)
     # SIMC (Skogestad 2003): the integral time of a lag-dominant
     # (integrating) process is bounded by 4 (lambda + L), so that load
     # disturbances are rejected within the closed-loop time scale
@@ -114,10 +116,11 @@ def pre_model_gains(
     deadtime_s: float,
     cycle_min: float,
     valve_mode_enabled: bool = False,
+    kp_min_scale: float = 1.0,
 ) -> tuple[float, float]:
     """Gains of the learning stage from a measured heating rate and the delay L of the gain rule, without a loss
     coefficient: the rule of a slow room, neither gain above its fallback value."""
-    kp, ki = imc_simc_gains(a_abs, deadtime_s, math.inf, cycle_min, valve_mode_enabled)
+    kp, ki = imc_simc_gains(a_abs, deadtime_s, math.inf, cycle_min, valve_mode_enabled, kp_min_scale)
     return min(kp, KP_SAFE), min(ki, KI_SAFE)
 
 
@@ -182,6 +185,7 @@ class GainScheduler:
         valve_mode_enabled: bool = False,
         hvac_mode: VThermHvacMode = VThermHvacMode_HEAT,
         pre_model_a: float | None = None,
+        kp_min_scale: float = 1.0,
     ) -> GainResult:
         """Calculate Kp and Ki gains based on model and conditions.
         
@@ -199,6 +203,7 @@ class GainScheduler:
             pre_model_a: Heating rate (C/min at full power) measured before the first model is published;
                 with a delay it gives the gains of the learning stage
                 (``pre_model_gains``) in place of the fallback ones. None: no such rate.
+            kp_min_scale: Power of the full command; the floor of Kp is ``KP_MIN`` times it.
             
         Returns:
             GainResult with calculated kp, ki, and their sources.
@@ -219,7 +224,7 @@ class GainScheduler:
             and delay_s is not None
         )
         if pre_model_used:
-            kp, ki = pre_model_gains(pre_model_a, delay_s, cycle_min, valve_mode_enabled)
+            kp, ki = pre_model_gains(pre_model_a, delay_s, cycle_min, valve_mode_enabled, kp_min_scale)
             kp_source = "measurement_pulses"
             ki_source = "measurement_pulses"
         elif not has_complete_model:
@@ -228,7 +233,7 @@ class GainScheduler:
             kp_source = "safe"
             ki_source = "safe"
         else:
-            kp, ki = imc_simc_gains(estimator.a, delay_s, tau_min, cycle_min, valve_mode_enabled)
+            kp, ki = imc_simc_gains(estimator.a, delay_s, tau_min, cycle_min, valve_mode_enabled, kp_min_scale)
             if valve_mode_enabled:
                 kp_source = "imc_simc_valve"
                 ki_source = "imc_simc_valve"
@@ -241,7 +246,7 @@ class GainScheduler:
             ratio = clamp(float(near_band_ratio), 0.0, 1.0)
             kp_taper = NEAR_BAND_TAPER_KP_MIN + (1.0 - NEAR_BAND_TAPER_KP_MIN) * ratio
             ki_taper = NEAR_BAND_TAPER_KI_MIN + (1.0 - NEAR_BAND_TAPER_KI_MIN) * ratio
-            kp = clamp(kp * kp_taper, KP_MIN, KP_MAX)
+            kp = clamp(kp * kp_taper, KP_MIN * kp_min_scale, KP_MAX)
             ki = clamp(ki * ki_taper, KI_MIN, KI_MAX)
             # Mark source as near-band adjusted
             kp_source = f"{kp_source}_nearband"

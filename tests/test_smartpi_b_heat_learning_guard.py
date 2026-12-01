@@ -123,6 +123,7 @@ def test_b_learning_allowed_when_real_heat_loss_gradient_exists():
         t_int=21.0,
         t_ext=8.0,
         hvac_mode=VThermHvacMode_HEAT,
+        power_scale=1.0,
     )
     assert est.learn_last_reason not in {
         "skip: b heat mode - insufficient heat-loss gradient",
@@ -174,4 +175,5 @@ def test_b_learning_allowed_with_passive_heat_gain_in_cool():
         t_int=20.0,
         t_ext=30.0,
         hvac_mode=VThermHvacMode_COOL,
+        power_scale=1.0,
     )

@@ -518,6 +518,7 @@ class SmartPI:
             a_learning_block_reason=a_learning_block_reason,
             raw_temp=raw_temp,
             min_active_window_min=self._cycle_min,
+            power_scale=self.water.ceiling,
         )
         self._start.zero_integral()
 
@@ -617,7 +618,7 @@ class SmartPI:
 
     async def on_command_receipt(self, receipt: AppliedCommandReceipt) -> None:
         """Commit one command applied by the scheduler."""
-        self._start.note_receipt(receipt, self._valve_mode_enabled)
+        self._start.note_receipt(receipt, self._valve_mode_enabled, self.water.ceiling)
         self._commit_applied_command(receipt.applied_on_percent, receipt.hvac_mode,
                                      cycle_start=receipt.kind == CommandReceiptKind.CYCLE_START)
 
@@ -1288,11 +1289,11 @@ class SmartPI:
             not self.command_is_hysteresis
             or self._last_calculate_time is None
             or self._last_hvac_mode not in (VThermHvacMode_HEAT, VThermHvacMode_COOL)
-            or self._committed_on_percent not in (0.0, 1.0)
+            or self.water.level(self._committed_on_percent) is None
         ):
             return None
         return {
-            "on": self._committed_on_percent == 1.0,
+            "on": self.water.level(self._committed_on_percent) == 1.0,
             "ts": self._last_calculate_time,
             "hvac_mode": str(self._last_hvac_mode),
         }
@@ -1680,6 +1681,7 @@ class SmartPI:
             valve_mode_enabled=self._valve_mode_enabled,
             hvac_mode=hvac_mode,
             pre_model_a=self._start.pre_model_a(hvac_mode),
+            kp_min_scale=self.water.ceiling,
         )
         # Bumpless gain change: the integral follows a change of Ki
         self.ctl.transfer_gains(old_ki, self.gain_scheduler.ki, self._name)
@@ -1747,7 +1749,7 @@ class SmartPI:
             u_limited = u_cmd
         else:
             max_step = rate_limit * dt_min
-            prev_limited = self._last_u_limited
+            prev_limited = self.water.cap(self._last_u_limited)
             u_limited = clamp(u_cmd, prev_limited - max_step, prev_limited + max_step)
 
         # SATURATION & FINAL OUTPUT
@@ -1881,7 +1883,7 @@ class SmartPI:
 
         # --- 3. Setpoint Management ---
         # Measurement pulses (direct start or calibration): the command of a pulse replaces the PI.
-        self._start.advance(now, target_temp, current_temp, hvac_mode, self._on_percent)
+        self._start.advance(now, target_temp, current_temp, hvac_mode, self.water.share(self._on_percent))
         # The anticipated temperature feeds the P and I errors only; the deadband,
         # guards, feed-forward and learning keep the measured temperature.
         anticipating = not self.command_is_on_off
@@ -1939,10 +1941,12 @@ class SmartPI:
                 # Inside the band after a short restart: resume the saved
                 # on/off state instead of starting from OFF.
                 out = hysteresis_restore
-            if out is None and self._on_percent not in (0.0, 1.0):
+            if out is None and self.water.level(self._on_percent) is None:
                 # The band keeps an on/off output. A modulated output left by
                 # an earlier phase is not a hysteresis state: start from OFF.
                 out = 0.0
+            elif out is None and self.water.dividing:
+                out = self.water.level(self._on_percent)   # the on/off output at the power available now
             if out is not None:
                 self._set_linear_output(out)
 
@@ -1987,7 +1991,7 @@ class SmartPI:
             integrator_hold,
             power_shedding,
             self._output_initialized,
-            self.ctl.u_cmd,
+            self.water.share(self.ctl.u_cmd),
             self.deadband_mgr.in_deadband,
             self.deadband_mgr.in_near_band
         )

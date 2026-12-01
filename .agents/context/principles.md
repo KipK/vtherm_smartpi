@@ -38,7 +38,7 @@ These are decisions of the project owner. They bind every agent. If a task seems
 - Run pytest yourself, targeted files first; tests can be slow (on the maintainer's WSL/NTFS machine they are), that is expected. See `../workflows/testing.md`.
 - Comments and docstrings in English. Docs describe the current state only ("as if never published"): no "new", "now", "fixed", "changed" outside CHANGELOG.
 - Upstream-bound repos (versatile_thermostat, vtherm_api): comments, docstrings, docs and tests never refer to plans, phases, decisions or review IDs.
-- Keep `algo.py` and `handler.py` from growing; put logic in `smartpi/` modules.
+- Keep `algo.py` and `handler.py` thin: logic in `smartpi/` modules, wiring factored as well as possible; growth limited to the wiring a feature needs.
 - Do not change anything beyond the task. Re-read every diff after editing.
 - Zero hallucination: never invent, guess or extrapolate; every claim rests on code, documentation, observed facts or a demonstrable argument. If a decision is not certain, stop and ask.
 - Treat as private and never write into versioned files: credentials, tokens, addresses, names, emails, real entity ids, room nicknames, tester data, personal habits.

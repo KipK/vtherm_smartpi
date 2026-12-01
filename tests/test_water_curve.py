@@ -32,6 +32,10 @@ from custom_components.vtherm_smartpi.smartpi.water_curve import (
     WaterCurve,
 )
 
+from custom_components.vtherm_smartpi.algo import SmartPI
+from custom_components.vtherm_smartpi.smartpi.ab_estimator import ABEstimator
+from custom_components.vtherm_smartpi.smartpi.measure_event import MeasureRecord
+
 from .test_smartpi_calibration import TARGET, T_EXT, _learned, _Room, clock  # noqa: F401
 
 SENSOR = "sensor.water_supply"
@@ -489,3 +493,87 @@ def test_the_option_absent_and_the_option_off_give_identical_outputs(clock, valv
     assert any(row[0] > 0.0 for row in results[0][0])
     assert results[0] == results[1] == results[2]
     assert "water_state" not in results[0][2]
+
+
+# -- thresholds that mean a share of the actuator --------------------------------------------------------------
+def test_the_share_of_the_actuator_divides_by_the_factor_only_when_the_conversions_divide():
+    water, _ = _water(60.0, enabled=False)
+    assert water.share(0.3) == 0.3 and water.cap(0.9) == 0.9 and water.share(1.0) == 1.0
+    water, _ = _water(60.0)
+    _establish(water)
+    phi = water.phi
+    assert water.share(0.5 * phi) == pytest.approx(0.5)
+    assert water.share(phi) == 1.0 and water.share(1.0) == 1.0     # a power above the factor is the full command
+    assert water.cap(0.9) == phi and water.cap(0.5 * phi) == 0.5 * phi
+
+
+def test_the_switch_record_gives_the_on_edges_the_power_of_the_cycle():
+    record = MeasureRecord()
+    record.enabled = True
+    record.note_cycle(1000.0, 180.0, 600.0, 0.4)
+    record.feed(1600.0, 600.0, 0.12, 10.0, [(900.0, 20.0)])
+    assert [[round(t, 3), v] for t, v in record.snapshot(1600.0)["power"][:-1]] == [[0.0, 0.4], [180.0, 0.0]]
+
+
+def test_the_power_classes_of_the_a_and_b_measures_are_shares_of_the_full_command():
+    for scale, mid_range in ((1.0, True), (0.5, False)):
+        est = ABEstimator()
+        est.learn(dT_int_per_min=0.02, u=0.15, t_int=19.0, t_ext=5.0, power_scale=scale)
+        assert (est.learn_last_reason == "skip: u mid-range") is mid_range
+
+
+def test_smartpi_passes_the_factor_to_the_learning_window_and_the_gains(clock):  # noqa: F811
+    algo = _learned()
+    _with_sensor(algo, 50.0)
+    windows: list[dict] = []
+    gains: list[dict] = []
+    update, calculate = algo.learn_win.update, algo.gain_scheduler.calculate
+
+    def spy_window(**kwargs):
+        windows.append(kwargs)
+        return update(**kwargs)
+
+    def spy_gains(**kwargs):
+        gains.append(kwargs)
+        return calculate(**kwargs)
+
+    algo.learn_win.update, algo.gain_scheduler.calculate = spy_window, spy_gains
+    room = _Room(algo, clock)
+    room.target = TARGET + 2.0
+    room.run(12)
+    phi = algo.water.phi
+    assert phi < 1.0
+    assert windows[-1]["power_scale"] == phi and gains[-1]["kp_min_scale"] == phi
+
+    reference = _learned()
+    windows.clear()
+    gains.clear()
+    reference.learn_win.update, reference.gain_scheduler.calculate = spy_window, spy_gains
+    _Room(reference, clock).run(3)
+    assert windows[-1]["power_scale"] == 1.0 and gains[-1]["kp_min_scale"] == 1.0
+
+
+def test_the_on_off_control_keeps_its_full_command_once_the_factor_divides(clock):  # noqa: F811
+    from unittest.mock import MagicMock
+    algo = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0,
+                   name="Water", learning_start="bootstrap")
+    states = _with_sensor(algo, 50.0, valve=False)
+    assert algo.command_is_hysteresis
+    algo.calculate(target_temp=TARGET, current_temp=TARGET - 1.0, ext_current_temp=T_EXT, hvac_mode=VThermHvacMode_HEAT)
+    assert algo.on_percent == 1.0 and not algo.water.dividing
+    for _ in range(4):                                 # inside the band, after the start grace: the factor divides
+        clock.advance(120.0)
+        algo.calculate(target_temp=TARGET, current_temp=TARGET - 0.1, ext_current_temp=T_EXT,
+                       hvac_mode=VThermHvacMode_HEAT)
+    assert algo.water.dividing and algo.water.phi < 1.0
+    assert algo.on_percent == 1.0
+    assert algo._hysteresis_output_context()["on"] is True
+    low = algo.water.phi
+    states.values[SENSOR] = "60.0"                     # the factor rises while the room stays inside the band
+    for _ in range(4):
+        clock.advance(120.0)
+        algo.calculate(target_temp=TARGET, current_temp=TARGET - 0.1, ext_current_temp=T_EXT,
+                       hvac_mode=VThermHvacMode_HEAT)
+    assert algo.water.phi > low
+    assert algo.on_percent == 1.0 and algo._on_percent == algo.water.phi
+    assert algo._hysteresis_output_context()["on"] is True

@@ -5,7 +5,7 @@ model_reasoning_effort = "medium"
 developer_instructions = """
 Role: implement a specified change precisely and minimally.
 Before coding read: .agents/workflows/develop.md, .agents/context/architecture.md, .agents/context/pitfalls.md (relevant themes), and the specific modules you touch.
-Rules: keep algo.py and handler.py from growing (put logic in smartpi/ modules); small pure helpers; no behaviour change outside the task; update FR/EN translations and docs when user-visible; add or adapt tests next to the existing ones; run the targeted tests in the background and wait for the notification. After editing, re-read your diff (`git --no-pager diff --stat` then targeted `git --no-pager diff -- <file>`) and check nothing unrelated changed.
+Rules: keep algo.py and handler.py thin (logic in smartpi/ modules, wiring factored; growth only for the wiring a feature needs); small pure helpers; no behaviour change outside the task; update FR/EN translations and docs when user-visible; add or adapt tests next to the existing ones; run the targeted tests in the background and wait for the notification. After editing, re-read your diff (`git --no-pager diff --stat` then targeted `git --no-pager diff -- <file>`) and check nothing unrelated changed.
 If the spec is ambiguous or the change looks like a design decision, stop and ask the orchestrator instead of choosing.
 
 Standing rules (full text in AGENTS.md at the repo root; read it if it was not loaded):

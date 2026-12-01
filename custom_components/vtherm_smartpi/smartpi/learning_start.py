@@ -228,14 +228,15 @@ class LearningStart:
         """Command of the measurement pulse in progress (0 or 1), None outside a pulse."""
         return self.pulse.output
 
-    def note_receipt(self, receipt: Any, valve: bool) -> None:
+    def note_receipt(self, receipt: Any, valve: bool, power: float = 1.0) -> None:
         """An applied-command receipt: for a switch, the cycle it starts goes to the record, which then holds the real on
-        and off edges of the emitter instead of the cycle fraction held over the cycle. A valve keeps the applied
-        fraction, and so does a scheduler without receipts (the record then gets the power the detector observed)."""
+        and off edges of the emitter (on at ``power``, the power at full command) instead of the cycle fraction held over
+        the cycle. A valve keeps the applied fraction, and so does a scheduler without receipts (the record then gets the
+        power the detector observed)."""
         start = getattr(receipt, "cycle_start_monotonic", None)
         if not valve and start is not None:
             for record in (self.record, self.model_reading.record):
-                record.note_cycle(start, float(receipt.on_time_sec), float(receipt.cycle_duration_sec))
+                record.note_cycle(start, float(receipt.on_time_sec), float(receipt.cycle_duration_sec), power)
 
     # -- per calculation ---------------------------------------------------------------------------------------
     def begin(self, hvac_mode: object, target: float | None = None) -> None:

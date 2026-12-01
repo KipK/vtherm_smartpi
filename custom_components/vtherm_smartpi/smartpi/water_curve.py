@@ -25,6 +25,10 @@ Modes (set by the configuration):
   blocked (smartpi/learning_block.py), as long as no first value was sampled the division is inactive.
 - ``without sensor``: the outdoor feed-forward is off (the emitter power is unknown), the division is inactive.
 
+Thresholds that mean a share of the actuator (start of a dead-time measurement, start of a pulse, full and zero
+command of the on/off control, saturation, classes of the learning windows, the floor of Kp) read the share of the full
+command (``share``) or are multiplied by ``phi``; the event record of a switch gives its on edges the power ``phi``.
+
 The option does nothing in cooling. The learning of ``a`` is skipped while the water is too cold (its excess over the
 room is small, so the emitter delivers little and noisily) or while ``phi`` is clamped (the power is then not the one
 the model assumes); ``b`` keeps learning.
@@ -113,6 +117,7 @@ class WaterCurve:
         self._sensor: str | None = None
         self._active = False            # the option applies to this calculation (not off, not cooling)
         self._phi: float | None = None  # factor in force; None until a first one is adopted
+        self._phi_before: float | None = None  # factor in force before the last adoption
         self._candidate: float | None = None  # factor of the last calculation
         self._t_w: float | None = None  # filtered water temperature
         self._t_w_ts: float | None = None
@@ -196,6 +201,27 @@ class WaterCurve:
         """Largest power the emitter delivers at full command."""
         return self.phi
 
+    # -- thresholds that mean a share of the actuator -------------------------------------------------------------
+    def share(self, power: float) -> float:
+        """Share of the full actuator command that a power takes, at most 1 (the power itself when the conversions do
+        not divide). A threshold that means "this share of what the emitter can do" compares it, not the power."""
+        return min(1.0, power / self._phi) if self.dividing else power
+
+    def level(self, power: float) -> float | None:
+        """On/off level of a stored command: 0 (zero command), 1 (full command) or None (a modulated command). When the
+        conversions divide, a full command stored at the previous factor is still full (the on/off control asserts it
+        again at each calculation, so it is never more than one adoption old)."""
+        if not self.dividing:
+            return power if power in (0.0, 1.0) else None
+        if power <= 0.0:
+            return 0.0
+        full = min(self._phi, self._phi_before or self._phi)
+        return 1.0 if power >= full * (1.0 - 1e-9) else None
+
+    def cap(self, power: float) -> float:
+        """A remembered power bounded by the power available now (unchanged when the conversions do not divide)."""
+        return min(power, self._phi) if self.dividing else power
+
     def feedforward(self, result: FFResult, step: Any) -> FFResult:
         """Without a sensor the holding power is 0 with its reason, and the calibration step of the learned holding
         power has nothing to transfer; otherwise the result as it is."""
@@ -230,8 +256,8 @@ class WaterCurve:
             adopt = self._phi is None or abs(self._candidate - self._phi) > VALVE_DEADBAND * self._phi
         else:  # a switch: at the first value and at the calculation that opens a new cycle
             adopt = self._phi is None or self._cycle_end is None or now >= self._cycle_end - CONTIGUITY_S
-        if adopt:
-            self._phi = self._candidate
+        if adopt and self._candidate != self._phi:
+            self._phi_before, self._phi = self._phi, self._candidate
 
     def _filter(self, now: float, value: float) -> None:
         """First-order filter of the sampled water temperature (the first sample, or one after a restart, is taken as

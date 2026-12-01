@@ -848,9 +848,13 @@ class ABEstimator:
         power_geometry: tuple[float, float, float] | None = None,
         residual_power: float = 0.0,
         power_window: tuple[float, float] | None = None,
+        power_scale: float = 1.0,
     ) -> None:
         """
         Update (a,b) using Median + MAD approach.
+
+        power_scale: power of the full command (smartpi/water_curve.py); the power classes ``U_OFF_MAX`` and
+        ``U_ON_MIN`` are shares of it.
 
         power_geometry (applied power, window start after the power step,
         window duration, in s) lets an a measurement follow a later change of
@@ -878,7 +882,7 @@ class ABEstimator:
 
         # ---------- OFF phase: learn b ----------
         # dT/dt = a * p - b * delta  =>  b = (a * p - dT/dt) / delta
-        if u < U_OFF_MAX:
+        if u < U_OFF_MAX * power_scale:
             if abs(delta) < DELTA_MIN_OFF:
                 self.learn_skip_count += 1
                 self.learn_last_reason = "skip: b delta too small"
@@ -951,7 +955,7 @@ class ABEstimator:
 
         # ---------- ON phase: learn a ----------
         # dT/dt = a*u - b*delta  =>  a = (dT/dt + b*delta) / u
-        if u > U_ON_MIN:
+        if u > U_ON_MIN * power_scale:
             if self.calibrating:
                 # the pulses of a calibration and the recoveries after them would bias a: the calibration reads it
                 self.learn_skip_count += 1

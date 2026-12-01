@@ -64,6 +64,7 @@ class LearningWindowManager:
         """
         self._name = name
         self.temperatures = temperatures if temperatures is not None else TemperatureHistory()
+        self._set_power_scale(1.0)
         
         # Learning window state (multi-cycle learning)
         self._active: bool = False
@@ -440,8 +441,12 @@ class LearningWindowManager:
         a_learning_block_reason: str | None = None,
         raw_temp: float | None = None,
         min_active_window_min: float = 0.0,
+        power_scale: float = 1.0,
     ) -> None:
-        """Update the learning window, then pool a window closed by this update."""
+        """Update the learning window, then pool a window closed by this update. ``power_scale`` is the power of the
+        full command (smartpi/water_curve.py): the power classes of a window (``U_ON_MIN``, ``U_OFF_MAX``) are shares of
+        it."""
+        self._set_power_scale(power_scale)
         model = self.model(hvac_mode)
         if dt_min > 0:
             self._close_window_at_gap(now, dt_min * 60.0)
@@ -470,7 +475,7 @@ class LearningWindowManager:
         self.settle_power_model(estimator, hvac_mode)
         was_active = self._active
         window_param = (
-            "b" if self._u_first is not None and self._u_first < U_OFF_MAX else "a"
+            "b" if self._u_first is not None and self._u_first < self._u_off_max else "a"
         )
         self._updating = True
         try:
@@ -504,6 +509,7 @@ class LearningWindowManager:
                 hvac_mode=hvac_mode,
                 target_temp=target_temp,
                 estimator=estimator,
+                power_scale=self._power_scale,
             )
             if pooled is not None:
                 param, submitted = pooled
@@ -514,6 +520,12 @@ class LearningWindowManager:
                     if submitted
                     else "pool: segment added",
                 )
+
+    def _set_power_scale(self, power_scale: float) -> None:
+        """The power of the full command and the window power classes that follow from it."""
+        self._power_scale = power_scale
+        self._u_on_min = U_ON_MIN * power_scale
+        self._u_off_max = U_OFF_MAX * power_scale
 
     def _bootstrap_active_window_min(self, min_active_window_min: float, is_hysteresis: bool) -> float:
         """Minimum active window duration (min), capped by the bootstrap heating phases.
@@ -671,7 +683,7 @@ class LearningWindowManager:
         dt_s = dt_min * 60.0
 
         # Setpoint changes do not reset an active window by themselves: the
-        # ON/A gate below closes a window that started ON (u_first > U_ON_MIN)
+        # ON/A gate below closes a window that started ON (u_first > U_ON_MIN, scaled)
         # on the observation where the setpoint changes.
         # A power change closes a window through the power CV check (which
         # acts only once the window mean power reaches U_CV_MIN_MEAN), a power
@@ -692,9 +704,9 @@ class LearningWindowManager:
         # This gate only protects ON/A learning from contaminated setpoint
         # transients. OFF/B learning must continue through the normal guards.
         blocked_a_window = (
-            self._active and self._u_first is not None and self._u_first > U_ON_MIN
+            self._active and self._u_first is not None and self._u_first > self._u_on_min
         )
-        blocked_a_start = not self._active and u_active > U_ON_MIN
+        blocked_a_start = not self._active and u_active > self._u_on_min
         if not a_learning_allowed and (blocked_a_window or blocked_a_start):
             estimator.learn_skip_count += 1
             estimator.learn_last_reason = (
@@ -737,9 +749,9 @@ class LearningWindowManager:
             proposed_start_ts = now - dt_s
             settle_end = None
             settle_param = ""
-            if u_active > U_ON_MIN:
+            if u_active > self._u_on_min:
                 settle_end, settle_param = self._steps.active_gate_end(model), "a"
-            elif u_active < U_OFF_MAX:
+            elif u_active < self._u_off_max:
                 settle_end, settle_param = self._steps.passive_gate_end(model), "b"
             if settle_end is not None and proposed_start_ts < settle_end:
                 proposed_start_ts = settle_end
@@ -772,12 +784,12 @@ class LearningWindowManager:
             close_at = self._close_at
             # A power start ends a passive window: its data stop at the step
             # (the heating reaches the room after the dead time).
-            power_step = self._u_first < U_OFF_MAX and u_active > U_OFF_MAX
+            power_step = self._u_first < self._u_off_max and u_active > self._u_off_max
             if close_at is not None or cv > U_CV_MAX or power_step:
                 # Regime change or observation gap: window must close now.
                 # Try OLS slope on collected samples before deciding to submit or abandon.
                 u_eff_win = self._u_int / max(self._t_int_s, 1e-9)
-                trim_frac = 0.10 if u_eff_win < U_OFF_MAX else 0.0
+                trim_frac = 0.10 if u_eff_win < self._u_off_max else 0.0
                 early_samples = [
                     p for p in self.temperatures.raw
                     if p[0] >= self._start_ts and (close_at is None or p[0] <= close_at)
@@ -791,7 +803,7 @@ class LearningWindowManager:
                 # the steepest noisy slopes (optional stopping).
                 if (
                     slope_early is not None
-                    and u_eff_win > U_ON_MIN
+                    and u_eff_win > self._u_on_min
                     and self._t_int_s < min_active_window_min * 60.0
                 ):
                     slope_early, method_early = None, "active_window_shorter_than_cycle"
@@ -831,7 +843,7 @@ class LearningWindowManager:
             # unchanged); the OLS b counts the residual delivered power.
             pool_u = (
                 delivered
-                if self._u_first is not None and self._u_first > U_ON_MIN
+                if self._u_first is not None and self._u_first > self._u_on_min
                 else clamp(u_active, 0.0, 1.0)
             )
             self._t_int_s += dt_s
@@ -863,8 +875,8 @@ class LearningWindowManager:
             # A (ON): temperature still follows the passive response after start.
             # Slide the window anchor forward instead of resetting: this keeps the window
             # open while ensuring tin_history[start_ts:] only captures post-anomaly data.
-            b_wrong_dir = (u_eff_pre < U_OFF_MAX and oriented_dT > 0)
-            a_wrong_dir = (u_eff_pre > U_ON_MIN and oriented_dT < 0)
+            b_wrong_dir = (u_eff_pre < self._u_off_max and oriented_dT > 0)
+            a_wrong_dir = (u_eff_pre > self._u_on_min and oriented_dT < 0)
             if b_wrong_dir or a_wrong_dir:
                 # Accumulate the sliding duration over the window life (ticks
                 # in the expected direction do not clear it). Using a per-tick
@@ -904,14 +916,14 @@ class LearningWindowManager:
 
             # Try slope quality: submit if robust, extend if not, timeout if limit reached.
             # robust_dTdt_per_min enforces its own internal guards (jumps, amplitude, t-test).
-            trim_frac = 0.10 if u_eff_pre < U_OFF_MAX else 0.0
+            trim_frac = 0.10 if u_eff_pre < self._u_off_max else 0.0
             relevant_samples = [p for p in self.temperatures.raw if p[0] >= self._start_ts]
             slope_val, method, n_samples = ABEstimator.robust_dTdt_per_min(
                 relevant_samples, trim_start_frac=trim_frac
             )
             if (
                 slope_val is not None
-                and u_eff_pre > U_ON_MIN
+                and u_eff_pre > self._u_on_min
                 and window_dt_min < min_active_window_min
             ):
                 slope_val, method = None, "active_window_shorter_than_cycle"
@@ -945,7 +957,7 @@ class LearningWindowManager:
         # A window can start as passive and become active after power changes.
         # Recheck the effective duty before submission so such a mixed window
         # cannot bypass the transient gate.
-        if not a_learning_allowed and u_eff > U_ON_MIN:
+        if not a_learning_allowed and u_eff > self._u_on_min:
             estimator.learn_skip_count += 1
             estimator.learn_last_reason = (
                 a_learning_block_reason or "skip: setpoint transient"
@@ -953,7 +965,7 @@ class LearningWindowManager:
             self.reset()
             return
 
-        if u_eff < U_OFF_MAX:
+        if u_eff < self._u_off_max:
             # OFF Learning
             if hvac_mode == VThermHvacMode_HEAT:
                 loss_gradient = self._T_int_start - self._T_ext_start
@@ -1014,8 +1026,9 @@ class LearningWindowManager:
                     if hvac_mode == VThermHvacMode_COOL
                     else VThermHvacMode_HEAT
                 ),
+                power_scale=self._power_scale,
             )
-        elif u_eff > U_ON_MIN:
+        elif u_eff > self._u_on_min:
             # ON phase: a is referred to the delivered power, which equals the
             # applied power while the response lag is unknown.
             self._balance.discard()
@@ -1031,6 +1044,7 @@ class LearningWindowManager:
                     if hvac_mode == VThermHvacMode_COOL
                     else VThermHvacMode_HEAT
                 ),
+                power_scale=self._power_scale,
             )
         else:
             estimator.learn_last_reason = "skip: low excitation (u mid)"
