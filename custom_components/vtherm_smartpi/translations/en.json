@@ -50,7 +50,7 @@
           "smart_pi_water_sensor": "Water-temperature sensor"
         },
         "data_description": {
-          "smart_pi_water_emitter": "Sets the water temperature at which the emitter delivers its reference power: 75 °C for radiators, 45 °C for a heated floor.",
+          "smart_pi_water_emitter": "The emitter the heating water feeds in this room: radiators (cast iron, steel panels, towel rails) or a heated floor.",
           "smart_pi_water_use_sensor": "Check when a sensor measures the supply water temperature of the emitter.",
           "smart_pi_water_sensor": "Temperature sensor of the supply water, common to the emitters of the circuit: before the room's own valve or thermostatic head, not after it. While it gives no value, SmartPI keeps the last factor and pauses its learning."
         }
@@ -111,7 +111,7 @@
           "smart_pi_water_sensor": "Water-temperature sensor"
         },
         "data_description": {
-          "smart_pi_water_emitter": "Sets the water temperature at which the emitter delivers its reference power: 75 °C for radiators, 45 °C for a heated floor.",
+          "smart_pi_water_emitter": "The emitter the heating water feeds in this room: radiators (cast iron, steel panels, towel rails) or a heated floor.",
           "smart_pi_water_use_sensor": "Check when a sensor measures the supply water temperature of the emitter.",
           "smart_pi_water_sensor": "Temperature sensor of the supply water, common to the emitters of the circuit: before the room's own valve or thermostatic head, not after it. While it gives no value, SmartPI keeps the last factor and pauses its learning."
         }

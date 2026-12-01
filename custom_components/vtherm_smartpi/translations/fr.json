@@ -50,7 +50,7 @@
           "smart_pi_water_sensor": "Sonde de température d'eau"
         },
         "data_description": {
-          "smart_pi_water_emitter": "Fixe la température d'eau à laquelle l'émetteur fournit sa puissance de référence : 75 °C pour des radiateurs, 45 °C pour un plancher chauffant.",
+          "smart_pi_water_emitter": "L'émetteur alimenté par l'eau de chauffage dans cette pièce : radiateurs (fonte, panneaux acier, sèche-serviettes) ou plancher chauffant.",
           "smart_pi_water_use_sensor": "À cocher quand une sonde mesure la température de l'eau de départ de l'émetteur.",
           "smart_pi_water_sensor": "Sonde de température de l'eau de départ, commune aux émetteurs du circuit : avant la vanne ou la tête thermostatique propre à la pièce, pas après. Tant qu'elle ne donne pas de valeur, SmartPI garde le dernier facteur et met son apprentissage en pause."
         }
@@ -111,7 +111,7 @@
           "smart_pi_water_sensor": "Sonde de température d'eau"
         },
         "data_description": {
-          "smart_pi_water_emitter": "Fixe la température d'eau à laquelle l'émetteur fournit sa puissance de référence : 75 °C pour des radiateurs, 45 °C pour un plancher chauffant.",
+          "smart_pi_water_emitter": "L'émetteur alimenté par l'eau de chauffage dans cette pièce : radiateurs (fonte, panneaux acier, sèche-serviettes) ou plancher chauffant.",
           "smart_pi_water_use_sensor": "À cocher quand une sonde mesure la température de l'eau de départ de l'émetteur.",
           "smart_pi_water_sensor": "Sonde de température de l'eau de départ, commune aux émetteurs du circuit : avant la vanne ou la tête thermostatique propre à la pièce, pas après. Tant qu'elle ne donne pas de valeur, SmartPI garde le dernier facteur et met son apprentissage en pause."
         }
