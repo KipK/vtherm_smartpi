@@ -82,6 +82,7 @@ Le bloc `live` est organisé par responsabilité :
 | `analysis` | Champs avancés utilisés par les cartes de diagnostic fournies |
 | `valve` | Réglages de vanne Versatile Thermostat vus par SmartPI, `null` hors mode vanne |
 | `room_model` | Modèle de pièce |
+| `water` | Chauffage à eau avec loi d'eau : mode, type d'émetteur, température d'eau, facteur de puissance de l'émetteur et état « eau trop froide » |
 
 Les champs les plus utiles en un coup d'œil :
 
@@ -117,8 +118,8 @@ retour à `off`.
 `learning.enabled` est le réglage du service `set_smartpi_learning`.
 `learning.block_reason` vaut `null` quand SmartPI apprend, sinon la raison pour
 laquelle tout apprentissage est suspendu : `heating unavailable` (entité de
-chauffage indisponible à `on`), `disturbance` (entité de perturbation à `on`) ou
-`paused` (service), dans cet ordre quand plusieurs s'appliquent.
+chauffage indisponible à `on`), `disturbance` (entité de perturbation à `on`),
+`paused` (service) ou `water temperature missing` (loi d'eau avec une sonde qui ne donne pas de valeur), dans cet ordre quand plusieurs s'appliquent.
 
 `control.last_restart` décrit le dernier redémarrage de Home Assistant ou de
 l'intégration. Il vaut `null` avant le premier calcul de la régulation après le
@@ -302,7 +303,27 @@ feed-forward structurel) :
 |---|---|
 | `source` | Toujours `learned model` : le modèle A/B, `model.b / model.a`. Le modèle de pièce n'entre jamais dans la puissance de maintien (`room_model.used_by_regulation` vaut `false`) |
 
-`analysis.feedforward` publie `u_ff1`, la puissance de maintien injectée dans la commande, et sa `reason` ; `u_ff_final` et `u_ff_effective` portent la même valeur.
+`analysis.feedforward` publie `u_ff1`, la puissance de maintien injectée dans la commande, et sa `reason` (`no water sensor` sur une loi d'eau sans sonde d'eau, où `u_ff1` vaut `0`) ; `u_ff_final` et `u_ff_effective` portent la même valeur.
+
+### Chauffage à eau avec loi d'eau
+
+`water` décrit l'option [Chauffage à eau avec loi d'eau](vtherm_smartpi.md#chauffage-à-eau-avec-loi-deau). Il est toujours présent.
+
+| Champ | Signification |
+|---|---|
+| `mode` | `off` (option décochée), `with sensor` ou `without sensor` |
+| `emitter` | `radiator` ou `floor` ; `null` quand `mode` vaut `off` |
+| `water_temperature` | Température filtrée de l'eau de départ en °C, une décimale ; `null` sans sonde et avant la première valeur |
+| `heat_output_factor` | Part de la puissance de référence que l'émetteur fournit à la température d'eau, entre 0,05 et 1 ; la commande est divisée par lui. `1` tant que la commande n'est pas divisée : option décochée, `without sensor`, refroidissement, ou pas encore de première valeur |
+| `water_too_cold` | `true` tant que l'eau moyenne de l'émetteur est à moins de 4 K au-dessus de la pièce (jusqu'à ce qu'elle dépasse 5 K) ; `false` quand la commande n'est pas divisée |
+
+Les raisons qui accompagnent l'option :
+
+- `learning.last_reason` et `analysis.learning.window_outcomes_24h.a` : `skip: water too cold` tant que `water_too_cold` vaut `true`, `skip: water output limited` tant que le facteur est à son plancher ou que l'eau est au-dessus de la température de référence. L'apprentissage de `b` n'est pas concerné ;
+- `learning.block_reason` : `water temperature missing` tant que la sonde ne donne pas de valeur ou qu'aucune valeur n'a encore été lue ; l'intégrale reste libre ;
+- `analysis.feedforward.reason` : `no water sensor` sans sonde.
+
+Avec une sonde, `model.a` et la puissance de maintien sont exprimées en puissance à la température d'eau de référence.
 
 ## Fréquence de publication
 

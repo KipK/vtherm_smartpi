@@ -50,6 +50,8 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 - `guards.py`: `SmartPIGuards`: guard cut / guard kick safety actions.
 - `resume_hold.py`: `deadtime_window_active` (integral hold for the effective dead time after an episode start), `ResumeDeadtimeHold`: integral hold after window, shedding or heating-unavailable resume; `recovery_error_floor_c`.
 - `learning_block.py`: `LearningBlock` (`SmartPI.learning_block`): service pause and the disturbance / heating-unavailable entities block every learning; tests `test_smartpi_learning_block.py`.
+- `water_curve.py`: `WaterCurve` (`SmartPI.water`), the hot-water heating-curve option (`smart_pi_water_*` keys): heat output factor phi from the filtered supply-water temperature, the power conversions (`apply`, `invert`, `limit`, `ceiling`), the thresholds that mean a share of the actuator (`share`, `level`, `cap`), the skip flags of the learning of `a`, the no-sensor feed-forward cut, `live.water`; tests `test_water_curve.py`.
+- `water_transition.py`: `WaterTransition` (`SmartPI.water_transition`): converts the learned heating state once when the option, its sensor mode or the unit of the saved command changes; tests `test_water_transition.py`.
 - `anticipation.py`: slope anticipation (`correction_c`, `select_horizon`, `anticipated_error`): the P and I errors read the measured temperature plus the expected travel over the horizon (the emitter lag of the response model), in HEAT and COOL.
 - `const.py`: algorithm constants, enums, `clamp`, governance matrix.
 
@@ -152,6 +154,7 @@ Support files:
 | Change learning acceptance / governance | `smartpi/learning_window.py`, `smartpi/governance.py` (matrix in `smartpi/const.py`) |
 | Change a/b estimation | `smartpi/ab_estimator.py`, `ab_window_balance.py`, `ab_aggregator.py` |
 | Change feed-forward | `smartpi/feedforward.py`, `ff_ab_confidence.py` |
+| Change the hot-water heating curve | `smartpi/water_curve.py` (factor, conversions, flags), `smartpi/water_transition.py` (unit change), wiring in `algo.py` (`self.water.*`), `config_flow.py` (`thermostat_water_curve` / `water_curve` steps) |
 | Add a persisted state field | `save_state`/`load_state` of the owning component (new key optional with a neutral default on load); wire it in `algo.py::save_state`/`load_state` only if the component is new; tests `test_algo_persistence.py` / `test_handler_persistence.py`; storage keys live in `state_store.py` |
 | Add a persisted store (separate file) | new class in `state_store.py`, load/save wiring in `handler.py` (see `_history_store`) |
 | Add a service | name in `const.py`; registration in `__init__.py::_register_services`; method `service_*` in `handler.py`; `services.yaml`; `translations/{en,fr}.json` `services`; `test_services.py`; docs |

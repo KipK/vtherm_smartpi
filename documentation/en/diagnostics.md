@@ -82,6 +82,7 @@ The `live` block is organized by responsibility:
 | `analysis` | Advanced fields used by the supplied diagnostic cards |
 | `valve` | Versatile Thermostat valve settings seen by SmartPI, `null` outside valve mode |
 | `room_model` | Room model |
+| `water` | Hot-water heating with a heating curve: mode, emitter type, water temperature, heat output factor and too-cold state |
 
 The fields most useful to read at a glance:
 
@@ -116,7 +117,7 @@ time of the response model after it turns off.
 `learning.enabled` is the setting of the `set_smartpi_learning` service.
 `learning.block_reason` is `null` while SmartPI learns, else why every learning is
 paused: `heating unavailable` (heating unavailable entity on), `disturbance`
-(disturbance entity on) or `paused` (service), in that order when several apply.
+(disturbance entity on), `paused` (service) or `water temperature missing` (hot-water heating curve with a sensor that gives no value), in that order when several apply.
 
 `control.last_restart` describes the last restart of Home Assistant or of the
 integration. It is `null` before the first regulation tick after the restart,
@@ -298,7 +299,27 @@ feed-forward):
 |---|---|
 | `source` | Always `learned model`: the A/B model, `model.b / model.a`. The room model never enters the holding power (`room_model.used_by_regulation` is `false`) |
 
-`analysis.feedforward` publishes `u_ff1`, the holding power injected into the command, and its `reason`; `u_ff_final` and `u_ff_effective` carry the same value.
+`analysis.feedforward` publishes `u_ff1`, the holding power injected into the command, and its `reason` (`no water sensor` on a hot-water heating curve without a water sensor, where `u_ff1` is `0`); `u_ff_final` and `u_ff_effective` carry the same value.
+
+### Hot-water heating with a heating curve
+
+`water` describes the option [Hot-water heating with a heating curve](vtherm_smartpi.md#hot-water-heating-with-a-heating-curve). It is always present.
+
+| Field | Meaning |
+|---|---|
+| `mode` | `off` (option not checked), `with sensor` or `without sensor` |
+| `emitter` | `radiator` or `floor`; `null` when `mode` is `off` |
+| `water_temperature` | Filtered supply water temperature in °C, one decimal; `null` without a sensor and before the first value |
+| `heat_output_factor` | Share of the reference power that the emitter delivers at the water temperature, between 0.05 and 1; the command is divided by it. `1` while the command is not divided: option off, `without sensor`, cooling, or no first value yet |
+| `water_too_cold` | `true` while the mean water of the emitter is less than 4 K above the room (until it exceeds 5 K); `false` when the command is not divided |
+
+The reasons that go with the option:
+
+- `learning.last_reason` and `analysis.learning.window_outcomes_24h.a`: `skip: water too cold` while `water_too_cold` is `true`, `skip: water output limited` while the factor is at its floor or the water is above the reference temperature. The learning of `b` is not concerned;
+- `learning.block_reason`: `water temperature missing` while the sensor gives no value or no value has been read yet; the integral stays free;
+- `analysis.feedforward.reason`: `no water sensor` without a sensor.
+
+With a sensor, `model.a` and the holding power are expressed in power at the reference water temperature.
 
 ## Publication cadence
 

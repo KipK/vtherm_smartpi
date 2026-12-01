@@ -13,6 +13,16 @@
     - [When to enable it](#when-to-enable-it)
     - [Choosing the values](#choosing-the-values)
     - [Versatile Thermostat valve settings](#versatile-thermostat-valve-settings)
+  - [Hot-water heating with a heating curve](#hot-water-heating-with-a-heating-curve)
+    - [What it is for](#what-it-is-for)
+    - [When to use it](#when-to-use-it)
+    - [Setup](#setup-1)
+    - [With a sensor](#with-a-sensor)
+    - [Without a sensor](#without-a-sensor)
+    - [Where to put the sensor](#where-to-put-the-sensor)
+    - [Changing the option](#changing-the-option)
+    - [Known costs](#known-costs)
+    - [Diagnostics](#diagnostics)
   - [Dead time and emitter lag](#dead-time-and-emitter-lag)
   - [Operating phases](#operating-phases)
     - [Learning phase](#learning-phase)
@@ -106,7 +116,7 @@ To add SmartPI to an additional thermostat, open the SmartPI integration configu
 
 ![SmartPI — per-thermostat configuration](../../assets/screens/config_smartpi.png)
 
-The parameters available are the same as for global defaults, plus two optional entities of that thermostat that pause the learning (see [Pausing the learning](#pausing-the-learning)). Any parameter set here overrides the corresponding global default for the selected thermostat only.
+The parameters available are the same as for global defaults, plus the hot-water heating curve option (see [Hot-water heating with a heating curve](#hot-water-heating-with-a-heating-curve)) and two optional entities of that thermostat that pause the learning (see [Pausing the learning](#pausing-the-learning)). Any parameter set here overrides the corresponding global default for the selected thermostat only.
 
 A disabled SmartPI entry is ignored. A thermostat whose dedicated entry is disabled uses the enabled defaults entry, or the built-in defaults when there is none, and the thermostats depending on an entry are reloaded when it is disabled or removed. If the defaults entry has been deleted, it is recreated when you add the SmartPI integration again.
 
@@ -211,6 +221,62 @@ The integer rounding of the valve position (`1%` steps) always applies. A regula
 SmartPI checks these settings when the thermostat starts and raises a warning in Home Assistant **Settings > Repairs** when the regulation threshold is `1` or more, the regulation minimum period is above `0`, or an opening remap is active while the valve linearization is enabled. A filtering or delay warning can remain when the device requires these settings; it does not, by itself, establish a learning failure. The warnings are checked again at the next thermostat start. The checked values and the issue codes (`dpercent_filter`, `period_filter`, `opening_remap`) are also published under `live.valve` in the [diagnostics](diagnostics.md).
 
 The regulation threshold and regulation minimum period are configured in the **Underlyings** menu of the Versatile Thermostat settings. Set them to `0` only if the device allows it. If the radiator only starts heating above a given opening and your device allows the default VT opening settings, set that opening as **Minimum valve opening** in the SmartPI valve curve. If you need to keep a VT opening remap, disable the SmartPI valve linearization.
+
+## Hot-water heating with a heating curve
+
+### What it is for
+
+On a hot-water emitter (radiators or a heated floor) fed by a boiler or a heat pump, the temperature of the supply water usually follows the outdoor temperature: this is the heating curve. The same command then gives a different power in a mild week and in a cold snap. With a room at 20 °C, a radiator supplied at 55 °C delivers about 58 % of what it delivers at 75 °C, and at 45 °C about 39 %; a heated floor supplied at 35 °C delivers about 55 % of what it delivers at 45 °C, and at 30 °C about 34 %.
+
+With the option, SmartPI reads the supply water temperature and regulates in power at a reference water temperature: it divides its command by the share of the reference power that the emitter delivers at the measured water temperature (the heat output factor), and learns the room in that reference power. The learned heating rate `a` then stays the same from one season to the next.
+
+### When to use it
+
+Check the option when the emitter is a hot-water radiator or floor whose water temperature follows the outdoor temperature (heating curve). Leave it off for an electric heater and for a water circuit kept at a fixed temperature. It is set per thermostat and has no effect in cooling. It needs Home Assistant 2026.11 or later.
+
+### Setup
+
+The option **Hot-water heating with a heating curve** is in the SmartPI settings of a thermostat, when the entry is created and in its options. When it is checked, a second screen, **Boiler / heating curve**, asks for:
+
+- **Emitter type**: **Radiators** or **Heated floor**. It sets the supply water temperature at which the emitter delivers its reference power: 75 °C for radiators, 45 °C for a heated floor.
+- **Use a water-temperature sensor**: check it when a sensor measures the supply water temperature of the emitter.
+- **Water-temperature sensor**: the sensor entity, shown when the previous box is checked.
+
+### With a sensor
+
+SmartPI reads the sensor at every calculation. Only a numeric state counts: `unavailable`, `unknown` and a non-numeric state count as no value.
+
+- The water temperature is sampled only while the emitter has been commanded on without a break for 5 minutes (half of the on time for shorter on times): a cold supply at the start of a cycle says nothing about the emitter. The samples are filtered with a time constant of 5 minutes.
+- The heat output factor comes from the filtered water temperature, the room temperature and the emitter type. It is at most 1 and never goes under 0.05. A switch keeps one value over a whole cycle; a valve takes a new value when it moves by more than 2 %.
+- The power the PI can ask for is limited to the heat output factor: the emitter cannot deliver more than that share of the reference power.
+- The learned heating rate `a` and the holding power are expressed in power at the reference water temperature. The loss coefficient `b` does not depend on the factor.
+
+**Water too cold.** When the mean water of the emitter is less than 4 K above the room, the emitter delivers little and noisily. The learning of `a` is skipped (`skip: water too cold`) until the excess exceeds 5 K again; `b` keeps learning. The learning of `a` is also skipped while the factor is at one of its limits, 0.05 or a water temperature above the reference one (`skip: water output limited`). The regulation itself goes on.
+
+**Sensor missing.** While the sensor gives no value, SmartPI keeps the last heat output factor (it is saved, so a restart resumes it) and pauses every learning with the reason `water temperature missing`; the integral stays free. As long as no value has been read, the command is not divided and the learning is paused. SmartPI does not judge the health of the sensor: that is the job of Versatile Thermostat.
+
+### Without a sensor
+
+The command is not divided and the outdoor feed-forward is off (reason `no water sensor`), because the heating curve already follows the outdoor temperature; the integral carries the holding power. The learning goes on as for any other emitter.
+
+### Where to put the sensor
+
+- On the supply common to the emitters of the circuit, before the room's own valve or thermostatic head, not after it: after the valve, the measured water would follow the room's own duty, and the factor with it.
+- Where the boiler allows it, disable its own room influence and its night setback, so that the water temperature follows the heating curve alone.
+- A flow sensor inside the boiler can stay hot during hot-water priority while the heating receives nothing. SmartPI cannot see that: only the **Heating unavailable entity** catches this case (see [Pausing the learning](#pausing-the-learning)).
+
+### Changing the option
+
+The option, the emitter type and the sensor can be changed on a thermostat that has already learned. The learned state is converted once, not reset: the heating rate with its measurements, the state of the PI and the previous commands are expressed in the new unit, so that the command does not jump. The room model starts again, and what holds the power of the command for a short time (windows, command history) is forgotten. Going from "with a sensor" to "without a sensor" moves the holding power into the integral; the other way round takes it out of it.
+
+### Known costs
+
+- On a slow floor, the regulation rises later and may stay warmer at the start of a setback.
+- Without a sensor, the outdoor anticipation is off, so rises are slower.
+
+### Diagnostics
+
+The block `live.water` publishes the mode, the emitter type, the filtered water temperature, the heat output factor in force and whether the water is too cold. See [Hot-water heating with a heating curve](diagnostics.md#hot-water-heating-with-a-heating-curve) in the diagnostics guide.
 
 ## Dead time and emitter lag
 
@@ -548,6 +614,7 @@ These values come from simulations of each installation type. A cycle within one
 | **Demand at knee**             | SmartPI demand corresponding to the valve slope change.                                           | `80%`         |
 | **Valve opening at knee**      | Physical valve opening at the slope change.                                                       | `15%`         |
 | **Maximum valve opening**      | Maximum allowed opening when linearization is enabled.                                            | `100%`        |
+| **Hot-water heating with a heating curve** | Per-thermostat only. For a hot-water emitter whose water temperature follows the outdoor temperature: opens the screen **Boiler / heating curve** (emitter type, optional water-temperature sensor). See [Hot-water heating with a heating curve](#hot-water-heating-with-a-heating-curve). | `disabled` |
 | **Disturbance entity (optional)** | Per-thermostat only. A `binary_sensor` or `input_boolean` that is on while an unmeasured gain or loss disturbs the room: the learning pauses. See [Pausing the learning](#pausing-the-learning). | none |
 | **Heating unavailable entity (optional)** | Per-thermostat only. A `binary_sensor` or `input_boolean` that is on while the emitter cannot produce: the learning pauses and the integral is held. See [Pausing the learning](#pausing-the-learning). | none |
 
@@ -577,6 +644,8 @@ Three causes pause every SmartPI learning, each on its own: the [`set_smartpi_le
 - a calibration request is refused, and a calibration in progress is cancelled.
 
 Nothing learned is erased. When the pause ends, the measurements start again from fresh observations, with their usual waiting rules.
+
+With the [hot-water heating curve](#hot-water-heating-with-a-heating-curve) and a water-temperature sensor, a missing water temperature pauses the learning in the same way (reason `water temperature missing`), without holding the integral.
 
 The two entities are optional and set per thermostat in the SmartPI configuration. Each accepts a `binary_sensor` (a template binary sensor, for example) or an `input_boolean` (a toggle helper driven by automations). SmartPI reads their state at every regulation cycle, from the first cycle after a restart. Only the state `on` counts: `off`, `unavailable`, `unknown` and an entity that does not exist count as off. The entities never change the setting of the service.
 
