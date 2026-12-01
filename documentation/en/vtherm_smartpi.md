@@ -238,7 +238,7 @@ Check the option when the emitter is a hot-water radiator or floor whose water t
 
 The option **Hot-water heating with a heating curve** is in the SmartPI settings of a thermostat, when the entry is created and in its options. When it is checked, a second screen, **Boiler / heating curve**, asks for:
 
-- **Emitter type**: **Radiators** or **Heated floor**. It sets the supply water temperature at which the emitter delivers its reference power: 75 °C for radiators, 45 °C for a heated floor.
+- **Emitter type**: **Radiators** or **Heated floor**. It sets the supply water temperature at which the emitter delivers its reference power: 75 °C for radiators, 45 °C for a heated floor. The reference is a unit of power, not a temperature the water has to reach: a boiler limited to 60 °C or a heat pump works the same way, and the heat output factor then stays below 1 even in the coldest weather.
 - **Use a water-temperature sensor**: check it when a sensor measures the supply water temperature of the emitter.
 - **Water-temperature sensor**: the sensor entity, shown when the previous box is checked.
 

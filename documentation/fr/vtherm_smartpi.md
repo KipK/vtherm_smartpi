@@ -238,7 +238,7 @@ Cochez l'option quand l'émetteur est un radiateur ou un plancher à eau chaude 
 
 L'option **Chauffage à eau avec loi d'eau** se trouve dans les réglages SmartPI d'un thermostat, à la création de l'entrée et dans ses options. Quand elle est cochée, un second écran, **Chaudière / loi d'eau**, demande :
 
-- **Type d'émetteur** : **Radiateurs** ou **Plancher chauffant**. Il fixe la température d'eau de départ à laquelle l'émetteur fournit sa puissance de référence : 75 °C pour des radiateurs, 45 °C pour un plancher chauffant.
+- **Type d'émetteur** : **Radiateurs** ou **Plancher chauffant**. Il fixe la température d'eau de départ à laquelle l'émetteur fournit sa puissance de référence : 75 °C pour des radiateurs, 45 °C pour un plancher chauffant. Cette référence est une unité de puissance, pas une température que l'eau doit atteindre : une chaudière limitée à 60 °C ou une pompe à chaleur fonctionnent de la même façon, et le facteur de puissance de l'émetteur reste alors sous 1 même par grand froid.
 - **Utiliser une sonde de température d'eau** : à cocher quand une sonde mesure la température de l'eau de départ de l'émetteur.
 - **Sonde de température d'eau** : l'entité de la sonde, affichée quand la case précédente est cochée.
 
