@@ -148,7 +148,8 @@ Three computations:
    keyed by its last period, compared with the 3 periods before, at most one job per `_JOB_MIN_GAP_S` (1 h) of elapsed
    time, oldest first. Periods whose mean observer disturbance deviates more than `RM_NIGHT_D_DEV_C_H = 0.08`
    C/h from the recent median (>= `RM_NIGHT_MIN_TRACK_S = 4 h` tracked) are excluded from the windows.
-   Emitter search on a fixed grid `RM_EMITTER_GRID_S` (13 values, 60 s to 3600 s) refined by Brent; significance
+   Emitter search on a fixed grid `RM_EMITTER_GRID_S` (13 values, 60 s to 3600 s) refined by Brent (kept by the owner: with the
+   response model's exact emitter a wall-mass room fits `b_eq/a` 16 % low); significance
    `RM_EMITTER_CHI2 = 3.841`; each tried first moment (grid point or Brent evaluation) is fitted in two shapes (`jobs.py::_best_shape`):
    a pure first order, and the split by the delay share theta / (theta + tau_e) of the response model in force
    (`snap["delay_share"]`: L = share x first moment, the rest first order) when that share is > 0; the lower full-fit

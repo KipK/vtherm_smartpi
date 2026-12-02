@@ -21,7 +21,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, carrying the red
 - **1.0 finish** (current): docs, cards and README aligned with the code; states saved by 0.6.7 and 0.7 load in `tests/test_saved_state_upgrade.py`. Known and left: a saved `None` estimator value makes the load fail (strict xfail, as in 0.6.7); a 0.6.7 bootstrap on/off output is not resumed at the upgrade. Docs and cards use two timing names only (dead time, emitter lag) with a glossary. Release notes drafted (local to the maintainer). Next: at the tag, move `[Unreleased]` under `[1.0.0]`, then the 1.0 release.
 - **Calibration by pulses**: the code with the owner's fixes is unit-tested; its bench is pending. The automatic calibration after an upgrade and the calibration report are not yet run in the field or benched.
 - **Hot-water option on a fixed-temperature supply**: the docs offer the option with a water sensor for any supply whose temperature varies (boiler or tank whose water can drop); not benched yet. Next: harness cells with a fixed supply and its drops (boiler off, hot-water priority, tank shedding), switch and valve, option off / sensor / sensor with the heating-unavailable entity.
-- **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled; owner: attribute the command jumps of a field history before touching the fade ramp, where P reacts at twice Kp between c and 2c), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
+- **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled; owner: attribute the command jumps of a field history before touching the fade ramp, where P reacts at twice Kp between c and 2c; 5-minute statistics show no fade-ramp spike, attribution needs per-tick history), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
 
 ## Next steps (owner's order)
 
@@ -30,8 +30,6 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, carrying the red
 
 ## Open questions for the owner
 
-- Pulse heat step end: detector-based end (in the code) or "three sensor steps over the lowest point" (ends a calibration pulse before the detection).
-- Room model emitter search (13-value grid): kept, though the design deletes it; with the exact emitter a wall-mass room gives `b_eq/a` 16 % low and fails the 5 % energy-balance agreement. Delete it or not.
 - A heat-need observer replacing the error integral: on hold until field results of the anticipation.
 
 ## Process notes for this line
