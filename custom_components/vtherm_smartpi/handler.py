@@ -525,7 +525,7 @@ class SmartPIHandler:
             safety = getattr(getattr(t, "safety_manager", None), "is_safety_detected", False)
             if (
                 isinstance(algo, SmartPI)
-                and algo.valve_config_diag is None
+                and getattr(algo, "valve_config_diag", None) is None
                 and read_valve_mode(t) is True
             ):
                 # The valve check missed its startup and scheduler hooks: run it once.
