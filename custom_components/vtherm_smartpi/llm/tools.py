@@ -21,6 +21,7 @@ from ..const import DOMAIN
 from .common import READ_ONLY_ANNOTATIONS, TOOL_PREFIX, error_result, get_path
 from .explain import DEFAULT_MIN_CHANGE_PERCENT, MAX_WINDOW_HOURS, explain_command
 from .findings import diagnose
+from .guide_data import DOCS_URL, TOPICS
 from .history import (
     HISTORY_PATHS,
     MAX_PAGE_SIZE,
@@ -43,7 +44,7 @@ _TIME_NOTE = (
     "Never invent missing samples."
 )
 
-_ENTITY_DESCRIPTION = "SmartPI thermostat climate entity ID / entity_id climate du thermostat SmartPI"
+_ENTITY_DESCRIPTION = "SmartPI thermostat climate entity ID"
 
 
 class _SmartPITool(llm.Tool):
@@ -71,12 +72,10 @@ class ListThermostatsTool(_SmartPITool):
     """List the SmartPI thermostats exposed to Assist."""
 
     name = f"{TOOL_PREFIX}list_thermostats"
-    title = "List SmartPI thermostats / Lister les thermostats SmartPI"
+    title = "List SmartPI thermostats"
     description = (
-        "EN: List the Versatile Thermostats driven by SmartPI that are exposed to the assistant, with their "
-        "diagnostics entity, HVAC mode, regulation phase and learning stage. Read-only. "
-        "FR: Liste les Versatile Thermostat pilotés par SmartPI et exposés à l'assistant, avec leur entité de "
-        "diagnostic, leur mode HVAC, leur phase de régulation et leur étape d'apprentissage. Lecture seule."
+        "List the Versatile Thermostats driven by SmartPI that are exposed to the assistant, with their "
+        "diagnostics entity, HVAC mode, regulation phase and learning stage. Read-only."
     )
 
     async def async_call(
@@ -100,6 +99,40 @@ class ListThermostatsTool(_SmartPITool):
         return llm.ToolResult(data={"count": len(thermostats), "thermostats": thermostats})
 
 
+class GetGuideTool(_SmartPITool):
+    """Static guide: the meaning of the published values and how to troubleshoot a thermostat."""
+
+    name = f"{TOOL_PREFIX}get_guide"
+    title = "SmartPI guide"
+    description = (
+        "Read the SmartPI guide: the meaning of the values the other tools return and how to troubleshoot a "
+        f"thermostat. Topics: {', '.join(TOPICS)}. Without a topic it lists the topics. Read-only; "
+        "nothing about a thermostat is read."
+    )
+    parameters = probatio.Schema(
+        {probatio.Optional("topic", description=f"One of: {', '.join(TOPICS)}"): str}
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Return the list of topics, or the text of one topic."""
+        data = self._arguments(tool_input)
+        if data is None:
+            return error_result("invalid_parameters")
+        topic = data.get("topic")
+        if topic is None:
+            return llm.ToolResult(
+                data={
+                    "topics": {name: about for name, (about, _) in TOPICS.items()},
+                    "documentation": DOCS_URL,
+                }
+            )
+        if topic not in TOPICS:
+            return error_result("unknown_topic", topics=list(TOPICS))
+        return llm.ToolResult(data={"topic": topic, "content": TOPICS[topic][1]})
+
+
 class _EntityTool(_SmartPITool):
     """Base of the tools that address one thermostat by its climate entity id."""
 
@@ -121,14 +154,11 @@ class GetStatusTool(_EntityTool):
     """Compact summary of the current regulation of one thermostat."""
 
     name = f"{TOOL_PREFIX}get_status"
-    title = "SmartPI status / État SmartPI"
+    title = "SmartPI status"
     description = (
-        "EN: Compact plain summary of the current SmartPI regulation of a thermostat: phase, gains, "
+        "Compact plain summary of the current SmartPI regulation of a thermostat: phase, gains, "
         "temperatures, command terms, response model (dead time, emitter lag), anticipation, learning, "
-        "calibration, valve, hot water and room model. Read-only. "
-        "FR: Résumé simple de la régulation SmartPI courante d'un thermostat : phase, gains, températures, "
-        "termes de la commande, modèle de réponse (temps mort, retard de l'émetteur), anticipation, "
-        "apprentissage, calibration, vanne, eau chaude et modèle de pièce. Lecture seule."
+        "calibration, valve, hot water and room model. Read-only. The meaning of the values is in get_guide."
     )
 
     def _schema(self, entity_ids: list[str]) -> dict[Any, Any]:
@@ -163,16 +193,12 @@ class DiagnoseTool(_EntityTool):
     """Findings from the current diagnostics of one thermostat."""
 
     name = f"{TOOL_PREFIX}diagnose"
-    title = "Diagnose SmartPI / Diagnostiquer SmartPI"
+    title = "Diagnose SmartPI"
     description = (
-        "EN: Check the current SmartPI diagnostics of a thermostat against the known problems (learning "
+        "Check the current SmartPI diagnostics of a thermostat against the known problems (learning "
         "paused or stuck, calibration refused or interrupted, valve configuration, hot water, response model, "
-        "options that move the command) and return findings with a code, a severity, English and French "
-        "messages and the fields they were read from. Read-only. "
-        "FR: Vérifie les diagnostics SmartPI courants d'un thermostat selon les problèmes connus (apprentissage "
-        "en pause ou bloqué, calibration refusée ou interrompue, configuration de la vanne, eau chaude, modèle "
-        "de réponse, options qui font bouger la commande) et retourne des constats avec un code, une gravité, "
-        "des messages en français et en anglais et les champs lus. Lecture seule."
+        "options that move the command) and return findings with a code, a severity, an English message "
+        "and the fields they were read from. Read-only. What to check for each code is in get_guide (topic diagnose)."
     )
 
     def _schema(self, entity_ids: list[str]) -> dict[Any, Any]:
@@ -212,12 +238,8 @@ class _PeriodTool(_EntityTool):
     @staticmethod
     def _period_fields() -> dict[Any, Any]:
         return {
-            probatio.Required(
-                "start", description="Start, ISO 8601 with timezone / Début, ISO 8601 avec fuseau horaire"
-            ): str,
-            probatio.Required(
-                "end", description="End, ISO 8601 with timezone / Fin, ISO 8601 avec fuseau horaire"
-            ): str,
+            probatio.Required("start", description="Start, ISO 8601 with timezone"): str,
+            probatio.Required("end", description="End, ISO 8601 with timezone"): str,
         }
 
     async def _checked_target(
@@ -243,19 +265,15 @@ class GetHistoryTool(_PeriodTool):
     """Recorder history of the diagnostic sensor, projected to a few fields."""
 
     name = f"{TOOL_PREFIX}get_history"
-    title = "SmartPI history / Historique SmartPI"
+    title = "SmartPI history"
     description = (
-        "EN: Recorded history of the SmartPI diagnostics of a thermostat, projected to a preset "
+        "Recorded history of the SmartPI diagnostics of a thermostat, projected to a preset "
         "(regulation: indoor, anticipated, setpoint, command, applied, ff, p, i, integral_mode, regime, phase; "
         "learning: a, b, dead_time_s, response_time_constant_s, stage, block_reason, last_reason, "
         "calibration_state; water) or to explicit fields (history/... paths, e.g. history/temperature/indoor; "
         "live/... paths only hold values when the debug mode records them). Returns columns and rows "
         "[time, values...] at each change, optionally resampled (last value per resample_s), at most 14 days, "
-        "paginated: fetch every page with the same bounds and next_offset. Read-only. "
-        "FR: Historique enregistré des diagnostics SmartPI d'un thermostat, projeté sur un preset (regulation, "
-        "learning, water) ou sur des champs explicites (chemins history/... ; les chemins live/... n'ont de "
-        "valeurs que si le mode debug les enregistre). Retourne des colonnes et des lignes [heure, valeurs...] "
-        "à chaque changement, rééchantillonnées si demandé, 14 jours au plus, paginées. Lecture seule."
+        "paginated: fetch every page with the same bounds and next_offset. Read-only."
     )
 
     def _schema(self, entity_ids: list[str]) -> dict[Any, Any]:
@@ -263,18 +281,18 @@ class GetHistoryTool(_PeriodTool):
             **self._entity_field(entity_ids),
             **self._period_fields(),
             probatio.Optional(
-                "preset", description=f"Field set, default regulation / Jeu de champs ({', '.join(PRESETS)})"
+                "preset", description=f"Field set, default regulation ({', '.join(PRESETS)})"
             ): probatio.In(list(PRESETS)),
             probatio.Optional(
-                "fields", description="Explicit field paths instead of a preset / Chemins de champs explicites"
+                "fields", description="Explicit field paths instead of a preset"
             ): [str],
             probatio.Optional(
                 "resample_s", description="Keep the last record of each bucket of this many seconds"
             ): probatio.All(int, probatio.Range(min=1, max=86400)),
-            probatio.Optional("offset", default=0, description="Row offset / Décalage de lignes"): probatio.All(
+            probatio.Optional("offset", default=0, description="Row offset"): probatio.All(
                 int, probatio.Range(min=0)
             ),
-            probatio.Optional("limit", default=MAX_PAGE_SIZE, description="Rows per page / Lignes par page"): (
+            probatio.Optional("limit", default=MAX_PAGE_SIZE, description="Rows per page"): (
                 probatio.All(int, probatio.Range(min=1, max=MAX_PAGE_SIZE))
             ),
         }
@@ -354,18 +372,14 @@ class ExplainCommandTool(_PeriodTool):
     """Attribution of the jumps of the command to the terms of the regulation."""
 
     name = f"{TOOL_PREFIX}explain_command"
-    title = "Explain SmartPI command / Expliquer la commande SmartPI"
+    title = "Explain SmartPI command"
     description = (
-        "EN: Explain why the command of a thermostat jumped or oscillated over a period of at most 48 hours. "
+        "Explain why the command of a thermostat jumped or oscillated over a period of at most 48 hours. "
         "For each change of the command of at least min_change_percent points between two records it gives the "
         "contributions in points of command (feed-forward, integral, proportional split into anticipation, "
         "setpoint, indoor temperature and gain), the change of setpoint and indoor temperature, the integral "
         "mode, regime and phase before and after, and a main cause, with the count of each cause. Read-only. "
-        "FR: Explique pourquoi la commande d'un thermostat a sauté ou oscillé sur une période de 48 heures au "
-        "plus. Pour chaque changement de la commande d'au moins min_change_percent points entre deux "
-        "enregistrements : contributions en points de commande (anticipation, consigne, température intérieure, "
-        "gain, intégrale), variation de consigne et de température, mode de "
-        "l'intégrale, régime et phase avant et après, cause principale, et le décompte par cause. Lecture seule."
+        "How to read it and its limits are in get_guide (topic explain_command)."
     )
 
     def _schema(self, entity_ids: list[str]) -> dict[Any, Any]:
@@ -375,7 +389,7 @@ class ExplainCommandTool(_PeriodTool):
             probatio.Optional(
                 "min_change_percent",
                 default=DEFAULT_MIN_CHANGE_PERCENT,
-                description="Smallest change of the command to explain, in points / Plus petit changement à expliquer",
+                description="Smallest change of the command to explain, in points",
             ): probatio.All(probatio.Coerce(float), probatio.Range(min=0.5, max=100)),
         }
 

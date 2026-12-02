@@ -742,9 +742,12 @@ Expose the thermostat to Assist (**Settings > Voice assistants > Expose**). The 
 | `vtherm_smartpi__get_status` (`entity_id`) | A compact summary of the current regulation, never the raw diagnostics: phase, mode, gains; indoor, setpoint, error, anticipated and outdoor temperatures; command, applied command and the feed-forward, proportional and integral terms; the model (`a`, `b`, dead time, rest of the emitter lag, emitter lag, confidence, source); the anticipation; the learning (enabled, stage, block reason, last reason, start); the calibration; the valve; the hot-water heating; the room model status. Groups and fields carry the names of the paths under `live` |
 | `vtherm_smartpi__get_history` (`entity_id`, `start`, `end`, `preset` or `fields`, `resample_s`, `offset`, `limit`) | The recorded history of the diagnostics, projected on a few fields, as `columns` and `rows` `[time, value, ...]` |
 | `vtherm_smartpi__explain_command` (`entity_id`, `start`, `end`, `min_change_percent`) | For each jump of the command, what moved it |
-| `vtherm_smartpi__diagnose` (`entity_id`) | Findings from the current diagnostics: a code, a severity (`info` or `warning`), a message in English and in French and the fields it was read from |
+| `vtherm_smartpi__diagnose` (`entity_id`) | Findings from the current diagnostics: a code, a severity (`info` or `warning`), a message and the fields it was read from |
+| `vtherm_smartpi__get_guide` (`topic`) | A guide for the assistant, installed with SmartPI: the topics `glossary`, `values` (the meaning of every published value), `troubleshooting`, `explain_command`, `diagnose` (what to check for each finding code) and `docs` (the links of this documentation). Without a topic it lists them. It reads nothing about a thermostat |
 
 `start` and `end` are ISO 8601 times with a time zone. An `end` in the future is moved to the current time.
+
+The instructions that SmartPI adds to the assistant are in English; the assistant answers in the language of the user.
 
 ### History
 

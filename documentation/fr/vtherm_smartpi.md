@@ -736,9 +736,12 @@ Exposez le thermostat à Assist (**Paramètres > Assistants vocaux > Exposer**).
 | `vtherm_smartpi__get_status` (`entity_id`) | Un résumé compact de la régulation courante, jamais les diagnostics bruts : phase, mode, gains ; températures intérieure, de consigne, d'erreur, anticipée et extérieure ; commande, commande appliquée et termes feed-forward, proportionnel et intégral ; le modèle (`a`, `b`, temps mort, reste du retard de l'émetteur, retard de l'émetteur, confiance, source) ; l'anticipation ; l'apprentissage (activé, étape, raison de blocage, dernière raison, démarrage) ; la calibration ; la vanne ; le chauffage à eau chaude ; l'état du modèle de pièce. Les groupes et les champs portent les noms des chemins sous `live` |
 | `vtherm_smartpi__get_history` (`entity_id`, `start`, `end`, `preset` ou `fields`, `resample_s`, `offset`, `limit`) | L'historique enregistré des diagnostics, projeté sur quelques champs, en `columns` et `rows` `[heure, valeur, ...]` |
 | `vtherm_smartpi__explain_command` (`entity_id`, `start`, `end`, `min_change_percent`) | Pour chaque saut de la commande, ce qui l'a fait bouger |
-| `vtherm_smartpi__diagnose` (`entity_id`) | Des constats tirés des diagnostics courants : un code, une gravité (`info` ou `warning`), un message en anglais et en français et les champs lus |
+| `vtherm_smartpi__diagnose` (`entity_id`) | Des constats tirés des diagnostics courants : un code, une gravité (`info` ou `warning`), un message et les champs lus |
+| `vtherm_smartpi__get_guide` (`topic`) | Un guide pour l'assistant, installé avec SmartPI : les sujets `glossary`, `values` (le sens de chaque valeur publiée), `troubleshooting`, `explain_command`, `diagnose` (que vérifier pour chaque code de constat) et `docs` (les liens de cette documentation). Sans sujet, il les liste. Il ne lit rien d'un thermostat |
 
 `start` et `end` sont des heures ISO 8601 avec fuseau horaire. Un `end` dans le futur est ramené à l'heure courante.
+
+Les instructions que SmartPI ajoute à l'assistant sont en anglais ; l'assistant répond dans la langue de l'utilisateur. Le guide est en anglais.
 
 ### Historique
 

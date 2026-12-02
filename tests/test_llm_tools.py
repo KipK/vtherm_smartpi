@@ -123,6 +123,7 @@ async def test_tools_are_offered_only_for_assist_and_exposed_thermostats(hass, e
         "vtherm_smartpi__get_history",
         "vtherm_smartpi__explain_command",
         "vtherm_smartpi__diagnose",
+        "vtherm_smartpi__get_guide",
     ]
     for tool in result.tools:
         assert tool.annotations.read_only and not tool.annotations.destructive
@@ -130,7 +131,9 @@ async def test_tools_are_offered_only_for_assist_and_exposed_thermostats(hass, e
         # The schema must be convertible for the MCP server.
         probatio.to_openapi(tool.parameters, openapi_version="3.1.0")
     assert "read-only" in result.prompt
-    assert smartpi_llm.async_get_tools(hass, context(language="fr"), llm.LLM_API_ASSIST).prompt.startswith("Les outils")
+    # One English prompt whatever the language of the request: the assistant answers in the user's language.
+    french = smartpi_llm.async_get_tools(hass, context(language="fr"), llm.LLM_API_ASSIST)
+    assert french.prompt == result.prompt
 
     exposed.hidden.add(CLIMATE)
     assert smartpi_llm.async_get_tools(hass, admin_context, llm.LLM_API_ASSIST) is None
@@ -271,8 +274,7 @@ def test_learning_findings() -> None:
     paused = codes(live_tree(**{"learning.block_reason": "disturbance", "learning.enabled": True}))
     assert paused["learning_paused"]["severity"] == "warning"
     assert paused["learning_paused"]["fields"] == {"live.learning.block_reason": "disturbance", "live.learning.enabled": True}
-    assert "disturbance entity" in paused["learning_paused"]["message_en"]
-    assert "perturbation" in paused["learning_paused"]["message_fr"]
+    assert "disturbance entity" in paused["learning_paused"]["message"]
 
     water = codes(live_tree(**{"learning.block_reason": "water temperature missing", "water.mode": "with sensor"}))
     assert set(water) == {"water_sensor_missing"}
@@ -329,7 +331,8 @@ def test_debug_recording_and_the_order_of_findings() -> None:
     assert [finding["code"] for finding in result] == ["water_too_cold", "debug_mode_recording"]
     for finding in result:
         assert finding["severity"] in ("info", "warning")
-        assert finding["message_en"] and finding["message_fr"]
+        assert finding["message"].isascii()
+        assert set(finding) == {"code", "severity", "message", "fields"}
         assert isinstance(finding["fields"], dict)
 
 
@@ -778,3 +781,38 @@ async def test_explain_command_tool(hass, exposed, admin_context, fake_recorder)
         hass, tool_call("explain_command", **args, min_change_percent=0.1), admin_context
     )
     assert bad.data["error"] == "invalid_parameters"
+
+
+# ---------------------------------------------------------------- guide
+
+
+def test_the_prompt_is_one_short_english_text_that_points_to_the_guide() -> None:
+    prompt = smartpi_llm._PROMPT
+    assert len(prompt) < 1200 and prompt.isascii()
+    assert "Answer in the user's language." in prompt
+    assert "get_guide" in prompt and "https://github.com/KipK/vtherm_smartpi/tree/master/documentation" in prompt
+    assert not hasattr(smartpi_llm, "assistant_prompt")
+
+
+async def test_guide_lists_the_topics_and_returns_one(hass, exposed, admin_context) -> None:
+    add_thermostat(hass)
+    guide = tools_of(hass, admin_context)["get_guide"]
+    listing = await guide.async_call(hass, tool_call("get_guide"), admin_context)
+    assert not listing.error
+    assert set(listing.data["topics"]) == {"glossary", "values", "troubleshooting", "explain_command", "diagnose", "docs"}
+    assert all(listing.data["topics"].values())
+    assert listing.data["documentation"].startswith("https://github.com/KipK/vtherm_smartpi/")
+    for topic in listing.data["topics"]:
+        result = await guide.async_call(hass, tool_call("get_guide", topic=topic), admin_context)
+        assert not result.error and result.data["topic"] == topic
+        assert 500 < len(result.data["content"]) < 10_000
+
+
+async def test_guide_rejects_an_unknown_or_invalid_topic(hass, exposed, admin_context) -> None:
+    add_thermostat(hass)
+    guide = tools_of(hass, admin_context)["get_guide"]
+    unknown = await guide.async_call(hass, tool_call("get_guide", topic="nope"), admin_context)
+    assert unknown.error and unknown.data["error"] == "unknown_topic"
+    assert "values" in unknown.data["topics"]
+    invalid = await guide.async_call(hass, tool_call("get_guide", topic=3), admin_context)
+    assert invalid.error and invalid.data["error"] == "invalid_parameters"
