@@ -12,6 +12,7 @@ import pytest
 from homeassistant.auth import models as auth_models
 from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
@@ -417,13 +418,13 @@ async def test_history_projects_the_regulation_preset_and_drops_repeated_rows(
     assert data["sources"]["p"] == "history/power/p_percent"
     # The state carried from before the period is dated at the start; the repeated record is dropped.
     assert data["rows"] == [
-        [T0.isoformat(), 19.5, None, 20.0, 40.0, None, None, None, None, None, None, None],
-        [(T0 + timedelta(minutes=1)).isoformat(), 19.5, 19.55, 20.0, 40.0, None, None, None, None, None, None, None],
-        [(T0 + timedelta(minutes=3)).isoformat(), 19.6, 19.65, 20.0, 40.0, None, None, None, None, None, None, None],
-        [(T0 + timedelta(minutes=4)).isoformat(), None, None, None, None, None, None, None, None, None, None, None],
+        [dt_util.as_local(T0).isoformat(), 19.5, None, 20.0, 40.0, None, None, None, None, None, None, None],
+        [dt_util.as_local((T0 + timedelta(minutes=1))).isoformat(), 19.5, 19.55, 20.0, 40.0, None, None, None, None, None, None, None],
+        [dt_util.as_local((T0 + timedelta(minutes=3))).isoformat(), 19.6, 19.65, 20.0, 40.0, None, None, None, None, None, None, None],
+        [dt_util.as_local((T0 + timedelta(minutes=4))).isoformat(), None, None, None, None, None, None, None, None, None, None, None],
     ]
     assert data["next_offset"] is None and data["pagination_complete"] is True
-    assert data["total_rows"] == 4 and data["timezone"] == "UTC"
+    assert data["total_rows"] == 4 and data["timezone"] == str(dt_util.get_default_time_zone())
     start, kwargs = fake_recorder.calls[0]
     assert kwargs["entity_ids"] == [DIAGNOSTICS] and kwargs["no_attributes"] is False
 
@@ -461,9 +462,9 @@ async def test_history_resamples_to_the_last_record_of_each_bucket(hass, exposed
     ]
     data = (await get_history(hass, admin_context, fields=["history/temperature/indoor"], resample_s=300)).data
     assert data["rows"] == [
-        [T0.isoformat(), 20.02],
-        [(T0 + timedelta(minutes=5)).isoformat(), 20.06],
-        [(T0 + timedelta(minutes=10)).isoformat(), 20.12],
+        [dt_util.as_local(T0).isoformat(), 20.02],
+        [dt_util.as_local((T0 + timedelta(minutes=5))).isoformat(), 20.06],
+        [dt_util.as_local((T0 + timedelta(minutes=10))).isoformat(), 20.12],
     ]
     assert data["resample_s"] == 300
 
@@ -505,7 +506,7 @@ async def test_history_end_in_the_future_is_moved_to_now(hass, exposed, admin_co
     monkeypatch.setattr(dt_util, "utcnow", lambda: T0 + timedelta(hours=1))
     fake_recorder.states = []
     data = (await get_history(hass, admin_context)).data
-    assert data["end"] == (T0 + timedelta(hours=1)).isoformat()
+    assert data["end"] == dt_util.as_local((T0 + timedelta(hours=1))).isoformat()
     assert any("moved to the current time" in note for note in data["notes"])
     assert any("No record in this period" in note for note in data["notes"])
 

@@ -7,6 +7,8 @@ history and the explanation of the command. Nothing is written.
 
 from __future__ import annotations
 
+from homeassistant.util import dt as dt_util
+
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -331,9 +333,9 @@ class GetHistoryTool(_PeriodTool):
             data={
                 "entity_id": target.climate_entity_id,
                 "diagnostics_entity_id": target.diagnostic_entity_id,
-                "start": start.isoformat(),
-                "end": end.isoformat(),
-                "timezone": "UTC",
+                "start": dt_util.as_local(start).isoformat(),
+                "end": dt_util.as_local(end).isoformat(),
+                "timezone": str(dt_util.get_default_time_zone()),
                 "columns": ["time", *(column for column, _ in columns)],
                 "sources": {column: path for column, path in columns},
                 "rows": result["rows"],
@@ -420,9 +422,9 @@ class ExplainCommandTool(_PeriodTool):
         return llm.ToolResult(
             data={
                 "entity_id": target.climate_entity_id,
-                "start": start.isoformat(),
-                "end": end.isoformat(),
-                "timezone": "UTC",
+                "start": dt_util.as_local(start).isoformat(),
+                "end": dt_util.as_local(end).isoformat(),
+                "timezone": str(dt_util.get_default_time_zone()),
                 "min_change_percent": min_change,
                 **result,
                 "notes": notes,

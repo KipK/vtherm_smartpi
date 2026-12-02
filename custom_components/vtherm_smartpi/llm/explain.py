@@ -38,6 +38,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from homeassistant.util import dt as dt_util
+
 from .common import get_path, number
 from .recorder import Record
 
@@ -245,8 +247,8 @@ def _event(before: _Frame, after: _Frame, sign: int) -> dict[str, Any]:
             cause = largest
 
     return {
-        "time_before": before.record.time.isoformat(),
-        "time_after": after.record.time.isoformat(),
+        "time_before": dt_util.as_local(before.record.time).isoformat(),
+        "time_after": dt_util.as_local(after.record.time).isoformat(),
         "gap_s": round((after.record.time - before.record.time).total_seconds()),
         "command_before": before.command,
         "command_after": after.command,

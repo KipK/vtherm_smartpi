@@ -7,6 +7,8 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.util import dt as dt_util
+
 from ..smartpi.diagnostic_history import build_history_diagnostics
 from .common import get_path
 from .recorder import Record
@@ -141,7 +143,7 @@ def build_rows(
     for time, record in dated:
         values = [_value(record, path) for _, path in columns]
         if values != previous:
-            rows.append([time.isoformat(), *values])
+            rows.append([dt_util.as_local(time).isoformat(), *values])
             previous = values
     return rows
 
