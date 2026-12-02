@@ -35,18 +35,16 @@ Sources of truth: `smartpi/diagnostics.py::build_published_diagnostics` (one
   publish if inputs and committed power are unchanged. A flat attribute history
   is not proof that SmartPI stopped.
 
-### 1.2 The `history` block (17 series, `history.<group>.<field>`)
+### 1.2 The `history` block (33 series, `history.<group>.<field>`)
 
-`control.kp`, `control.ki`, `temperature.indoor`, `temperature.anticipated`, `temperature.integral_error`,
-`power.applied_percent`, `power.command_percent`,
-`power.pi_percent`, `power.ff_percent`, `model.a`, `model.b`,
-`model.effective_dead_time_s`, `feedforward.source`, `room_model.a`,
-`room_model.b_eq`, `room_model.forecast_error_1h_c`,
-`room_model.forecast_error_12h_c`.
-The feed-forward, room model and dead-time series are always present, null when
-not computed.
-No outdoor temperature, regime or integral mode is in `history`: those are
-live-only, so a past incident needs debug mode or logs.
+`control.{kp,ki,phase,anticipation_horizon_s}`,
+`temperature.{indoor,anticipated,integral_error,setpoint,outdoor,integral_mode}`,
+`power.{applied_percent,command_percent,pi_percent,ff_percent,p_percent,i_percent}`,
+`model.{a,b,effective_dead_time_s,dead_time_s,response_time_constant_s}`,
+`governance.regime`, `learning.{stage,block_reason,last_reason}`, `calibration.state`,
+`water.{water_temperature,heat_output_factor}`, `feedforward.source`,
+`room_model.{a,b_eq,forecast_error_1h_c,forecast_error_12h_c}`.
+Series are null when their block is missing; other live-only fields need debug mode or logs.
 
 ### 1.3 Services (domain `vtherm_smartpi`, target: a VT climate entity)
 

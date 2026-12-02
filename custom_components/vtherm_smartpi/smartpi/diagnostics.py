@@ -99,7 +99,8 @@ def _build_control(algo: SmartPI) -> Dict[str, Any]:
 
 
 def _build_power(algo: SmartPI) -> Dict[str, Any]:
-    """Return the command chain in percent."""
+    """Return the command chain in percent (the proportional and integral terms of the PI are ``p_percent`` and
+    ``i_percent``)."""
     return {
         "current_cycle_percent": _percent(algo.committed_on_percent),
         "next_cycle_percent": _percent(algo.on_percent),
@@ -107,6 +108,8 @@ def _build_power(algo: SmartPI) -> Dict[str, Any]:
         "linear_next_cycle_percent": _percent(algo.linear_on_percent),
         "valve_linearization_enabled": algo.valve_curve.params is not None,
         "pi_percent": _percent(algo.u_pi),
+        "p_percent": _percent(algo.u_p),
+        "i_percent": _percent(algo.u_i),
         "ff_percent": _percent(algo.u_ff),
         "hold_percent": _percent(algo.ctl.u_hold),
         "command_percent": _percent(algo.u_cmd),
@@ -116,13 +119,14 @@ def _build_power(algo: SmartPI) -> Dict[str, Any]:
 
 
 def _build_temperature(algo: SmartPI) -> Dict[str, Any]:
-    """Return the measured temperatures, the error and the integral state."""
+    """Return the measured temperatures, the setpoint of the regulation, the error and the integral state."""
     indoor = algo._last_current_temp
     error, _, anticipation = _errors(algo)
     return {
         "indoor": indoor,
         "anticipated": None if indoor is None else round(indoor + anticipation, 2),
         "outdoor": algo._last_ext_temp,
+        "setpoint": algo._last_target_temp,
         "error": round(error, 4),
         "integral_error": round(algo.integral, 6),
         "integral_mode": algo.last_i_mode,

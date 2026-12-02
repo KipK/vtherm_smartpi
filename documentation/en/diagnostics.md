@@ -38,30 +38,45 @@ Debug mode records both `live` and `history`. The content is not duplicated
 inside `history`: the historical contract remains identical in both modes.
 Debug mode therefore changes retention, not publication.
 
-The `history` block contains these seventeen series:
+The `history` block contains these thirty-three series:
 
 | Path under `history` | Meaning |
 |---|---|
 | `temperature.indoor` | Indoor temperature |
 | `temperature.anticipated` | Indoor temperature plus the anticipation correction: the temperature read by the proportional and integral errors |
 | `temperature.integral_error` | Integral state (°C·min); `ki × integral_error` is its share of the command (0 to 1) |
+| `temperature.setpoint` | Setpoint the regulation uses; `null` before the first calculation |
+| `temperature.outdoor` | Outdoor temperature read by the regulation |
+| `temperature.integral_mode` | State of the integral at the last calculation, as in `live.temperature.integral_mode` |
 | `control.kp` | Proportional gain |
 | `control.ki` | Integral gain |
+| `control.phase` | Regulation phase, as in `live.control.phase` |
+| `control.anticipation_horizon_s` | Anticipation horizon in seconds (the emitter lag read by the anticipation) |
 | `power.applied_percent` | Applied command after output constraints |
 | `power.command_percent` | Requested command before actuator effects |
 | `power.pi_percent` | PI contribution |
+| `power.p_percent` | Proportional term of the controller (percent of the full command) |
+| `power.i_percent` | Integral term of the controller (percent of the full command) |
 | `power.ff_percent` | Feed-forward contribution |
 | `model.a` | Learned heating gain |
 | `model.b` | Learned heat-loss coefficient |
 | `model.effective_dead_time_s` | Effective dead time of the response model in seconds (the dead time plus half of the rest of the emitter lag, see the [glossary](./vtherm_smartpi.md#glossary)); the integral holds, the near band above the setpoint and the calibration pulses read it |
+| `model.dead_time_s` | Dead time of the response model in seconds; `null` without a response model |
+| `model.response_time_constant_s` | Response time constant of the response model in seconds: the rest of the emitter lag after the dead time; `null` without a response model |
+| `governance.regime` | Thermal regime, as in `live.governance.regime` |
+| `learning.stage` | Learning stage, as in `live.learning.stage` |
+| `learning.block_reason` | Reason the learning is blocked, `null` when it is not |
+| `learning.last_reason` | Reason of the last learning decision, as in `live.learning.last_reason` |
+| `calibration.state` | State of the calibration, as in `live.calibration.state` |
+| `water.water_temperature` | Filtered water temperature of the hot-water heating; `null` without it |
+| `water.heat_output_factor` | Share of the reference power the emitter delivers at the water temperature (1 when the power is not divided) |
 | `feedforward.source` | Holding power source, as in `live.feedforward.source` (always `learned model`) |
 | `room_model.a` | Heating response of the room model, in the units of `model.a`; `null` before a publication |
 | `room_model.b_eq` | Static loss of the room model, in the units of `model.b`; `null` before a publication |
 | `room_model.forecast_error_1h_c` | Root mean square error of the 1 h forecasts over the last 7 days (°C) |
 | `room_model.forecast_error_12h_c` | Same for the 12 h forecasts (°C) |
 
-The feed-forward, room model and effective dead time series are
-always present and are `null` when the corresponding block is not computed. The applied command does
+The series are always present and are `null` when the corresponding block is not computed. The applied command does
 not measure delivered heat.
 
 ## Live diagnostics
@@ -90,6 +105,8 @@ The fields most useful to read at a glance:
 |---|---|
 | `model.deadtime_heat_s`, `model.deadtime_heat_reliable` | Dead time after a start in seconds (median of the last detections) and whether it is reliable; `deadtime_cool_*` replace them in COOL |
 | `model.tau_min`, `model.tau_reliable` | Time constant of the room, `1/b`, in minutes (`9999` while it is not reliable), and whether it is reliable |
+| `power.p_percent`, `power.i_percent` | Proportional and integral terms of `pi_percent`, in % of the full command: `pi_percent` is their sum (to the rounding); all three keep their last values while the PI does not regulate (bootstrap, measurement pulses) and are 0 when the output is forced off |
+| `temperature.setpoint` | Setpoint the regulation uses; `null` before the first calculation |
 | `power.current_cycle_percent`, `power.next_cycle_percent` | Power committed for the cycle in progress and power requested for the next cycle, in % |
 | `control.in_deadband`, `control.in_near_band` | `true` while the room is in the deadband, in the near band |
 | `control.in_deadtime_window` | `true` while the integral is held for the effective dead time that follows a heater start |

@@ -513,15 +513,34 @@ def test_diagnostic_sensor_builds_stable_envelope_and_deduplicates(hass) -> None
         "schema_version": 2,
         "live": live.get_published_diagnostics(),
         "history": {
-            "control": {"kp": 0.4, "ki": 0.002},
-            "temperature": {"indoor": 20.5, "anticipated": 20.5, "integral_error": 75.0},
+            "control": {"kp": 0.4, "ki": 0.002, "phase": "Stable", "anticipation_horizon_s": None},
+            "temperature": {
+                "indoor": 20.5,
+                "anticipated": 20.5,
+                "integral_error": 75.0,
+                "setpoint": None,
+                "outdoor": None,
+                "integral_mode": None,
+            },
             "power": {
                 "applied_percent": 30.0,
                 "command_percent": 35.0,
                 "pi_percent": 20.0,
                 "ff_percent": 15.0,
+                "p_percent": None,
+                "i_percent": None,
             },
-            "model": {"a": 0.05, "b": 0.001, "effective_dead_time_s": None},
+            "model": {
+                "a": 0.05,
+                "b": 0.001,
+                "effective_dead_time_s": None,
+                "dead_time_s": None,
+                "response_time_constant_s": None,
+            },
+            "governance": {"regime": None},
+            "learning": {"stage": None, "block_reason": None, "last_reason": None},
+            "calibration": {"state": None},
+            "water": {"water_temperature": None, "heat_output_factor": None},
             "feedforward": {"source": None},
             "room_model": {
                 "a": None,
@@ -564,7 +583,8 @@ def test_diagnostic_sensor_records_history_changes_without_changing_live(hass, m
     assert sensor._update_from_climate() is True
     history = sensor.extra_state_attributes["history"]
     assert history["temperature"]["integral_error"] == 80.0
-    assert history["control"] == {"kp": 0.4, "ki": 0.0025}
+    assert history["control"]["kp"] == 0.4
+    assert history["control"]["ki"] == 0.0025
     assert "setpoint" not in history
     assert sensor._unrecorded_attributes == frozenset({"live"})
     assert sensor._update_from_climate() is False

@@ -38,30 +38,45 @@ Le mode debug enregistre `live` et `history`. Le contenu n'est pas dupliqué
 dans `history` : le contrat historique reste identique dans les deux modes. Le
 mode debug change donc la conservation, pas la publication.
 
-Le bloc `history` contient ces dix-sept séries :
+Le bloc `history` contient ces trente-trois séries :
 
 | Chemin sous `history` | Signification |
 |---|---|
 | `temperature.indoor` | Température intérieure |
 | `temperature.anticipated` | Température intérieure plus la correction d'anticipation : la température lue par les erreurs proportionnelle et intégrale |
 | `temperature.integral_error` | État de l'intégrale (°C·min) ; `ki × integral_error` est sa part de la commande (0 à 1) |
+| `temperature.setpoint` | Consigne utilisée par la régulation ; `null` avant le premier calcul |
+| `temperature.outdoor` | Température extérieure lue par la régulation |
+| `temperature.integral_mode` | État de l'intégrale au dernier calcul, comme dans `live.temperature.integral_mode` |
 | `control.kp` | Gain proportionnel |
 | `control.ki` | Gain intégral |
+| `control.phase` | Phase de régulation, comme dans `live.control.phase` |
+| `control.anticipation_horizon_s` | Horizon d'anticipation en secondes (le retard de l'émetteur lu par l'anticipation) |
 | `power.applied_percent` | Commande appliquée après les contraintes de sortie |
 | `power.command_percent` | Commande demandée avant les effets de l'actionneur |
 | `power.pi_percent` | Contribution PI |
+| `power.p_percent` | Terme proportionnel du régulateur (pourcentage de la commande totale) |
+| `power.i_percent` | Terme intégral du régulateur (pourcentage de la commande totale) |
 | `power.ff_percent` | Contribution feed-forward |
 | `model.a` | Gain de chauffe appris |
 | `model.b` | Coefficient de déperdition appris |
 | `model.effective_dead_time_s` | Temps mort effectif du modèle de réponse, en secondes (le temps mort plus la moitié du reste du retard de l'émetteur, voir le [glossaire](./vtherm_smartpi.md#glossaire)) ; les maintiens de l'intégrale, la bande proche au-dessus de la consigne et les impulsions de calibration le lisent |
+| `model.dead_time_s` | Temps mort du modèle de réponse, en secondes ; `null` sans modèle de réponse |
+| `model.response_time_constant_s` | Constante de temps de réponse du modèle de réponse, en secondes : le reste du retard de l'émetteur après le temps mort ; `null` sans modèle de réponse |
+| `governance.regime` | Régime thermique, comme dans `live.governance.regime` |
+| `learning.stage` | Étape d'apprentissage, comme dans `live.learning.stage` |
+| `learning.block_reason` | Raison pour laquelle l'apprentissage est bloqué, `null` s'il ne l'est pas |
+| `learning.last_reason` | Raison de la dernière décision d'apprentissage, comme dans `live.learning.last_reason` |
+| `calibration.state` | État de la calibration, comme dans `live.calibration.state` |
+| `water.water_temperature` | Température d'eau filtrée du chauffage à eau chaude ; `null` sans lui |
+| `water.heat_output_factor` | Part de la puissance de référence que l'émetteur délivre à la température d'eau (1 quand la puissance n'est pas divisée) |
 | `feedforward.source` | Source de la puissance de maintien, comme dans `live.feedforward.source` (toujours `learned model`) |
 | `room_model.a` | Réponse de chauffe du modèle de pièce, dans les unités de `model.a` ; `null` avant une publication |
 | `room_model.b_eq` | Déperdition statique du modèle de pièce, dans les unités de `model.b` ; `null` avant une publication |
 | `room_model.forecast_error_1h_c` | Racine de l'erreur quadratique moyenne des prévisions à 1 h sur les 7 derniers jours (°C) |
 | `room_model.forecast_error_12h_c` | Idem pour les prévisions à 12 h (°C) |
 
-Les séries feed-forward, modèle de pièce et temps mort effectif sont
-toujours présentes et valent `null` lorsque le bloc correspondant n'est pas calculé.
+Les séries sont toujours présentes et valent `null` lorsque le bloc correspondant n'est pas calculé.
 La commande appliquée ne mesure pas la chaleur délivrée.
 
 ## Diagnostics live
@@ -90,6 +105,8 @@ Les champs les plus utiles en un coup d'œil :
 |---|---|
 | `model.deadtime_heat_s`, `model.deadtime_heat_reliable` | Temps mort après un démarrage en secondes (médiane des dernières détections) et s'il est fiable ; `deadtime_cool_*` les remplacent en COOL |
 | `model.tau_min`, `model.tau_reliable` | Constante de temps de la pièce, `1/b`, en minutes (`9999` tant qu'elle n'est pas fiable), et si elle est fiable |
+| `power.p_percent`, `power.i_percent` | Termes proportionnel et intégral de `pi_percent`, en % de la commande totale : `pi_percent` est leur somme (à l'arrondi près) ; les trois gardent leur dernière valeur tant que le PI ne régule pas (amorçage, impulsions de mesure) et valent 0 quand la sortie est forcée à l'arrêt |
+| `temperature.setpoint` | Consigne utilisée par la régulation ; `null` avant le premier calcul |
 | `power.current_cycle_percent`, `power.next_cycle_percent` | Puissance engagée pour le cycle en cours et puissance demandée pour le cycle suivant, en % |
 | `control.in_deadband`, `control.in_near_band` | `true` tant que la pièce est dans la bande morte, dans la near-band |
 | `control.in_deadtime_window` | `true` tant que l'intégrale est figée pendant le temps mort effectif qui suit un démarrage du chauffage |

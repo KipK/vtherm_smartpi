@@ -222,3 +222,87 @@ def test_published_learning_block_values_are_plain_words() -> None:
     assert (BLOCK_DISTURBANCE, BLOCK_HEATING_UNAVAILABLE) == ("disturbance", "heating unavailable")
     assert INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE == "heating_unavailable"
     assert ResumeHoldSource.HEATING_UNAVAILABLE_RESUME.value == "heating_unavailable_resume"
+
+
+def test_published_proportional_and_integral_terms_and_setpoint() -> None:
+    """power.p_percent and power.i_percent are the terms of the published PI output, temperature.setpoint is the target of the
+    regulation (null before the first calculation)."""
+    algo = _representative_smartpi()
+    live = algo.get_published_diagnostics()
+    assert live["temperature"]["setpoint"] is None
+    assert live["power"]["p_percent"] == 0.0 and live["power"]["i_percent"] == 0.0
+
+    algo.ctl.u_p, algo.ctl.u_i, algo.ctl.u_pi = 0.0832, 0.1175, 0.2007
+    algo._last_u_pi, algo._last_u_p, algo._last_u_i = algo.ctl.u_pi, algo.ctl.u_p, algo.ctl.u_i
+    algo._last_target_temp = 21.0
+    live = algo.get_published_diagnostics()
+    assert live["temperature"]["setpoint"] == 21.0
+    assert live["power"]["p_percent"] == 8.3 and live["power"]["i_percent"] == 11.8
+    assert live["power"]["pi_percent"] == 20.1
+
+
+def test_published_proportional_and_integral_terms_follow_the_published_output() -> None:
+    """p_percent and i_percent are snapshotted with pi_percent: a forced-off output zeroes the three together."""
+    algo = _representative_smartpi()
+    algo.ctl.u_p, algo.ctl.u_i, algo.ctl.u_pi = 0.0832, 0.1175, 0.2007
+    algo._last_u_pi, algo._last_u_p, algo._last_u_i = algo.ctl.u_pi, algo.ctl.u_p, algo.ctl.u_i
+    algo._force_off_output()
+    power = algo.get_published_diagnostics()["power"]
+    assert (power["pi_percent"], power["p_percent"], power["i_percent"]) == (0.0, 0.0, 0.0)
+
+
+def test_recorded_history_key_paths() -> None:
+    """The recorded history block carries these paths (copied from live)."""
+    from custom_components.vtherm_smartpi.smartpi.diagnostic_history import build_history_diagnostics
+
+    published = _representative_smartpi().get_published_diagnostics()
+    assert published["analysis"]["control"]["anticipation_horizon_s"] is not None
+    assert sorted(_paths(build_history_diagnostics(published))) == [
+        "calibration",
+        "calibration.state",
+        "control",
+        "control.anticipation_horizon_s",
+        "control.ki",
+        "control.kp",
+        "control.phase",
+        "feedforward",
+        "feedforward.source",
+        "governance",
+        "governance.regime",
+        "learning",
+        "learning.block_reason",
+        "learning.last_reason",
+        "learning.stage",
+        "model",
+        "model.a",
+        "model.b",
+        "model.dead_time_s",
+        "model.effective_dead_time_s",
+        "model.response_time_constant_s",
+        "power",
+        "power.applied_percent",
+        "power.command_percent",
+        "power.ff_percent",
+        "power.i_percent",
+        "power.p_percent",
+        "power.pi_percent",
+        "room_model",
+        "room_model.a",
+        "room_model.b_eq",
+        "room_model.forecast_error_12h_c",
+        "room_model.forecast_error_1h_c",
+        "temperature",
+        "temperature.anticipated",
+        "temperature.indoor",
+        "temperature.integral_error",
+        "temperature.integral_mode",
+        "temperature.outdoor",
+        "temperature.setpoint",
+        "water",
+        "water.heat_output_factor",
+        "water.water_temperature",
+    ]
+    live_paths = _paths(published)
+    for path in ("temperature.setpoint", "power.p_percent", "power.i_percent", "governance.regime", "learning.stage",
+                 "calibration.state", "water.water_temperature", "water.heat_output_factor", "model.dead_time_s"):
+        assert path in live_paths

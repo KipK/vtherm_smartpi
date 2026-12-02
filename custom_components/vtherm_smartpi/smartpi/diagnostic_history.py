@@ -20,8 +20,18 @@ def _effective_dead_time(model: Mapping[str, Any]) -> int | None:
 def build_history_diagnostics(live: Mapping[str, Any]) -> dict[str, Any]:
     """Return the stable Recorder payload.
 
-    The feed-forward, room model and effective dead time series are always
-    present, null when their block is missing or not computed yet.
+    It is the part of ``live`` kept when the debug mode is off: the series of the
+    regulation (gains, temperatures with the setpoint, outdoor temperature and
+    integral mode, power chain with the proportional and integral terms, phase and
+    anticipation horizon), of the models (A/B, dead time, response time constant,
+    effective dead time, room model), and the states that explain a first diagnosis
+    (governance regime, learning stage, block reason and last reason, calibration
+    state, water temperature and heat output factor).
+
+    The setpoint, outdoor temperature, integral mode, proportional and integral
+    terms, anticipation horizon, the states and the water values are null when
+    their block is missing. The feed-forward, room model and effective dead time
+    series are always present, null when their block is missing or not computed yet.
     """
     control = live["control"]
     temperature = live["temperature"]
@@ -30,26 +40,55 @@ def build_history_diagnostics(live: Mapping[str, Any]) -> dict[str, Any]:
     feedforward = live.get("feedforward") or {}
     room = live.get("room_model") or {}
     errors = room.get("forecast_error_c")
+    analysis_control = (live.get("analysis") or {}).get("control") or {}
+    learning = live.get("learning") or {}
+    governance = live.get("governance") or {}
+    calibration = live.get("calibration") or {}
+    water = live.get("water") or {}
     return {
         "control": {
             "kp": control["kp"],
             "ki": control["ki"],
+            "phase": control.get("phase"),
+            "anticipation_horizon_s": analysis_control.get("anticipation_horizon_s"),
         },
         "temperature": {
             "indoor": temperature["indoor"],
             "anticipated": temperature["anticipated"],
             "integral_error": temperature["integral_error"],
+            "setpoint": temperature.get("setpoint"),
+            "outdoor": temperature.get("outdoor"),
+            "integral_mode": temperature.get("integral_mode"),
         },
         "power": {
             "applied_percent": power["applied_percent"],
             "command_percent": power["command_percent"],
             "pi_percent": power["pi_percent"],
             "ff_percent": power["ff_percent"],
+            "p_percent": power.get("p_percent"),
+            "i_percent": power.get("i_percent"),
         },
         "model": {
             "a": model["a"],
             "b": model["b"],
             "effective_dead_time_s": _effective_dead_time(model),
+            "dead_time_s": model.get("dead_time_s"),
+            "response_time_constant_s": model.get("response_time_constant_s"),
+        },
+        "governance": {
+            "regime": governance.get("regime"),
+        },
+        "learning": {
+            "stage": learning.get("stage"),
+            "block_reason": learning.get("block_reason"),
+            "last_reason": learning.get("last_reason"),
+        },
+        "calibration": {
+            "state": calibration.get("state"),
+        },
+        "water": {
+            "water_temperature": water.get("water_temperature"),
+            "heat_output_factor": water.get("heat_output_factor"),
         },
         "feedforward": {
             "source": feedforward.get("source"),

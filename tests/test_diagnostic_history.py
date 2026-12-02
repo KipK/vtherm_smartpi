@@ -31,15 +31,34 @@ def _live_diagnostics() -> dict:
 def test_history_contains_only_equinox_time_series() -> None:
     """Recorder history must contain only the stable chart contract."""
     assert build_history_diagnostics(_live_diagnostics()) == {
-        "control": {"kp": 0.4, "ki": 0.002},
-        "temperature": {"indoor": 20.5, "anticipated": 20.62, "integral_error": 75.0},
+        "control": {"kp": 0.4, "ki": 0.002, "phase": "Stable", "anticipation_horizon_s": None},
+        "temperature": {
+            "indoor": 20.5,
+            "anticipated": 20.62,
+            "integral_error": 75.0,
+            "setpoint": None,
+            "outdoor": 8.0,
+            "integral_mode": None,
+        },
         "power": {
             "applied_percent": 30.0,
             "command_percent": 35.0,
             "pi_percent": 20.0,
             "ff_percent": 15.0,
+            "p_percent": None,
+            "i_percent": None,
         },
-        "model": {"a": 0.05, "b": 0.001, "effective_dead_time_s": None},
+        "model": {
+            "a": 0.05,
+            "b": 0.001,
+            "effective_dead_time_s": None,
+            "dead_time_s": None,
+            "response_time_constant_s": None,
+        },
+        "governance": {"regime": None},
+        "learning": {"stage": None, "block_reason": None, "last_reason": None},
+        "calibration": {"state": None},
+        "water": {"water_temperature": None, "heat_output_factor": None},
         "feedforward": {"source": None},
         "room_model": {
             "a": None,
@@ -105,3 +124,42 @@ def test_history_carries_the_effective_dead_time_of_the_response_model() -> None
     live = _live_diagnostics()
     live["model"].update(dead_time_s=300, response_time_constant_s=1201)
     assert build_history_diagnostics(live)["model"]["effective_dead_time_s"] == 900
+
+
+def test_history_carries_the_first_diagnosis_series() -> None:
+    """The setpoint, the PI terms, the states and the response model are recorded without the live block."""
+    live = _live_diagnostics()
+    live["temperature"].update(setpoint=21.0, integral_mode="I:HOLD")
+    live["power"].update(p_percent=8.3, i_percent=11.7)
+    live["model"].update(dead_time_s=300, response_time_constant_s=1201)
+    live["analysis"]["control"]["anticipation_horizon_s"] = 900.0
+    live["governance"] = {"regime": "EXCELLENT", "thermal_update_decision": "x"}
+    live["learning"] = {"stage": "monitoring", "block_reason": "none", "last_reason": "learn_ok", "enabled": True}
+    live["calibration"] = {"state": "idle", "pulses": []}
+    live["water"] = {"mode": "on", "water_temperature": 41.5, "heat_output_factor": 0.8}
+
+    history = build_history_diagnostics(live)
+
+    assert history["control"] == {"kp": 0.4, "ki": 0.002, "phase": "Stable", "anticipation_horizon_s": 900.0}
+    assert history["temperature"]["setpoint"] == 21.0
+    assert history["temperature"]["outdoor"] == 8.0
+    assert history["temperature"]["integral_mode"] == "I:HOLD"
+    assert (history["power"]["p_percent"], history["power"]["i_percent"]) == (8.3, 11.7)
+    assert history["model"]["dead_time_s"] == 300
+    assert history["model"]["response_time_constant_s"] == 1201
+    assert history["governance"] == {"regime": "EXCELLENT"}
+    assert history["learning"] == {"stage": "monitoring", "block_reason": "none", "last_reason": "learn_ok"}
+    assert history["calibration"] == {"state": "idle"}
+    assert history["water"] == {"water_temperature": 41.5, "heat_output_factor": 0.8}
+
+
+def test_history_new_series_are_null_when_their_block_is_missing() -> None:
+    live = _live_diagnostics()
+    for key in ("analysis", "learning", "governance", "calibration", "water"):
+        live.pop(key, None)
+    history = build_history_diagnostics(live)
+    assert history["control"]["anticipation_horizon_s"] is None
+    assert history["governance"] == {"regime": None}
+    assert history["learning"] == {"stage": None, "block_reason": None, "last_reason": None}
+    assert history["calibration"] == {"state": None}
+    assert history["water"] == {"water_temperature": None, "heat_output_factor": None}

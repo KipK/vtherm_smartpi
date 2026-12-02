@@ -223,6 +223,8 @@ class SmartPI:
         self._last_temperature_slope_h: float | None = None
         self._last_u_ff: float = 0.0
         self._last_u_pi: float = 0.0
+        self._last_u_p: float = 0.0
+        self._last_u_i: float = 0.0
         self._last_ff_reason: str = "ff_none"
         # Bumpless transfer of a calibration step of the learned holding power
         self._ff_step = LearnedStepTransfer()
@@ -345,6 +347,8 @@ class SmartPI:
         self._output_initialized = False
         self._last_u_ff = 0.0
         self._last_u_pi = 0.0
+        self._last_u_p = 0.0
+        self._last_u_i = 0.0
         self._last_ff_reason = "ff_none"
         self._last_u_cmd = 0.0
         self._last_u_limited = 0.0
@@ -802,6 +806,16 @@ class SmartPI:
     @property
     def u_pi(self) -> float:
         return self._last_u_pi
+
+    @property
+    def u_p(self) -> float:
+        """Proportional term of the published PI output (its part of ``u_pi``)."""
+        return self._last_u_p
+
+    @property
+    def u_i(self) -> float:
+        """Integral term of the published PI output (its part of ``u_pi``)."""
+        return self._last_u_i
 
     @property
     def tau_min(self) -> float:
@@ -1426,7 +1440,7 @@ class SmartPI:
     def scale_power_state(self, factor: float) -> None:
         """The command is expressed in a unit ``factor`` times larger: the PI state and the previous commands follow."""
         self.ctl.scale_power(factor)
-        for name in ("_last_u_ff", "_last_u_pi", "_last_u_cmd", "_last_u_limited", "_last_u_applied", "_on_percent",
+        for name in ("_last_u_ff", "_last_u_pi", "_last_u_p", "_last_u_i", "_last_u_cmd", "_last_u_limited", "_last_u_applied", "_on_percent",
                      "_committed_on_percent"):
             setattr(self, name, getattr(self, name) * factor)
 
@@ -1439,6 +1453,8 @@ class SmartPI:
         self.ctl.u_prev = 0.0
         self._last_u_cmd = 0.0
         self._last_u_pi = 0.0
+        self._last_u_p = 0.0
+        self._last_u_i = 0.0
         self._last_u_limited = 0.0
         self._t_heat_episode_start = None
         self._t_cool_episode_start = None
@@ -1476,6 +1492,8 @@ class SmartPI:
             self._set_linear_output(0.0 if held is None else held)
             self._last_u_cmd = 0.0
             self._last_u_pi = 0.0
+            self._last_u_p = 0.0
+            self._last_u_i = 0.0
             self._last_u_limited = 0.0
             self.ctl.last_i_mode = "I:FREEZE(missing_sensor)"
             self._last_calculate_time = None
@@ -2083,6 +2101,8 @@ class SmartPI:
         self._output_initialized = True
         # Note: self.integral and self.u_prev are already updated in ctl and managed via properties
         self._last_u_pi = self.ctl.u_pi
+        self._last_u_p = self.ctl.u_p
+        self._last_u_i = self.ctl.u_i
         self._last_u_ff = self.ctl.u_ff
         self._last_u_cmd = u_cmd
         self._last_current_temp = current_temp
