@@ -45,6 +45,8 @@ Changes since 0.6.7. Configurations and states saved by 0.6.x load as they are: 
 
 ### Fixes
 
+- Valve settings of Versatile Thermostat: an ignored repair stays ignored. SmartPI no longer deletes its valve repairs when a thermostat or SmartPI entry reloads or while the valve mode is not yet known (Home Assistant forgets the dismissal of a deleted repair); the repairs of removed thermostats are deleted once at startup. The valve check runs again when Versatile Thermostat reports its cycle scheduler, and at the first calculation if it has not run yet, so `live.valve` is no longer null until a reload.
+- The regulation threshold and regulation minimum period of Versatile Thermostat are no longer Home Assistant repairs: they stay in `live.valve.issues` (`dpercent_filter`, `period_filter`) and in the assistant tools. Only the opening remap with valve linearization remains a repair. Leftover repairs of the two removed ones are deleted at startup.
 - The learned state is no longer lost when the thermostat is reloaded while Home Assistant starts. A thermostat removed before it had read its saved data (for example a reload requested by another integration at startup) used to replace the saved data with its default values. Nothing is written before the saved data has been read, nothing is written after the thermostat is removed, and a removed thermostat no longer finishes its startup.
 
 ### Upgrade from 0.6.x

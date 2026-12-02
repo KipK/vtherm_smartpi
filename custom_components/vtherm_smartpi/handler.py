@@ -39,7 +39,7 @@ from .const import (
 )
 from .hvac_mode import VThermHvacMode_OFF, VThermHvacMode_HEAT, VThermHvacMode_COOL
 from .commons import write_event_log
-from .valve_config_check import apply_valve_config_check, clear_valve_config_issues
+from .valve_config_check import apply_valve_config_check, read_valve_mode
 from .smartpi.valve_curve import ValveCurveParams
 
 if TYPE_CHECKING:
@@ -344,7 +344,6 @@ class SmartPIHandler:
         self._stop_learning_tasks()
         self._stop_recalc_timer()
         self._remove_receipt_callback()
-        clear_valve_config_issues(t)
 
     def _stop_learning_tasks(self) -> None:
         """Stop the learning computations: the executor jobs end early, the tasks are cancelled."""
@@ -389,6 +388,9 @@ class SmartPIHandler:
                 )
                 scheduler.register_cycle_start_callback(self._on_legacy_cycle_started)
             scheduler.register_cycle_end_callback(algo.on_cycle_completed)
+            apply_valve_config_check(
+                self._thermostat, self._valve_linearization_configured, scheduler
+            )
 
     def _synchronize_scheduler_timing(
         self,
@@ -521,6 +523,13 @@ class SmartPIHandler:
                 or not t.cycle_scheduler.is_cycle_running
             )
             safety = getattr(getattr(t, "safety_manager", None), "is_safety_detected", False)
+            if (
+                isinstance(algo, SmartPI)
+                and algo.valve_config_diag is None
+                and read_valve_mode(t) is True
+            ):
+                # The valve check missed its startup and scheduler hooks: run it once.
+                apply_valve_config_check(t, self._valve_linearization_configured)
             algo.vt_safety_override = safety is True
             if isinstance(algo, SmartPI):
                 # The restart is decided once, before the first observations of this session.

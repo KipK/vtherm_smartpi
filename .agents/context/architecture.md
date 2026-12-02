@@ -36,7 +36,7 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 | `sensor.py` | Diagnostic sensor platform: `SmartPIDiagnosticSensor` and `SmartPIRecordedDiagnosticSensor` (debug profile); attributes via `smartpi/diagnostic_history.py` |
 | `llm/` | HA integration platform `llm` (loaded by HA by its name): `async_get_tools` (Assist API only) offers five read-only tools named `vtherm_smartpi__*` for the SmartPI thermostats exposed to the assistant. `__init__.py` wiring and prompt fragment; `tools.py` the `llm.Tool` classes (arguments, access, result); `targets.py` (thermostat = diagnostic sensor registry entry of the integration, exposure, read permission); `status.py`, `findings.py` (diagnose), `history.py` (paths read from `build_history_diagnostics`, presets, rows), `explain.py` (command attribution), `recorder.py` (Recorder read and projection in the Recorder executor, period rules), `common.py` |
 | `state_store.py` | HA `Store` wrappers: `SmartPIStateStore` (main + legacy key migration), `SmartPIRoomHistoryStore` (key suffix `.tar_learning`), `SmartPIRoomModelStore` (delayed saves) |
-| `valve_config_check.py` | Read-only inspection of VT valve filters; HA Repairs issues and valve diagnostics |
+| `valve_config_check.py` | Read-only inspection of VT valve filters; `opening_remap` Repair, valve diagnostics, startup cleanup of stale valve issues |
 | `hvac_mode.py` | `VThermHvacMode` helpers and `VThermHvacMode_*` constants |
 | `commons.py` | `write_event_log` helper |
 | `services.yaml` | Service descriptions: `reset_smartpi_learning`, `set_smartpi_learning`, `force_smartpi_calibration`, `reset_smartpi_integral` |

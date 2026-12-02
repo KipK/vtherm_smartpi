@@ -30,6 +30,7 @@ from .const import (
 )
 from .factory import SmartPIHandlerFactory
 from .smartpi.compatibility import async_check_vtherm_version
+from .valve_config_check import cleanup_valve_config_issues
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -204,6 +205,17 @@ async def _reload_smartpi_vtherms_using_defaults(hass: HomeAssistant) -> None:
         )
 
 
+def _cleanup_valve_issues(hass: HomeAssistant) -> None:
+    """Delete the valve repairs of removed thermostats and the obsolete ones, once per start."""
+    registry = er.async_get(hass)
+    live_unique_ids = {
+        entry.unique_id
+        for entry in registry.entities.values()
+        if entry.domain == CLIMATE_DOMAIN and entry.platform == "versatile_thermostat"
+    }
+    cleanup_valve_config_issues(hass, live_unique_ids)
+
+
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up vtherm_smartpi from YAML."""
     del config
@@ -212,6 +224,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     _register_factory(hass)
     _keep_factory_registered(hass)
     _register_services(hass)
+    _cleanup_valve_issues(hass)
     return True
 
 

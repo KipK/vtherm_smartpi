@@ -221,7 +221,7 @@ get_history and explain_command for what happened over time. Never present a cha
  power.linear_next_cycle_percent, next_cycle_percent, applied_percent, valve_linearization_enabled.
  Causes: `dpercent_filter` (Versatile Thermostat holds small changes), `period_filter` (it delays them), `opening_remap`
  (its minimum or maximum opening conflicts with the linearization); wrong valve curve; minimum opening above the demand.
- Tell: these are settings of Versatile Thermostat the user may change; the same warnings appear in Home Assistant Repairs.
+ Tell: these are settings of Versatile Thermostat the user may change; only `opening_remap` is also raised in Home Assistant Repairs.
 
 10. Does nothing after a restart.
  Read: control.last_restart (bridged, downtime_s, reason), restart_reason, temperature.integral_mode, power.

@@ -16,6 +16,7 @@ from custom_components.vtherm_smartpi.valve_config_check import (
     ISSUE_OPENING_REMAP,
     ISSUE_PERIOD_FILTER,
     apply_valve_config_check,
+    cleanup_valve_config_issues,
     inspect_valve_config,
 )
 
@@ -141,41 +142,49 @@ def test_diagnostics_payload():
     }
 
 
-def test_apply_creates_and_deletes_issues():
-    """Problems create repair issues, absent problems delete them."""
-    thermostat = _thermostat(10, 0)
+def test_apply_raises_only_the_remap_repair():
+    """The threshold and period stay in the diagnostics; only the remap is a repair."""
+    thermostat = _thermostat(
+        10, 5, under=_under(_has_valve_control=True, _opening_threshold=10)
+    )
+    thermostat.prop_algorithm = MagicMock(valve_config_diag=None)
     with patch(f"{MODULE}.ir.async_create_issue") as create, patch(
         f"{MODULE}.ir.async_delete_issue"
     ) as delete:
-        apply_valve_config_check(thermostat, False)
+        apply_valve_config_check(thermostat, True)
 
     create.assert_called_once()
     args, kwargs = create.call_args
-    assert args[1:] == (DOMAIN, f"{ISSUE_DPERCENT_FILTER}_fake-smartpi")
+    assert args[1:] == (DOMAIN, f"{ISSUE_OPENING_REMAP}_fake-smartpi")
     assert kwargs["is_fixable"] is False
     assert kwargs["severity"] == ir.IssueSeverity.WARNING
-    assert kwargs["translation_key"] == ISSUE_DPERCENT_FILTER
-    assert kwargs["translation_placeholders"]["name"] == "Fake SmartPI"
-    assert kwargs["translation_placeholders"]["dpercent"] == "10"
-    assert {c.args[2] for c in delete.call_args_list} == {
-        f"{ISSUE_PERIOD_FILTER}_fake-smartpi",
-        f"{ISSUE_OPENING_REMAP}_fake-smartpi",
-    }
+    assert kwargs["translation_key"] == ISSUE_OPENING_REMAP
+    assert kwargs["translation_placeholders"] == {"name": "Fake SmartPI"}
+    delete.assert_not_called()
+    assert thermostat.prop_algorithm.valve_config_diag["issues"] == [
+        ISSUE_DPERCENT_FILTER,
+        ISSUE_PERIOD_FILTER,
+        ISSUE_OPENING_REMAP,
+    ]
 
 
-def test_apply_without_problem_only_deletes():
-    """A transparent configuration clears every issue."""
+def test_apply_deletes_the_remap_repair_once_corrected():
+    """A live valve thermostat whose remap is gone loses its repair."""
+    thermostat = _thermostat(10, 5)
+    thermostat.prop_algorithm = MagicMock(valve_config_diag=None)
     with patch(f"{MODULE}.ir.async_create_issue") as create, patch(
         f"{MODULE}.ir.async_delete_issue"
     ) as delete:
-        apply_valve_config_check(_thermostat(0, 0), True)
+        apply_valve_config_check(thermostat, True)
 
     create.assert_not_called()
-    assert delete.call_count == 3
+    assert [c.args[2] for c in delete.call_args_list] == [
+        f"{ISSUE_OPENING_REMAP}_fake-smartpi"
+    ]
 
 
-def test_apply_outside_valve_mode_clears_and_unpublishes():
-    """Outside valve mode the diagnostics subtree is empty and issues are cleared."""
+def test_apply_outside_valve_mode_unpublishes_and_keeps_repairs():
+    """Outside valve mode the diagnostics subtree is emptied; no repair is deleted."""
     thermostat = _thermostat(valve_mode=False)
     thermostat.prop_algorithm = MagicMock(valve_config_diag={"stale": True})
     with patch(f"{MODULE}.ir.async_create_issue") as create, patch(
@@ -184,18 +193,36 @@ def test_apply_outside_valve_mode_clears_and_unpublishes():
         apply_valve_config_check(thermostat, False)
 
     create.assert_not_called()
-    assert delete.call_count == 3
+    delete.assert_not_called()
     assert thermostat.prop_algorithm.valve_config_diag is None
+
+
+def test_apply_undetermined_mode_changes_nothing():
+    """Without a scheduler the mode is unknown: no publication, no repair deleted."""
+    thermostat = _thermostat()
+    thermostat.cycle_scheduler = None
+    thermostat.prop_algorithm = MagicMock(valve_config_diag={"kept": True})
+    with patch(f"{MODULE}.ir.async_create_issue") as create, patch(
+        f"{MODULE}.ir.async_delete_issue"
+    ) as delete:
+        apply_valve_config_check(thermostat, True)
+        apply_valve_config_check(_thermostat(), True)  # no algorithm either
+
+    create.assert_not_called()
+    delete.assert_not_called()
+    assert thermostat.prop_algorithm.valve_config_diag == {"kept": True}
 
 
 def test_apply_survives_registry_errors():
     """A registry failure never breaks the startup."""
+    thermostat = _thermostat(10, 5, under=_under(_has_valve_control=True, _opening_threshold=10))
+    thermostat.prop_algorithm = MagicMock(valve_config_diag=None)
     with patch(f"{MODULE}.ir.async_create_issue", side_effect=RuntimeError("boom")):
-        apply_valve_config_check(_thermostat(10, 5), True)
+        apply_valve_config_check(thermostat, True)
 
 
 async def test_issue_lifecycle_with_real_registry(hass):
-    """The repair issue is registered at startup and removed with the handler."""
+    """The remap repair is registered at startup and survives the handler removal."""
     thermostat = _thermostat(10, 5, under=_under(_has_valve_control=True, _opening_threshold=10))
     thermostat.hass = hass
     thermostat.prop_algorithm = SmartPI(
@@ -212,12 +239,13 @@ async def test_issue_lifecycle_with_real_registry(hass):
     with patch.object(handler, "on_state_changed"):
         await handler.async_startup()
 
-    for code in (ISSUE_DPERCENT_FILTER, ISSUE_PERIOD_FILTER, ISSUE_OPENING_REMAP):
-        issue = registry.async_get_issue(DOMAIN, f"{code}_fake-smartpi")
-        assert issue is not None
-        assert issue.translation_key == code
-        assert issue.is_fixable is False
-        assert issue.severity == ir.IssueSeverity.WARNING
+    issue = registry.async_get_issue(DOMAIN, f"{ISSUE_OPENING_REMAP}_fake-smartpi")
+    assert issue is not None
+    assert issue.translation_key == ISSUE_OPENING_REMAP
+    assert issue.is_fixable is False
+    assert issue.severity == ir.IssueSeverity.WARNING
+    for code in (ISSUE_DPERCENT_FILTER, ISSUE_PERIOD_FILTER):
+        assert registry.async_get_issue(DOMAIN, f"{code}_fake-smartpi") is None
     assert thermostat.prop_algorithm.valve_config_diag["issues"] == [
         ISSUE_DPERCENT_FILTER,
         ISSUE_PERIOD_FILTER,
@@ -226,8 +254,34 @@ async def test_issue_lifecycle_with_real_registry(hass):
 
     handler.remove()
 
-    for code in (ISSUE_DPERCENT_FILTER, ISSUE_PERIOD_FILTER, ISSUE_OPENING_REMAP):
-        assert registry.async_get_issue(DOMAIN, f"{code}_fake-smartpi") is None
+    # A dismissal survives a reload only if the issue is not deleted meanwhile.
+    assert registry.async_get_issue(DOMAIN, f"{ISSUE_OPENING_REMAP}_fake-smartpi") is not None
+
+
+async def test_startup_cleanup_deletes_stale_and_obsolete_issues(hass):
+    """Issues of removed thermostats and of the obsolete codes are deleted; live ones stay."""
+    registry = ir.async_get(hass)
+    for code, uid in (
+        (ISSUE_OPENING_REMAP, "live"),
+        (ISSUE_OPENING_REMAP, "gone"),
+        (ISSUE_DPERCENT_FILTER, "live"),
+        (ISSUE_PERIOD_FILTER, "gone"),
+    ):
+        ir.async_create_issue(
+            hass, DOMAIN, f"{code}_{uid}", is_fixable=False,
+            severity=ir.IssueSeverity.WARNING, translation_key=code,
+        )
+    ir.async_create_issue(
+        hass, DOMAIN, "other_issue", is_fixable=False,
+        severity=ir.IssueSeverity.WARNING, translation_key="other_issue",
+    )
+
+    cleanup_valve_config_issues(hass, {"live"})
+
+    assert set(registry.issues) == {
+        (DOMAIN, f"{ISSUE_OPENING_REMAP}_live"),
+        (DOMAIN, "other_issue"),
+    }
 
 
 def test_published_valve_subtree():

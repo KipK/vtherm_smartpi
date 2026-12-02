@@ -2,8 +2,13 @@
 
 In valve mode, Versatile Thermostat post-processes the opening requested by
 SmartPI before it reaches the valve. This module only observes those settings,
-reports them through Home Assistant Repairs and the published diagnostics, and
-never alters the regulation.
+publishes them in the diagnostics, raises a Home Assistant repair for the
+opening remap and never alters the regulation.
+
+Home Assistant keeps the dismissal ("Ignore") of a repair while the issue is
+created again, but drops it when the issue is deleted. A repair is therefore
+deleted only when its condition has disappeared for a live thermostat, or when
+its thermostat no longer exists.
 """
 
 from __future__ import annotations
@@ -21,7 +26,12 @@ _LOGGER = logging.getLogger(__name__)
 ISSUE_DPERCENT_FILTER = "dpercent_filter"
 ISSUE_PERIOD_FILTER = "period_filter"
 ISSUE_OPENING_REMAP = "opening_remap"
+# Every code reported in the diagnostics of the valve check.
 ISSUE_CODES = (ISSUE_DPERCENT_FILTER, ISSUE_PERIOD_FILTER, ISSUE_OPENING_REMAP)
+# Codes raised as Home Assistant repairs: the others are diagnostics only.
+REPAIR_CODES = (ISSUE_OPENING_REMAP,)
+# Codes that were repairs once: their leftover issues are deleted at startup.
+OBSOLETE_REPAIR_CODES = (ISSUE_DPERCENT_FILTER, ISSUE_PERIOD_FILTER)
 
 # Below one percent the integer rounding of the valve position already hides
 # the filter: a smaller dpercent never holds or zeroes a command.
@@ -87,12 +97,21 @@ def _is_remap_active(thermostat: Any) -> bool:
     return False
 
 
+def read_valve_mode(thermostat: Any, scheduler: Any = None) -> bool | None:
+    """Return whether the thermostat runs in valve mode; None while undetermined.
+
+    The mode is only known once the cycle scheduler exists.
+    """
+    scheduler = scheduler if scheduler is not None else getattr(thermostat, "cycle_scheduler", None)
+    mode = getattr(scheduler, "is_valve_mode", None)
+    return mode if isinstance(mode, bool) else None
+
+
 def inspect_valve_config(
-    thermostat: Any, linearization_enabled: bool
+    thermostat: Any, linearization_enabled: bool, scheduler: Any = None
 ) -> ValveConfigCheck | None:
     """Read the valve settings of a thermostat; None when it is not in valve mode."""
-    scheduler = getattr(thermostat, "cycle_scheduler", None)
-    if getattr(scheduler, "is_valve_mode", False) is not True:
+    if read_valve_mode(thermostat, scheduler) is not True:
         return None
 
     dpercent = _as_float(getattr(thermostat, "_auto_regulation_dpercent", None))
@@ -115,27 +134,27 @@ def _issue_id(code: str, thermostat: Any) -> str:
     return f"{code}_{thermostat.unique_id}"
 
 
-def clear_valve_config_issues(thermostat: Any) -> None:
-    """Delete every valve repair issue of a thermostat."""
-    try:
-        for code in ISSUE_CODES:
-            ir.async_delete_issue(thermostat.hass, DOMAIN, _issue_id(code, thermostat))
-    except Exception as err:  # pylint: disable=broad-except
-        _LOGGER.debug("%s - cannot clear valve repair issues: %s", thermostat, err)
+def apply_valve_config_check(
+    thermostat: Any, linearization_enabled: bool, scheduler: Any = None
+) -> None:
+    """Publish the valve check on the algorithm and sync the repair issues.
 
-
-def apply_valve_config_check(thermostat: Any, linearization_enabled: bool) -> None:
-    """Publish the valve check on the algorithm and sync the repair issues."""
-    check = inspect_valve_config(thermostat, linearization_enabled)
+    While the valve mode is undetermined nothing is published and no repair is
+    touched; outside valve mode the published check is emptied and the repairs
+    are left alone (a thermostat that is not a valve raises none).
+    """
+    mode = read_valve_mode(thermostat, scheduler)
     algo = getattr(thermostat, "prop_algorithm", None)
-    if algo is not None:
-        algo.valve_config_diag = None if check is None else check.to_diagnostics()
-    if check is None:
-        clear_valve_config_issues(thermostat)
+    if mode is None or algo is None:
         return
+    if mode is False:
+        algo.valve_config_diag = None
+        return
+    check = inspect_valve_config(thermostat, linearization_enabled, scheduler)
+    algo.valve_config_diag = check.to_diagnostics()
 
     try:
-        for code in ISSUE_CODES:
+        for code in REPAIR_CODES:
             issue_id = _issue_id(code, thermostat)
             if code not in check.issues:
                 ir.async_delete_issue(thermostat.hass, DOMAIN, issue_id)
@@ -147,11 +166,29 @@ def apply_valve_config_check(thermostat: Any, linearization_enabled: bool) -> No
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=code,
-                translation_placeholders={
-                    "name": str(thermostat.name),
-                    "dpercent": f"{check.dpercent:g}" if check.dpercent is not None else "?",
-                    "period_min": f"{check.period_min:g}" if check.period_min is not None else "?",
-                },
+                translation_placeholders={"name": str(thermostat.name)},
             )
     except Exception as err:  # pylint: disable=broad-except
         _LOGGER.warning("%s - cannot sync valve repair issues: %s", thermostat, err)
+
+
+def cleanup_valve_config_issues(hass: Any, live_unique_ids: set[str]) -> None:
+    """Delete the repair issues of removed thermostats and the obsolete issue codes.
+
+    Meant to run once at startup, with the unique ids of every Versatile
+    Thermostat climate entity that still exists.
+    """
+    try:
+        registry = ir.async_get(hass)
+        for domain, issue_id in list(registry.issues):
+            if domain != DOMAIN:
+                continue
+            for code in ISSUE_CODES:
+                prefix = f"{code}_"
+                if not issue_id.startswith(prefix):
+                    continue
+                if code in OBSOLETE_REPAIR_CODES or issue_id[len(prefix):] not in live_unique_ids:
+                    ir.async_delete_issue(hass, DOMAIN, issue_id)
+                break
+    except Exception as err:  # pylint: disable=broad-except
+        _LOGGER.warning("Cannot clean up valve repair issues: %s", err)
