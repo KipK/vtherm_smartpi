@@ -39,6 +39,12 @@
   - [Configuration](#configuration)
   - [Diagnostics et carte Markdown](#diagnostics-et-carte-markdown)
   - [Panel de régulation avec Equinox](#panel-de-régulation-avec-equinox)
+  - [Outils de l'assistant (LLM)](#outils-de-lassistant-llm)
+    - [Activation](#activation)
+    - [Outils](#outils)
+    - [Historique](#historique)
+    - [Expliquer la commande](#expliquer-la-commande)
+    - [Diagnostic](#diagnostic)
   - [Services](#services)
     - [`set_smartpi_learning`](#set_smartpi_learning)
     - [`reset_smartpi_learning`](#reset_smartpi_learning)
@@ -713,6 +719,62 @@ Avec Equinox, vous pouvez suivre la progression d'apprentissage SmartPI, la conf
 ![Section apprentissage SmartPI dans Equinox](https://github.com/KipK/equinox/raw/master/assets/screens/regul-learning.png)
 
 Installez Equinox depuis son dépôt ou HACS, configurez-le sur la même entité climate Versatile Thermostat et laissez `additional_dashboards` à sa valeur par défaut `auto`. Equinox détecte SmartPI automatiquement lorsque les diagnostics publiés sont disponibles.
+
+## Outils de l'assistant (LLM)
+
+SmartPI publie des outils en lecture seule pour l'API LLM de Home Assistant. Un assistant qui l'utilise (un agent de conversation avec un LLM dans Assist, ou tout client du serveur MCP de Home Assistant) peut lire ce que SmartPI fait pour un thermostat : sa régulation, son historique, pourquoi la commande a bougé et ce qui retient l'apprentissage. Les outils ne modifient rien : ils ne changent aucun réglage, n'appellent aucun service et ne lancent aucune calibration.
+
+### Activation
+
+Exposez le thermostat à Assist (**Paramètres > Assistants vocaux > Exposer**). Les outils couvrent les thermostats SmartPI exposés à l'assistant qui fait la demande : un autre thermostat n'est ni listé ni lisible. Les outils d'historique lisent le Recorder et demandent le droit de lecture de l'utilisateur sur le thermostat. Rien n'est à configurer dans SmartPI.
+
+### Outils
+
+| Outil | Ce qu'il retourne |
+|---|---|
+| `vtherm_smartpi__list_thermostats` | Les thermostats SmartPI exposés à l'assistant : entité climate, nom, entité de diagnostic, mode HVAC, phase de régulation et étape d'apprentissage |
+| `vtherm_smartpi__get_status` (`entity_id`) | Un résumé compact de la régulation courante, jamais les diagnostics bruts : phase, mode, gains ; températures intérieure, de consigne, d'erreur, anticipée et extérieure ; commande, commande appliquée et termes feed-forward, proportionnel et intégral ; le modèle (`a`, `b`, temps mort, reste du retard de l'émetteur, retard de l'émetteur, confiance, source) ; l'anticipation ; l'apprentissage (activé, étape, raison de blocage, dernière raison, démarrage) ; la calibration ; la vanne ; le chauffage à eau chaude ; l'état du modèle de pièce. Les groupes et les champs portent les noms des chemins sous `live` |
+| `vtherm_smartpi__get_history` (`entity_id`, `start`, `end`, `preset` ou `fields`, `resample_s`, `offset`, `limit`) | L'historique enregistré des diagnostics, projeté sur quelques champs, en `columns` et `rows` `[heure, valeur, ...]` |
+| `vtherm_smartpi__explain_command` (`entity_id`, `start`, `end`, `min_change_percent`) | Pour chaque saut de la commande, ce qui l'a fait bouger |
+| `vtherm_smartpi__diagnose` (`entity_id`) | Des constats tirés des diagnostics courants : un code, une gravité (`info` ou `warning`), un message en anglais et en français et les champs lus |
+
+`start` et `end` sont des heures ISO 8601 avec fuseau horaire. Un `end` dans le futur est ramené à l'heure courante.
+
+### Historique
+
+`get_history` lit l'attribut `history` du capteur de diagnostic, que le Recorder conserve toujours (voir [Diagnostics](./diagnostics.md)). Il retourne une ligne à chaque changement des valeurs choisies, pas des échantillons réguliers : les lignes identiques consécutives sont supprimées, et `resample_s` ne garde que le dernier enregistrement de chaque tranche de cette durée en secondes. Une période dure 14 jours au plus et une page 500 lignes au plus : récupérez toutes les pages avec les mêmes bornes, en suivant `next_offset` jusqu'à `null`. Une valeur `null` n'a pas été enregistrée ou pas calculée ; un trou peut venir de la rétention du Recorder ou d'une exclusion du Recorder.
+
+Le `preset` est l'un de :
+
+| Preset | Colonnes |
+|---|---|
+| `regulation` (défaut) | `indoor`, `anticipated`, `setpoint`, `command`, `applied`, `ff`, `p`, `i`, `integral_mode`, `regime`, `phase` |
+| `learning` | `a`, `b`, `dead_time_s`, `response_time_constant_s`, `stage`, `block_reason`, `last_reason`, `calibration_state` |
+| `water` | `water_temperature`, `heat_output_factor`, `command` |
+
+`fields` remplace le preset par une liste de chemins : des chemins `history/...` parmi les séries du [guide des diagnostics](./diagnostics.md#profils-recorder) (par exemple `history/temperature/indoor`), et des chemins `live/...`. Le bloc `live` n'est enregistré que si l'option debug est activée : sans elle les colonnes `live` valent `null`, et le résultat le dit.
+
+### Expliquer la commande
+
+`explain_command` lit 48 heures au plus et compare les enregistrements consécutifs. Pour chaque changement de la commande d'au moins `min_change_percent` points (3 par défaut), il retourne les contributions en points de commande : termes feed-forward, intégral et proportionnel, le terme proportionnel étant réparti entre la part due à l'anticipation, à la consigne, à la température intérieure et à un changement de gain (`p_other` est le reste, par exemple le terme proportionnel gelé par la bande morte), et `output`, ce qui reste du changement une fois les trois termes retirés (l'écrêtage à 0-100 %, le diviseur d'eau chaude, une sortie forcée par une impulsion). Il donne aussi la variation de consigne et de température intérieure, le mode de l'intégrale, le régime et la phase avant et après, et une `main_cause`. Le terme proportionnel suit la consigne moins la température anticipée en chauffage et l'inverse en refroidissement ; le signe est lu dans les enregistrements. Au plus 100 événements sont retournés ; `summary` compte chaque cause sur l'ensemble.
+
+La cause principale est la première règle qui s'applique :
+
+| Cause principale | Règle |
+|---|---|
+| `regulation_stopped`, `regulation_restarted` | Le PI régulait avant et pas après, ou l'inverse : la phase a quitté ou rejoint `Stable` et `Learning`, ou l'intégrale est retenue par un thermostat éteint, une sonde absente, une remise à zéro du délestage ou la coupure du chauffage au-dessus de la consigne |
+| `bootstrap_switching`, `calibration_pulse` | La commande change pendant que le bootstrap ou une impulsion de calibration la fixe |
+| `setpoint_change` | Le plus grand terme est la part proportionnelle de la consigne, ou le feed-forward pendant que la consigne bougeait |
+| `sensor_step`, `temperature_move` | Le plus grand terme est la part proportionnelle de la température intérieure : elle a bougé d'au plus 0,1 °C (un pas du capteur), ou de plus |
+| `anticipation`, `gain_change`, `integral`, `feedforward` | Le plus grand terme est celui qui est nommé |
+| `deadband` | Le plus grand terme est le terme proportionnel libéré ou gelé par la bande morte |
+| `output_limit` | Le plus grand terme est `output`, avec la commande non écrêtée hors de 0-100 % |
+| `water_output_factor` | Le plus grand terme est `output`, avec un changement de `water.heat_output_factor` |
+| `other`, `not_recorded` | Aucun terme n'atteint 0,5 point ou `output` n'a pas de cause connue ; ou un enregistrement n'a pas le terme proportionnel ou intégral |
+
+### Diagnostic
+
+`diagnose` confronte les valeurs `live` courantes aux causes connues d'une commande qui ne fait pas ce qu'on attend : apprentissage en pause (service, entité de perturbation ou de chauffage indisponible, sonde d'eau chaude absente) ou en attente de son premier modèle de réponse, étape du démarrage de l'apprentissage, calibration refusée, interrompue ou à sa limite de temps, réglages de vanne de Versatile Thermostat en conflit avec la linéarisation, eau trop froide, modèle de réponse provisoire ou avec un temps mort supposé, température intérieure absente, chauffage coupé au-dessus de la consigne, sortie saturée, gains de repli, redémarrage non relayé, capteur grossier, option debug qui enregistre tout le bloc `live` (volumineux dans le Recorder) et option « Autoriser P amorti près du bord de bande morte ». Un constat est une information pour l'utilisateur : SmartPI ne change jamais un réglage à cause de lui.
 
 ## Services
 

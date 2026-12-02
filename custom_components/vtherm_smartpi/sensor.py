@@ -85,6 +85,11 @@ def _is_tracked_diagnostic_present(
     return _get_diagnostic_entity_id(hass, target_unique_id) is not None
 
 
+def is_debug_recording(entry: ConfigEntry) -> bool:
+    """Return whether the diagnostic sensors created by the entry record the live payload."""
+    return bool(entry.options.get(CONF_SMART_PI_DEBUG, entry.data.get(CONF_SMART_PI_DEBUG, False)))
+
+
 def _is_global_entry(entry: ConfigEntry) -> bool:
     """Return whether the SmartPI entry carries global defaults."""
     return entry.unique_id == DOMAIN or entry.data.get(CONF_TARGET_VTHERM) is None
@@ -154,13 +159,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             if not climate_entity_id:
                 continue
             tracked_unique_ids.add(target_unique_id)
-            debug_mode = entry.options.get(
-                CONF_SMART_PI_DEBUG,
-                entry.data.get(CONF_SMART_PI_DEBUG, False),
-            )
             sensor_class = (
                 SmartPIRecordedDiagnosticSensor
-                if debug_mode
+                if is_debug_recording(entry)
                 else SmartPIDiagnosticSensor
             )
             new_entities.append(

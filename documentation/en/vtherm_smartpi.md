@@ -39,6 +39,12 @@
   - [Configuration](#configuration)
   - [Diagnostics and Markdown card](#diagnostics-and-markdown-card)
   - [Regulation panel with Equinox](#regulation-panel-with-equinox)
+  - [Assistant tools (LLM)](#assistant-tools-llm)
+    - [Enabling](#enabling)
+    - [Tools](#tools)
+    - [History](#history)
+    - [Explaining the command](#explaining-the-command)
+    - [Diagnosis](#diagnosis)
   - [Services](#services)
     - [`set_smartpi_learning`](#set_smartpi_learning)
     - [`reset_smartpi_learning`](#reset_smartpi_learning)
@@ -719,6 +725,62 @@ With Equinox, you can follow SmartPI learning progress, model confidence, power 
 ![Equinox SmartPI Regulation learning section](https://github.com/KipK/equinox/raw/master/assets/screens/regul-learning.png)
 
 Install Equinox from its repository or HACS, configure it for the same Versatile Thermostat climate entity, and keep `additional_dashboards` on its default `auto` value. Equinox detects SmartPI automatically when the published diagnostics are available.
+
+## Assistant tools (LLM)
+
+SmartPI publishes read-only tools for the Home Assistant LLM API. An assistant that uses it (a conversation agent with an LLM in Assist, or any client of the Home Assistant MCP server) can read what SmartPI does for a thermostat: its regulation, its history, why the command moved and what holds the learning back. The tools change nothing: they never change a setting, call a service or start a calibration.
+
+### Enabling
+
+Expose the thermostat to Assist (**Settings > Voice assistants > Expose**). The tools cover the SmartPI thermostats that are exposed to the assistant making the request: another thermostat is neither listed nor readable. The history tools read the Recorder and need the read permission of the user on the thermostat. Nothing has to be configured in SmartPI.
+
+### Tools
+
+| Tool | What it returns |
+|---|---|
+| `vtherm_smartpi__list_thermostats` | The SmartPI thermostats exposed to the assistant: climate entity, name, diagnostics entity, HVAC mode, regulation phase and learning stage |
+| `vtherm_smartpi__get_status` (`entity_id`) | A compact summary of the current regulation, never the raw diagnostics: phase, mode, gains; indoor, setpoint, error, anticipated and outdoor temperatures; command, applied command and the feed-forward, proportional and integral terms; the model (`a`, `b`, dead time, rest of the emitter lag, emitter lag, confidence, source); the anticipation; the learning (enabled, stage, block reason, last reason, start); the calibration; the valve; the hot-water heating; the room model status. Groups and fields carry the names of the paths under `live` |
+| `vtherm_smartpi__get_history` (`entity_id`, `start`, `end`, `preset` or `fields`, `resample_s`, `offset`, `limit`) | The recorded history of the diagnostics, projected on a few fields, as `columns` and `rows` `[time, value, ...]` |
+| `vtherm_smartpi__explain_command` (`entity_id`, `start`, `end`, `min_change_percent`) | For each jump of the command, what moved it |
+| `vtherm_smartpi__diagnose` (`entity_id`) | Findings from the current diagnostics: a code, a severity (`info` or `warning`), a message in English and in French and the fields it was read from |
+
+`start` and `end` are ISO 8601 times with a time zone. An `end` in the future is moved to the current time.
+
+### History
+
+`get_history` reads the `history` attribute of the diagnostic sensor, which the Recorder always keeps (see [Diagnostics](./diagnostics.md)). It returns a row at each change of the selected values, not regular samples: consecutive identical rows are dropped, and `resample_s` keeps only the last record of each bucket of that many seconds. A period is at most 14 days and a page at most 500 rows: fetch every page with the same bounds, following `next_offset` until it is `null`. A `null` value was not recorded or not computed; a gap can come from the retention of the Recorder or from a Recorder exclusion.
+
+The `preset` is one of:
+
+| Preset | Columns |
+|---|---|
+| `regulation` (default) | `indoor`, `anticipated`, `setpoint`, `command`, `applied`, `ff`, `p`, `i`, `integral_mode`, `regime`, `phase` |
+| `learning` | `a`, `b`, `dead_time_s`, `response_time_constant_s`, `stage`, `block_reason`, `last_reason`, `calibration_state` |
+| `water` | `water_temperature`, `heat_output_factor`, `command` |
+
+`fields` replaces the preset with a list of paths: `history/...` paths among the series of the [diagnostics guide](./diagnostics.md#recorder-profiles) (for example `history/temperature/indoor`), and `live/...` paths. The `live` block is recorded only while the debug option is on: without it the `live` columns are `null`, and the result says so.
+
+### Explaining the command
+
+`explain_command` reads at most 48 hours and compares consecutive records. For each change of the command of at least `min_change_percent` points (3 by default) it returns the contributions in points of command: feed-forward, integral and proportional terms, the proportional term being split into the part due to the anticipation, to the setpoint, to the indoor temperature and to a change of the gain (`p_other` is the rest, for example the proportional term frozen by the deadband), and `output`, what is left of the change once the three terms are removed (the clamp to 0-100 %, the hot-water divisor, an output forced by a pulse). It also gives the change of setpoint and of indoor temperature, the integral mode, the regime and the phase before and after, and a `main_cause`. The proportional term follows the setpoint minus the anticipated temperature when heating and the reverse when cooling; the sign is read from the records. At most 100 events are returned; `summary` counts every cause over all of them.
+
+The main cause is the first rule that applies:
+
+| Main cause | Rule |
+|---|---|
+| `regulation_stopped`, `regulation_restarted` | The PI regulated before and not after, or the reverse: the phase left or entered `Stable` and `Learning`, or the integral is held by an off thermostat, a missing sensor, a power reset or the heating cut above the setpoint |
+| `bootstrap_switching`, `calibration_pulse` | The command changes while the bootstrap or a calibration pulse sets it |
+| `setpoint_change` | The largest term is the proportional share of the setpoint, or the feed-forward while the setpoint moved |
+| `sensor_step`, `temperature_move` | The largest term is the proportional share of the indoor temperature: it moved by at most 0.1 °C (one step of the sensor), or by more |
+| `anticipation`, `gain_change`, `integral`, `feedforward` | The largest term is the one named |
+| `deadband` | The largest term is the proportional term released or frozen by the deadband |
+| `output_limit` | The largest term is `output`, with the unclamped command outside 0-100 % |
+| `water_output_factor` | The largest term is `output`, with a change of `water.heat_output_factor` |
+| `other`, `not_recorded` | No term reaches 0.5 point or `output` has no known cause; or a record lacks the proportional or integral term |
+
+### Diagnosis
+
+`diagnose` checks the current `live` values against the known causes of a command that does not do what is expected: learning paused (service, disturbance or heating unavailable entity, missing hot-water sensor) or waiting for its first response model, the stage of the start of the learning, calibration refused, interrupted or at its time limit, valve settings of Versatile Thermostat that conflict with the linearization, water too cold, response model provisional or with a dead time assumed, indoor temperature missing, heating cut above the setpoint, saturated output, safe gains, a restart that was not bridged, a coarse sensor, the debug option that records the full `live` block (large in the Recorder) and the option "Allow damped P near deadband edge". A finding is information for the user: SmartPI never changes a setting because of it.
 
 ## Services
 

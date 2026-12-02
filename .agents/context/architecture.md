@@ -11,6 +11,7 @@ symbols, not line numbers (`path::symbol`).
 custom_components/vtherm_smartpi/   integration (root modules + smartpi/ package)
   smartpi/                          algorithm modules (pure Python, no HA import unless noted)
     room_model/  room_history/  quiet_periods/
+  llm/                              read-only tools for Home Assistant's LLM API (platform `llm`)
   translations/{en,fr}.json  services.yaml  manifest.json  brand/
 tests/                              pytest suite (+ fakes/, fixtures/)
 documentation/{en,fr}/              diagnostics.md, technical_doc.md, vtherm_smartpi.md
@@ -33,6 +34,7 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 | `handler.py` | `SmartPIHandler`: VT runtime bridge. Merges config (`_resolve_effective_config`), builds `SmartPI` (`init_algorithm`), loads/saves state, drives `control_heating`, scheduler hooks (`on_scheduler_ready`, receipts), learning-job exclusions, diagnostics publication, `service_*` methods |
 | `algo.py` | `SmartPI`: orchestrator that owns all `smartpi/` components; `calculate`, `update_learning`, cycle callbacks, `save_state`/`load_state`, `get_published_diagnostics` |
 | `sensor.py` | Diagnostic sensor platform: `SmartPIDiagnosticSensor` and `SmartPIRecordedDiagnosticSensor` (debug profile); attributes via `smartpi/diagnostic_history.py` |
+| `llm/` | HA integration platform `llm` (loaded by HA by its name): `async_get_tools` (Assist API only) offers five read-only tools named `vtherm_smartpi__*` for the SmartPI thermostats exposed to the assistant. `__init__.py` wiring and prompt fragment; `tools.py` the `llm.Tool` classes (arguments, access, result); `targets.py` (thermostat = diagnostic sensor registry entry of the integration, exposure, read permission); `status.py`, `findings.py` (diagnose), `history.py` (paths read from `build_history_diagnostics`, presets, rows), `explain.py` (command attribution), `recorder.py` (Recorder read and projection in the Recorder executor, period rules), `common.py` |
 | `state_store.py` | HA `Store` wrappers: `SmartPIStateStore` (main + legacy key migration), `SmartPIRoomHistoryStore` (key suffix `.tar_learning`), `SmartPIRoomModelStore` (delayed saves) |
 | `valve_config_check.py` | Read-only inspection of VT valve filters; HA Repairs issues and valve diagnostics |
 | `hvac_mode.py` | `VThermHvacMode` helpers and `VThermHvacMode_*` constants |
@@ -131,6 +133,7 @@ Find a test by module name: `tests/test_<module>.py` or `tests/test_smartpi_<top
 | Dead time / emitter lag / calibration | `test_smartpi_deadtime_*`, `test_smartpi_power_steps*`, `test_smartpi_passive_cut_gate`, `test_smartpi_calibration*` |
 | Feed-forward | `test_smartpi_feedforward`, `test_room_model_feedforward` |
 | Restart | `test_restart_bridge*`, `test_smartpi_restart_*` |
+| Assistant tools | `test_llm_tools` (real `hass` with registry entries, fake Recorder reader) |
 | Persistence / diagnostics | `test_algo_persistence`, `test_handler_persistence`, `test_diagnostic_history`, `test_published_diagnostics_schema` |
 | Room model | `test_room_model_*` (helper `room_model_sim.py`) |
 | Room history, quiet periods | `test_room_history`, `test_quiet_periods` |
@@ -149,6 +152,7 @@ Support files:
 |---|---|
 | Add a published diagnostic field | builder in `smartpi/diagnostics.py` (`_build_*`); regenerate `tests/fixtures/published_diagnostics_paths.json`; document in `documentation/{en,fr}/diagnostics.md` and `cards/` if shown; keep user-facing values plain (see `room_model/public.py`) |
 | Change what the sensor attributes contain | `smartpi/diagnostic_history.py`, `sensor.py`, `test_diagnostic_history.py`, `test_sensor.py` |
+| Add or change an assistant (LLM) tool | `llm/tools.py` (class and schema), logic in a small `llm/` module, registration in `llm/__init__.py::async_get_tools`, prompt fragment there; `test_llm_tools.py`; docs section "Assistant tools (LLM)" in `documentation/{en,fr}/vtherm_smartpi.md`. A new recorded `history` series is picked up by `get_history` by itself (`llm/history.py::HISTORY_PATHS`); presets and `explain.py` read named series |
 | Add a config option | key and default in `const.py`; form field in `config_flow.py`; read in `handler.py::_resolve_effective_config` / `init_algorithm`, pass to `SmartPI`; labels in `translations/en.json` and `fr.json`; docs `documentation/{en,fr}/vtherm_smartpi.md`; tests `test_config_flow.py`, `test_handler_effective_config.py` |
 | Change a gain rule | `smartpi/gains.py` (and constants in `smartpi/const.py`); tests `test_smartpi_gain_transfer.py` |
 | Change learning acceptance / governance | `smartpi/learning_window.py`, `smartpi/governance.py` (matrix in `smartpi/const.py`) |

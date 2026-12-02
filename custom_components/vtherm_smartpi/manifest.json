@@ -1,6 +1,9 @@
 {
   "domain": "vtherm_smartpi",
   "name": "Versatile Thermostat SmartPI",
+  "after_dependencies": [
+    "recorder"
+  ],
   "categories": [
     "climate.thermostats_heating"
   ],

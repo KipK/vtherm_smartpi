@@ -252,10 +252,17 @@ Pipeline inside `calculate`, in execution order:
   climate entity (`async_entity_id_to_device`); at setup, a diagnostic entity of the entry on another device moves to
   the target device, and helper devices of the entry are removed (`helper_integration.async_remove_helper_devices`,
   or the older per-device removal), keeping target devices.
+- LLM tools (`llm/`): Home Assistant imports the platform `llm` of the integration when its `llm` integration builds the
+  tools of an API (no registration in `__init__.py`). `async_get_tools` answers the Assist API only and returns `None`
+  without an exposed SmartPI thermostat. A thermostat is found from the integration's own diagnostic sensor registry
+  entries (unique id `smartpi_diag_<VT unique id>`, climate entity from the VT unique id), so only thermostats that use
+  SmartPI exist for the tools; exposure is `async_should_expose` on the climate entity. Status and diagnosis read the
+  current `live` attribute; history and command explanation read the Recorder states of the diagnostic sensor
+  (`history` always, `live` only in debug mode) in the Recorder executor and require the read permission of the user.
 
 ## 9. Dependencies and minimum versions
 
-- `manifest.json`: `dependencies: ["versatile_thermostat"]`, `config_flow: true`, `integration_type: service`,
+- `manifest.json`: `dependencies: ["versatile_thermostat"]`, `after_dependencies: ["recorder"]` (the LLM history tools), `config_flow: true`, `integration_type: service`,
   `iot_class: calculated`, requirements `vtherm_api>=0.7.0`, `numpy` (unpinned), `scipy>=1.14`; version is a
   placeholder (`0.0.0`) set from the release tag by the release workflow.
 - `hacs.json`: minimum Home Assistant `2026.11.0`. Minimum VT 10.6.2 (`compatibility.py::MIN_VTHERM_VERSION`). The
