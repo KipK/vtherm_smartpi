@@ -35,7 +35,7 @@ A SmartPI VTherm is mono-mode: it learns either a HEAT model or a COOL model.
 The equation is identical in both cases; the sign of $a$ carries the direction
 of active thermal action.
 
-The associated time constant is:
+The associated time constant of the room is:
 
 $$ \tau = \frac{1}{b} $$
 
@@ -113,7 +113,7 @@ without them.
 This order is that of the bootstrap start. With the direct start (option
 `smart_pi_learning_start`, 3.7, Direct start) the stage `HYSTERESIS` is the
 same learning stage, but the command is the PI and the stage waits for `b` until
-a starting value of `b` stands or the learning's own time constant has been
+a starting value of `b` stands or the learning's own time constant of the room has been
 reliable. The option acts on a blank start only: a state with measurements,
 starting values, pulses or readings keeps the start its learning began with (the
 direct start is saved as `learning_start`), and a learning reset takes the configured start.
@@ -249,7 +249,7 @@ A segment is kept only if:
 
 - all steps of the window go in the direction of the response (otherwise the sensor is noisy at step scale and the window remains the responsibility of the OLS),
 - it lasts at least `AB_BALANCE_MIN_SEGMENT_MIN = 15` minutes,
-- the power did not change during collection: collection stops at the first tick that deviates from the mean power, so that the emitter's inertia after a cut-off is not attributed to the previous power,
+- the power did not change during collection: collection stops at the first tick that deviates from the mean power, so that the heat the emitter still gives after a cut-off is not attributed to the previous power,
 - for `b`, the inside/outside gradient and outside margin guards of the passive window are respected.
 
 Both endpoints are steps in the same direction. A sensor that reports on change then crosses the same quantization threshold, and the measured variation is exact; a periodically sampled sensor provides values to within half a step. The uncertainty model keeps half a step per endpoint:
@@ -295,8 +295,8 @@ Reliability becomes true as soon as at least one valid measurement has been capt
 ### 3.7 Emitter lag and delivered power
 
 At the scale of a learning window, the room behaves as an integrator behind
-a pure dead time $\theta$ (sensor, transport, actuator) and a first-order response
-time constant $\tau_e$ (the emitter, the air and the nearby mass): the response
+a dead time $\theta$ (sensor, transport, actuator) and a first-order rest of the
+emitter lag $\tau_e$ (the emitter, the air and the nearby mass): the response
 model of the mode (Response model, below). After a power step the slope settles
 progressively; a window within the transient underestimates `a`, all the more as
 the emitter lag $\theta + \tau_e$ is long or the sensor reports late. The a/b
@@ -408,14 +408,14 @@ A closed event of the bootstrap or of a measurement pulse opens a reading (`even
 starts 1800 s before the heating step and first ends when the event closes, so
 it holds the samples that the confirmation of the peak waited for. A fit
 (`event_fit.py`) then explains the recorded room temperature with the whole
-chain: the emitter gives the room the applied power delayed by a pure delay $D$
-and filtered by a first-order lag $\tau$, and the room follows
+chain: the emitter gives the room the applied power delayed by a dead time $D$
+and filtered by a first-order rest of the emitter lag $\tau$, and the room follows
 $dT/dt = a\,q - b\,(T - T_{out})$. It finds $D$, $\tau$ and $b$ by search and
 $a$ by least squares; the emitter lag of the reading is $D + \tau$. The fit
 runs in the background, outside the regulation: it is one of the jobs of the
 single background loop that also runs the room history (its daily sun scan), the
 room model and the reading fits, one job at a time, and the next calculation applies its result. After
-each fit the window is extended to six lags of the result, up to 8 fits, and the
+each fit the window is extended to six emitter lags of the result, up to 8 fits, and the
 reading is complete when the window covers 90 % of that. numpy and scipy are
 loaded when the first fit runs.
 
@@ -432,7 +432,7 @@ shared by the modes) with the first hand-over only: with the direct start at the
 keep, with the bootstrap start when the bootstrap ends. They stand for the
 learning's own values and write no measurement history: `a` stops standing at
 the first publication of `a` by the learning itself, and `b` when the learning's
-own time constant becomes reliable. A change of HVAC mode sets the standing `a`
+own time constant of the room becomes reliable. A change of HVAC mode sets the standing `a`
 aside with its channel and brings it back with it. The values of the first
 hand-over earn 5 measures of feed-forward warm-up credit (4.2) for each value
 given, kept when it is released; a later hand-over of the other mode earns none.
@@ -497,11 +497,11 @@ join the median of the dead times after a start as any other. The phase is `Cali
 a pulse of the calibration commands the output; between pulses the regulation
 runs in the stable phase. The events of the calibration pulses (source
 `calibration`) are read like the others but form a set of their own, tested
-among themselves only: two agreeing readings (`a` and lag within 20 %) give the
+among themselves only: two agreeing readings (`a` and emitter lag within 20 %) give the
 reading of the calibration (`a`, `b`, emitter lag, and whether the two `b` agree
 within 20 %). At the end on that reading, `LearningStart._correct` compares `a`
 and `b` with the values in force in the mode of the calibration (`|a|`, `b`; the
-anticipation horizon in use is published beside the lag of the reading) and
+anticipation horizon in use is published beside the emitter lag of the reading) and
 takes as candidates those with `|reading - in force| > CALIBRATION_CORRECT_REL * reading`
 (0.30):
 
@@ -528,7 +528,7 @@ takes as candidates those with `|reading - in force| > CALIBRATION_CORRECT_REL *
   pulse reading is biased in a room with heavy walls). With the switch on and the
   two `b` agreeing, `ABEstimator.correct_b` clears the `b` channel (measures,
   published history, counter, drift, `own_b`) and stands the reading, released
-  when the own time constant is reliable again; the `a` measures are replayed
+  when the own time constant of the room is reliable again; the `a` measures are replayed
   with it.
 
 The emitter lag is corrected by the response model itself, in either start
@@ -622,8 +622,8 @@ otherwise the readings in progress end and the record is dropped.
 #### Response model
 
 `response_model.py` holds, per mode, a dynamic model of the response of the room
-to the power: a pure dead time $\theta$ (sensor, transport, actuator) followed by
-a first-order response time constant $\tau_e$ (the emitter, the air and the
+to the power: a dead time $\theta$ (sensor, transport, actuator) followed by
+the rest of the emitter lag $\tau_e$, first order (the emitter, the air and the
 nearby mass together). The a/b learning reads it (3.7: no window of the learning
 stage before it, delivered power, settling waits), and so do the anticipation
 horizon (emitter lag $\theta + \tau_e$, 4.3), the near band in heating (effective
@@ -631,11 +631,11 @@ dead time above the setpoint, emitter lag below, 4.4), the limits of the
 calibration pulses (above) and the measurement pulses of the direct start, wanted
 while the model of the mode is not published or the readings keep no values. The
 integral holds (4.3) read its effective dead time; the gains (4.1) keep the active
-dead time after a start. It is published next to the dead times and lags above.
+dead time after a start. It is published next to the dead times and emitter lags above.
 
 A second reader (`ModelReader`, `event_reading.py`) reads the measurement events
 with the same windows as the reader above (lead 1800 s, first end at the close of
-the event, extended to six lags of the last fit, 8 fits, 24 h), on a record of its
+the event, extended to six emitter lags of the last fit, 8 fits, 24 h), on a record of its
 own that runs in every stage, and with its own background job. It reads the
 events of the pulses, of the bootstrap and of the calibrations whatever values
 are kept, and the regulation events that follow a rest of 1800 s, heat for at
@@ -643,15 +643,15 @@ least 600 s of full-power equivalent, rise by at least 0.3 °C to their peak, wh
 SmartPI drives the actuator over the whole window (no stop, no exclusion seen by
 the thermostat: window, shedding, safety mode, command overridden) and only with
 a known home position. The window of a regulation event ends six emitter lags
-after its heating step (the published lag; without a published model, the lag
+after its heating step (the published emitter lag; without a published model, the emitter lag
 of its last fit, a longer window being fitted again shorter), whenever the
 regulated phase closes.
 
 With a known home position, the window of an event whose heating step starts in
 darkness (`quiet_periods/solar.py`) ends at the next sunrise. An event is in
 daylight when its heating step is not in darkness, or when the darkness after
-its heating step lasts less than three emitter lags (the published lag, else the
-lag of its fit). An event in daylight, of any source, is fitted and
+its heating step lasts less than three emitter lags (the published emitter lag, else the
+emitter lag of its fit). An event in daylight, of any source, is fitted and
 shown with `daytime`; it is given to the model only when the mode has no event
 yet, and the first event in darkness then replaces it. Without a home position
 no event is in daylight (and no regulation event is read).
@@ -776,7 +776,7 @@ the room never regulates there.
 **Identification interval.** The selected component, continued after the rise
 that ends the episode while it is still dark, the new setpoint constant and the
 data valid, for at most 2 h. The response to the rise is the main excitation of the
-emitter response: without it the heating response of a regulated room is poorly
+emitter lag: without it the heating response of a regulated room is poorly
 determined.
 
 **Keys.** An episode is closed once its end is at or before the last
@@ -803,7 +803,7 @@ when the history is pruned, and a period found again gets the same key.
 
 `GainScheduler.calculate()` applies the following logic:
 
-1. if `tau` or the sign of `a` is unreliable, or no delay $L$ is known, fall
+1. if `tau` or the sign of `a` is unreliable, or no dead time $L$ is known, fall
    back to `KP_SAFE = 0.55` and `KI_SAFE = 0.010`,
 2. otherwise compute IMC/SIMC from the active-gain magnitude, with
    $\lambda = \max(3L, 2\,cycle, 5\,min)$ ($4L$ in valve mode):
@@ -833,7 +833,7 @@ moves $K_i$ by small steps, and a threshold would let $K_i \cdot I$ drift during
 (IMC/SIMC or safe gains). It advances only while the gains are not frozen and
 is not advanced by the near-band taper.
 
-The delay $L$ of the rule (`gains.start_dead_time`) is the reliable active dead
+The dead time $L$ of the rule (`gains.start_dead_time`) is the reliable active dead
 time after a start of the mode (`deadtime_heat` in HEAT, `deadtime_cool` in COOL),
 as it is, source `dead time`; without it, safe gains. The response model (3.7)
 does not enter the gains: the integral holds read its effective dead time
@@ -902,8 +902,8 @@ step of a correction by the calibration (3.7) is moved into the integral.
 The static model of the energy balance (below, `room_model.energy_balance_*`)
 is the reference that the fits of the room model are checked against, not a
 holding power. With heavy walls the fitted $b_{eq} = b_{air} - b_{wall}$ is a
-small difference of two larger terms, and it moves with the emitter response
-time used by the fit (by a fraction of a percent per second of emitter time);
+small difference of two larger terms, and it moves with the emitter lag
+used by the fit (by a fraction of a percent per second of emitter lag);
 the multi-day energy balance does not depend on it.
 
 **Energy balance.** A job of its own computes, once per local day 20 minutes
@@ -1019,17 +1019,16 @@ with the status `learning`). The published value, the median of the last
 candidates, is checked again against the model in force when it is published;
 on a disagreement the publication in force is kept.
 
-**Emitter search.** The emitter in force is the HEAT response model (pure
-delay its dead time $\theta$, first order its response time constant $\tau_e$,
-3.7); without it, a first order whose time constant is the HEAT dead time after
+**Emitter search.** The emitter in force is the HEAT response model (its dead time $\theta$, then the rest of its emitter lag $\tau_e$ as a
+first order, 3.7); without it, a first-order emitter whose lag is the HEAT dead time after
 a start; without either, a window is refused (`heating response delay not known
 yet`). The emitter lag (first moment) of the fits is searched on a
 fixed grid, independent of the dead time in force: 13 values log-spaced from
 60 s (the fit step) to 3600 s (a third of the shortest wall time $1/\beta$ of
 3 h, so that the emitter and the walls stay separable). Each first moment
 tried (grid point or Brent evaluation) is fitted in two shapes: a pure first
-order, and a split into a pure delay and a first order by the delay share of the
-response model in force, $\theta / (\theta + \tau_e)$ (the delay is that share
+order, and a split into a dead time and a first order by the dead time share of the
+response model in force, $\theta / (\theta + \tau_e)$ (the dead time is that share
 of the first moment), when that share is positive; the shape with the lower
 cost $J$ is kept, with its share for the rest of the computation; without a
 response model or with a zero share, only the pure first order is tried. The lowest cost
@@ -1228,7 +1227,7 @@ The following are not treated as saturation: Versatile Thermostat quantization a
 The calculation also distinguishes two zones around the setpoint:
 
 - the hysteretic deadband, used to stabilize the `in_deadband` state,
-- the core deadband, defined by `abs(error_i) < deadband_c` once the time constant is reliable, used to actually freeze P and I.
+- the core deadband, defined by `abs(error_i) < deadband_c` once the time constant of the room is reliable, used to actually freeze P and I.
 
 This separation avoids keeping P and I frozen only because the hysteresis still holds the deadband state while the error has already left the configured deadband.
 
@@ -1262,7 +1261,7 @@ This separation avoids keeping P and I frozen only because the hysteresis still 
 | `event_reading.py`     | reading of the events of the bootstrap and of the pulses, kept values per mode; reader of every event for the response model |
 | `measure_pulse.py`     | measurement pulses of the direct start                      |
 | `event_fit.py`         | fit of the response of the room to a heating event, and profile fit of the response model (background jobs) |
-| `response_model.py`    | dead time and response time constant per mode, published only |
+| `response_model.py`    | dead time and emitter lag per mode, published only |
 | `temperature_history.py` | raw and filtered room temperature history read by the learning |
 | `starting_values.py`   | starting values of `a` and `b`, release and warm-up credit |
 | `learning_start.py`    | start of the learning (phase of the algorithm, source of the command, hand-over of the kept values) |

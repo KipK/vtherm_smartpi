@@ -11,30 +11,28 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, carrying the red
 - Calibration by pulses (on request, and automatic once after an upgrade); the former automatic calibration is deleted.
 - Room history, quiet periods and room model, observation only: the holding power is always the learned `b / a`.
 - Learning block (pause, disturbance, heating unavailable); FF2, FF3, thermal twin and command ownership removed.
-- Hot-water heating curve option (command in power at a reference water temperature with a water sensor; no feed-forward without); Home Assistant 2026.11 minimum.
+- Hot-water heating option (command in power at a reference water temperature with a water sensor; no feed-forward without); Home Assistant 2026.11 minimum.
+- Valve curve set by two openings measured by hand (last cold, hot radiator); the knee demand is a constant.
 
 `CHANGELOG.md` `[Unreleased]` lists them in user wording; mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`.
 
 ## Workstreams
 
-- **1.0 finish** (current): docs, cards and README aligned with the code; states saved by 0.6.7 and 0.7 load in `tests/test_saved_state_upgrade.py`. Known and left: a saved `None` estimator value makes the load fail (strict xfail, as in 0.6.7); a 0.6.7 bootstrap on/off output is not resumed at the upgrade. Next: `CHANGELOG.md` for 1.0 and release notes, then the 1.0 release.
+- **1.0 finish** (current): docs, cards and README aligned with the code; states saved by 0.6.7 and 0.7 load in `tests/test_saved_state_upgrade.py`. Known and left: a saved `None` estimator value makes the load fail (strict xfail, as in 0.6.7); a 0.6.7 bootstrap on/off output is not resumed at the upgrade. Docs and cards use two timing names only (dead time, emitter lag) with a glossary. Release notes drafted (local to the maintainer). Next: at the tag, move `[Unreleased]` under `[1.0.0]`, then the 1.0 release.
 - **Calibration by pulses**: the code with the owner's fixes is unit-tested; its bench is pending. The automatic calibration after an upgrade and the calibration report are not yet run in the field or benched.
 - **Hot-water option on a fixed-temperature supply**: the docs offer the option with a water sensor for any supply whose temperature varies (boiler or tank whose water can drop); not benched yet. Next: harness cells with a fixed supply and its drops (boiler off, hot-water priority, tank shedding), switch and valve, option off / sensor / sensor with the heating-unavailable entity.
-- **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
+- **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled; owner: attribute the command jumps of a field history before touching the fade ramp, where P reacts at twice Kp between c and 2c), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
 
 ## Next steps (owner's order)
 
 1. 1.0 finish (above).
-2. Wording: two names only, "dead time" (start of the response) and "emitter lag" (mean arrival time of the heat); docs, cards and a glossary; no published path change.
-3. Offline study of learning `b` at medium command (day and night apart). Unverified whether still wanted after the 1.0 release.
+2. Offline study of learning `b` at medium command (day and night apart). Unverified whether still wanted after the 1.0 release.
 
 ## Open questions for the owner
 
 - Pulse heat step end: detector-based end (in the code) or "three sensor steps over the lowest point" (ends a calibration pulse before the detection).
 - Room model emitter search (13-value grid): kept, though the design deletes it; with the exact emitter a wall-mass room gives `b_eq/a` 16 % low and fails the 5 % energy-balance agreement. Delete it or not.
-- Port of the restart hold to 0.6.x: recommended against; not decided.
 - A heat-need observer replacing the error integral: on hold until field results of the anticipation.
-- Anticipation fade ramp (error between c and 2c): the anticipated error is 2e - 2c, so P reacts at twice Kp there; a possible source of command spikes, not benched. Attribute the command jumps of a field history before any change.
 
 ## Process notes for this line
 

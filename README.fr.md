@@ -22,13 +22,13 @@
 SmartPI est un algorithme de contrôle thermique avancé basé sur un modèle de premier ordre (1R1C) et non sur une boucle PID classique. Il apprend la capacité de chauffe de la pièce, le taux de perte thermique et les temps morts, puis utilise ce modèle pour calculer une commande de chauffage bien plus précise qu'un contrôleur proportionnel à temps fixe.
 
 - **Modèle thermique 1R1C** : Apprend le gain de chauffe, le taux de déperdition et les temps morts de votre pièce à partir d'observations réelles — aucun réglage manuel nécessaire
-- **Gains PI auto-calculés** : Calcule Kp et Ki automatiquement à partir de la constante de temps et du temps mort appris, via des règles IMC et heuristiques
+- **Gains PI auto-calculés** : Calcule Kp et Ki automatiquement à partir de la constante de temps de la pièce et du temps mort appris, via des règles IMC et heuristiques
 - **Feed-forward basé sur le modèle** : Estime la puissance de maintien nécessaire au point de consigne, introduite progressivement pendant que le modèle est appris
 - **Anticipation (chauffage et refroidissement)** : Lit la température que la pièce s'apprête à atteindre, à partir de sa pente et du temps entre une commande et son effet, pour baisser la commande en avance et limiter le dépassement des émetteurs lents
 - **Gouvernance Safety-First** : Une matrice par régime gèle ou déverrouille l'apprentissage et l'adaptation des gains selon le contexte opérationnel
 - **Choix du démarrage de l'apprentissage** : amorçage (cycles d'hystérésis à pleine puissance jusqu'à ce que le modèle soit appris) ou démarrage direct (régulation PI dès la première minute avec des impulsions de mesure légères)
 - **Pause de l'apprentissage** : par service, par une entité de perturbation (invités, cheminée, soleil) ou par une entité de chauffage indisponible (chaudière arrêtée, dégivrage) ; la régulation continue avec le modèle déjà appris
-- **Chauffage et refroidissement** : chaque mode conserve son propre taux de chauffe ou de refroidissement appris, son temps mort et sa réponse de l'émetteur
+- **Chauffage et refroidissement** : chaque mode conserve son propre taux de chauffe ou de refroidissement appris, son temps mort et son retard de l'émetteur
 - **Calibration sur demande** : quelques impulsions de mesure près de la consigne mesurent de nouveau la pièce et corrigent le modèle appris lorsqu'il est nettement faux ; peut être appelée par une automatisation
 - **Linéarisation de courbe de vanne** : Traduit la demande SmartPI en position de vanne adaptée au comportement non linéaire des vannes thermostatiques (TRV)
 - **Chauffage à eau chaude** : Pour des radiateurs ou un plancher chauffant à eau chaude, régule en puissance à une température d'eau de référence : avec une sonde de température d'eau dès que la température de l'eau de départ varie (loi d'eau, ou chaudière ou ballon dont l'eau peut baisser), sans sonde pour une loi d'eau seulement (Home Assistant 2026.11 ou plus récent)

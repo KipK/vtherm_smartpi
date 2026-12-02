@@ -1,6 +1,6 @@
 # SmartPI : bonnes pratiques pour bien apprendre
 
-SmartPI apprend votre pièce tout seul : sa vitesse de chauffe, ses pertes et le temps que met le radiateur à agir. Plus ses mesures sont propres, plus la régulation est juste. Ce guide résume ce qui l'aide, à chaque étape. Le détail se trouve dans la [documentation utilisateur](vtherm_smartpi.md).
+SmartPI apprend votre pièce tout seul : sa vitesse de chauffe, ses pertes et le temps que met le radiateur à agir (son temps mort et son retard de l'émetteur, voir le [glossaire](vtherm_smartpi.md#glossaire)). Plus ses mesures sont propres, plus la régulation est juste. Ce guide résume ce qui l'aide, à chaque étape. Le détail se trouve dans la [documentation utilisateur](vtherm_smartpi.md).
 
 ## Avant tout
 

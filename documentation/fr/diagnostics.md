@@ -53,7 +53,7 @@ Le bloc `history` contient ces dix-sept séries :
 | `power.ff_percent` | Contribution feed-forward |
 | `model.a` | Gain de chauffe appris |
 | `model.b` | Coefficient de déperdition appris |
-| `model.effective_dead_time_s` | Temps mort effectif du modèle de réponse, en secondes (`model.dead_time_s` plus la moitié de `model.response_time_constant_s`) ; les maintiens de l'intégrale, la bande proche au-dessus de la consigne et les impulsions de calibration le lisent |
+| `model.effective_dead_time_s` | Temps mort effectif du modèle de réponse, en secondes (le temps mort plus la moitié du reste du retard de l'émetteur, voir le [glossaire](./vtherm_smartpi.md#glossaire)) ; les maintiens de l'intégrale, la bande proche au-dessus de la consigne et les impulsions de calibration le lisent |
 | `feedforward.source` | Source de la puissance de maintien, comme dans `live.feedforward.source` (toujours `learned model`) |
 | `room_model.a` | Réponse de chauffe du modèle de pièce, dans les unités de `model.a` ; `null` avant une publication |
 | `room_model.b_eq` | Déperdition statique du modèle de pièce, dans les unités de `model.b` ; `null` avant une publication |
@@ -73,7 +73,7 @@ Le bloc `live` est organisé par responsabilité :
 | `control` | Phase, mode, gains (`kp`, `ki`), temps intégral effectif `ti_min` (minutes), saturation, bandes de régulation et dernier redémarrage (`last_restart`) |
 | `power` | Puissances du cycle courant et suivant, PI/FF, limites et puissance appliquée |
 | `temperature` | Températures intérieure/extérieure, température anticipée (`anticipated` : température intérieure plus la correction d'anticipation), erreurs et état de l'intégrale |
-| `model` | Modèle A/B, confiance, constante de temps, temps mort après un démarrage et modèle de réponse |
+| `model` | Modèle A/B, confiance, constante de temps de la pièce, temps mort après un démarrage et modèle de réponse |
 | `learning` | Étape d'apprentissage, bootstrap, mises à jour acceptées, dérive et démarrage de l'apprentissage (`start`) |
 | `governance` | Régime thermique et décision de mise à jour du modèle |
 | `feedforward` | Source de la puissance de maintien et source de bande morte |
@@ -193,11 +193,11 @@ l'anticipation de la température, en chauffage et en refroidissement :
 |---|---|
 | `anticipation_c` | Correction en °C ajoutée à la température mesurée pour les erreurs proportionnelle et intégrale au dernier tick, `0` lorsqu'elle est inactive (hors phase stable, sans horizon, sans pente montante ou descendante, ou pendant une coupure de la garde) |
 | `anticipation_horizon_s` | Horizon de l'anticipation en secondes (le temps entre une commande et son effet), `0` lorsqu'il n'y en a pas |
-| `anticipation_horizon_source` | Origine de l'horizon : `response model` (retard de l'émetteur du modèle de réponse du mode : temps mort plus constante de temps de réponse), et sans modèle `measurement pulses` (retard de l'émetteur conservé des impulsions de mesure du démarrage direct), `dead time` (le temps mort fiable de chauffe (HEAT) ou de refroidissement (COOL) après un démarrage) ou `none` |
-| `effective_dead_time_s` | Temps mort effectif du modèle de réponse, en secondes (temps mort plus la moitié de la constante de temps de réponse), `null` sans modèle ; les maintiens de l'intégrale, la bande proche au-dessus de la consigne et les impulsions de calibration le lisent |
-| `gain_delay_s` | Retard lu par la règle des gains, en secondes : le temps mort fiable de chauffe (HEAT) ou de refroidissement (COOL) après un démarrage, tel quel ; `null` sans lui (gains de sécurité) |
-| `gain_delay_source` | Origine de `gain_delay_s` : `dead time` ; `null` sans retard |
-| `gain_closed_loop_time_s` | Temps en boucle fermée de la règle des gains, en secondes : le plus grand entre 3 fois `gain_delay_s` (4 fois pour une vanne), 2 cycles et 5 minutes ; `null` sans retard |
+| `anticipation_horizon_source` | Origine de l'horizon : `response model` (retard de l'émetteur du modèle de réponse du mode), et sans modèle `measurement pulses` (retard de l'émetteur conservé des impulsions de mesure du démarrage direct), `dead time` (le temps mort fiable de chauffe (HEAT) ou de refroidissement (COOL) après un démarrage) ou `none` |
+| `effective_dead_time_s` | Temps mort effectif du modèle de réponse, en secondes (le temps mort plus la moitié du reste du retard de l'émetteur), `null` sans modèle ; les maintiens de l'intégrale, la bande proche au-dessus de la consigne et les impulsions de calibration le lisent |
+| `gain_delay_s` | Temps mort lu par la règle des gains, en secondes : le temps mort fiable de chauffe (HEAT) ou de refroidissement (COOL) après un démarrage, tel quel ; `null` sans lui (gains de sécurité) |
+| `gain_delay_source` | Origine de `gain_delay_s` : `dead time` ; `null` sans lui |
+| `gain_closed_loop_time_s` | Temps en boucle fermée de la règle des gains, en secondes : le plus grand entre 3 fois `gain_delay_s` (4 fois pour une vanne), 2 cycles et 5 minutes ; `null` sans temps mort |
 
 `analysis.deadtime` suit la détection du temps mort :
 
@@ -229,13 +229,12 @@ Pendant le bootstrap, `learning.bootstrap_status` décrit l'étape en cours :
 
 Le modèle de réponse décrit, pour le mode HVAC dans lequel se trouve le modèle, la façon
 dont la pièce répond à la puissance : un temps mort (sonde, transport, actionneur) suivi
-d'une constante de temps de réponse (l'émetteur, l'air et la masse proche ensemble). Il est ajusté sur des événements de mesure
+du reste du retard de l'émetteur (l'émetteur, l'air et la masse proche ensemble). Il est ajusté sur des événements de mesure
 entiers : les impulsions, les phases du bootstrap, les impulsions de calibration et les
 montées de confort de la régulation après un repos (celles-ci seulement la nuit, la position
 du domicile étant connue). L'apprentissage de `a` et `b` le lit (aucune fenêtre d'apprentissage de la phase
-d'apprentissage avant lui, puissance délivrée, délai d'une fenêtre d'apprentissage après un
-démarrage ou un arrêt), de même que l'horizon de l'anticipation (le retard de l'émetteur, temps
-mort plus constante de temps de réponse), la bande proche en chauffage (le temps mort effectif
+d'apprentissage avant lui, puissance délivrée, attente d'une fenêtre d'apprentissage après un
+démarrage ou un arrêt), de même que l'horizon de l'anticipation (le retard de l'émetteur), la bande proche en chauffage (le temps mort effectif
 au-dessus de la consigne, le retard de l'émetteur au-dessous), les limites des impulsions de
 calibration et les impulsions de mesure du démarrage direct (elles continuent tant que le modèle
 du mode n'est pas publié). Avec `dead time assumed` ces valeurs sont les bornes prudentes :
@@ -246,20 +245,20 @@ temps mort après un démarrage, pas ce modèle.
 | Chemin | Signification |
 |---|---|
 | `model.dead_time_s` | Temps mort en secondes, `null` sans modèle |
-| `model.response_time_constant_s` | Constante de temps de réponse en secondes, `null` sans modèle |
+| `model.response_time_constant_s` | Reste du retard de l'émetteur en secondes (la part après le temps mort), `null` sans modèle |
 | `model.response_source` | Origine du dernier événement accepté : `measurement pulses`, `bootstrap`, `calibration`, `regulation`, ou `previous version` (valeurs reprises d'un état sauvegardé sans modèle de réponse, jusqu'à ce que deux événements acceptés concordent ; un événement seul ne les remplace pas) ; `null` sans modèle |
-| `model.response_confidence` | `measured` (deux événements concordent sur le temps mort plus la constante de temps à 20 % près), `provisional` (un événement, ou valeurs reprises d'un état sauvegardé), `dead time assumed` (aucun événement ne distingue le temps mort, un temps mort ajusté à 0 compris : la moitié du total est supposée) ; `null` sans modèle |
+| `model.response_confidence` | `measured` (deux événements concordent sur le retard de l'émetteur à 20 % près), `provisional` (un événement, ou valeurs reprises d'un état sauvegardé), `dead time assumed` (aucun événement ne distingue le temps mort, un temps mort ajusté à 0 compris : la moitié du retard de l'émetteur est supposée comme temps mort) ; `null` sans modèle |
 
 `analysis.learning.response_model` :
 
 | Champ | Signification |
 |---|---|
 | `events` | Nombre d'événements acceptés conservés pour le mode (au plus 7) |
-| `pending_outliers` | Nombre d'événements du mode mis de côté parce que leur temps mort plus constante de temps dépasse le double, ou est sous la moitié, de celui du modèle en vigueur (au plus 3) ; deux d'entre eux qui concordent du même côté remplacent l'historique du mode |
-| `last` | Dernier événement ajusté, `null` avant le premier : `source`, `dead_time_s`, `response_time_constant_s`, `rms_c` (racine de la moyenne des carrés des résidus aux changements de température, °C), `outcome` (`accepted`, `accepted, response time constant at its lower limit` (60 s, un émetteur rapide), `used in daylight until an event in darkness`, `not used in daylight`, `not used: far from the model in force, waiting for a confirming event`, `accepted with an earlier event far from the model, both replace it`, ou la raison du rejet : `too few temperature changes`, `temperature rise too small`, `no heating seen`, `dead time at its limit`, `response time constant at its limit`, `fit too far from the room temperature`), `daytime` (`true` pour un événement de jour : sa chauffe démarre hors de la nuit, ou la nuit couvre moins de trois retards d'émetteur après elle ; utilisé seulement tant que le mode n'a pas d'autre événement), `prediction_rms_c` (pour un événement donné au modèle : racine de la moyenne des carrés des résidus, °C, du modèle en vigueur avant lui sur sa fenêtre, son temps mort et sa constante de temps de réponse fixés ; `null` sans modèle en vigueur) |
+| `pending_outliers` | Nombre d'événements du mode mis de côté parce que leur retard de l'émetteur dépasse le double, ou est sous la moitié, de celui du modèle en vigueur (au plus 3) ; deux d'entre eux qui concordent du même côté remplacent l'historique du mode |
+| `last` | Dernier événement ajusté, `null` avant le premier : `source`, `dead_time_s`, `response_time_constant_s`, `rms_c` (racine de la moyenne des carrés des résidus aux changements de température, °C), `outcome` (`accepted`, `accepted, response time constant at its lower limit` (le reste du retard de l'émetteur vaut 60 s, un émetteur rapide), `used in daylight until an event in darkness`, `not used in daylight`, `not used: far from the model in force, waiting for a confirming event`, `accepted with an earlier event far from the model, both replace it`, ou la raison du rejet : `too few temperature changes`, `temperature rise too small`, `no heating seen`, `dead time at its limit`, `response time constant at its limit`, `fit too far from the room temperature`), `daytime` (`true` pour un événement de jour : sa chauffe démarre hors de la nuit, ou la nuit couvre moins de trois retards d'émetteur après elle ; utilisé seulement tant que le mode n'a pas d'autre événement), `prediction_rms_c` (pour un événement donné au modèle : racine de la moyenne des carrés des résidus, °C, du modèle en vigueur avant lui sur sa fenêtre, son temps mort et son retard de l'émetteur fixés ; `null` sans modèle en vigueur) |
 | `last_reason` | Issue du dernier événement examiné : l'issue de son ajustement, ou la raison pour laquelle il n'a pas été lu (par exemple `rest before heating too short`, `heating too short`, `temperature rise too small`, `SmartPI not in control`, `thermostat stopped`, `home position unknown`, `no record`, `24 hours`, `eight fits`) ; `null` avant le premier |
 | `prediction_rms_c` | Médiane des 7 dernières valeurs `last.prediction_rms_c` du mode (°C) : la qualité de prédiction des nouveaux événements par le modèle ; montrée seulement, `null` avant la première |
-| `peak_samples` | Constantes de temps de réponse en secondes lues aux derniers pics de température confirmés après une coupure (au plus 7), à partir du temps mort, de la pente de la pièce avant la coupure et de ses pertes ; montrées seulement |
+| `peak_samples` | Restes du retard de l'émetteur en secondes (la part après le temps mort) lus aux derniers pics de température confirmés après une coupure (au plus 7), à partir du temps mort, de la pente de la pièce avant la coupure et de ses pertes ; montrées seulement |
 
 ### Modèle de pièce
 

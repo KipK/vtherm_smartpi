@@ -361,12 +361,12 @@
 | Paramètre | Valeur |
 |---|---:|
 | Temps mort | {% if rm_dead_time is not none %}{{ rm_dead_time }} s{% else %}—{% endif %} |
-| Constante de temps de réponse | {% if rm_tau_e is not none %}{{ rm_tau_e }} s{% else %}—{% endif %} |
+| Reste du retard de l'émetteur (après le temps mort) | {% if rm_tau_e is not none %}{{ rm_tau_e }} s{% else %}—{% endif %} |
 | Source | {% if rm_source %}`{{ rm_source }}`{% else %}—{% endif %} |
 | Confiance | {% if rm_confidence %}`{{ rm_confidence }}`{% else %}—{% endif %} |
 {% if has_analysis -%}
 | Temps mort effectif | {% if rm_effective is not none %}{{ rm_effective }} s{% else %}—{% endif %} |
-| Délai des gains | {% if rm_gain_delay is not none %}{{ rm_gain_delay }} s{% if rm_gain_delay_source %} · `{{ rm_gain_delay_source }}`{% endif %}{% else %}—{% endif %} |
+| Temps mort des gains | {% if rm_gain_delay is not none %}{{ rm_gain_delay }} s{% if rm_gain_delay_source %} · `{{ rm_gain_delay_source }}`{% endif %}{% else %}—{% endif %} |
 | Erreur de prédiction (rms) | {% if rm_rms is not none %}{{ rm_rms }} °C{% else %}—{% endif %} |
 | Événements en attente | {% if rm_pending is not none %}{{ rm_pending }}{% else %}—{% endif %} |
 {% endif %}
@@ -387,7 +387,7 @@
 | Dérive A/B | `{{ a_drift }}` / `{{ b_drift }}` |
 | Bootstrap | {% if bootstrap_status %}`{{ bootstrap_status }}`{% else %}—{% endif %} |
 | Démarrage de l'apprentissage | {{ start_mode_label }}{% if start_mode == 'direct' %} · impulsions **{{ start_pulses }}**{% if start_pulse != 'none' %} (`{{ start_pulse }}`){% endif %}{% endif %} |
-| Valeurs conservées | {% if start.get('values_kept') %}a **{{ start_kept_a }}** °C/min{% if start_kept_b is not none %} · b **{{ start_kept_b }}** 1/min{% endif %}{% if start_kept_lag is not none %} · retard **{{ start_kept_lag }}** s{% endif %}{% else %}—{% endif %} |
+| Valeurs conservées | {% if start.get('values_kept') %}a **{{ start_kept_a }}** °C/min{% if start_kept_b is not none %} · b **{{ start_kept_b }}** 1/min{% endif %}{% if start_kept_lag is not none %} · retard de l'émetteur **{{ start_kept_lag }}** s{% endif %}{% else %}—{% endif %} |
 | Dernière raison | `{{ last_reason | truncate(80, true, '…') }}` |
 {% if has_analysis -%}
 | Learn ok/skip | {{ learn_ok }} / {{ learn_skip }} |
@@ -414,8 +414,8 @@
 | Calibration | `{{ calibration_state }}` · {{ calibration_pulses }} impulsion(s) |
 | Résultat | {% if calibration_result %}`{{ calibration_result }}`{% else %}—{% endif %} |
 | Temps mort après un démarrage | {% if calibration_dt_start is not none %}{{ calibration_dt_start }} s{% else %}—{% endif %} |
-| Lecture a · b · retard | {% if calibration_a is not none %}{{ calibration_a }} °C/min · {{ calibration_b }} /min · {{ calibration_lag }} s{% else %}—{% endif %} |
-| En usage a · b · retard | {% if calibration_in_a is not none %}{{ calibration_in_a }} °C/min · {{ calibration_in_b }} /min · {{ calibration_in_lag }} s{% else %}—{% endif %} |
+| Lecture a · b · retard de l'émetteur | {% if calibration_a is not none %}{{ calibration_a }} °C/min · {{ calibration_b }} /min · {{ calibration_lag }} s{% else %}—{% endif %} |
+| En usage a · b · retard de l'émetteur | {% if calibration_in_a is not none %}{{ calibration_in_a }} °C/min · {{ calibration_in_b }} /min · {{ calibration_in_lag }} s{% else %}—{% endif %} |
 | Corrigé | {% if calibration_corrected %}{{ calibration_corrected | join(', ') }}{% else %}—{% endif %} |
 | Décision vitesse de chauffe | {{ calibration_decision_a if calibration_decision_a is not none else '—' }} |
 | Dernière demande | {% if calibration_request %}`{{ calibration_request }}`{% else %}—{% endif %} |

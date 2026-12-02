@@ -359,12 +359,12 @@
 | Parameter | Value |
 |---|---:|
 | Dead time | {% if rm_dead_time is not none %}{{ rm_dead_time }} s{% else %}—{% endif %} |
-| Response time constant | {% if rm_tau_e is not none %}{{ rm_tau_e }} s{% else %}—{% endif %} |
+| Rest of the emitter lag (after the dead time) | {% if rm_tau_e is not none %}{{ rm_tau_e }} s{% else %}—{% endif %} |
 | Source | {% if rm_source %}`{{ rm_source }}`{% else %}—{% endif %} |
 | Confidence | {% if rm_confidence %}`{{ rm_confidence }}`{% else %}—{% endif %} |
 {% if has_analysis -%}
 | Effective dead time | {% if rm_effective is not none %}{{ rm_effective }} s{% else %}—{% endif %} |
-| Gain delay | {% if rm_gain_delay is not none %}{{ rm_gain_delay }} s{% if rm_gain_delay_source %} · `{{ rm_gain_delay_source }}`{% endif %}{% else %}—{% endif %} |
+| Dead time of the gains | {% if rm_gain_delay is not none %}{{ rm_gain_delay }} s{% if rm_gain_delay_source %} · `{{ rm_gain_delay_source }}`{% endif %}{% else %}—{% endif %} |
 | Prediction error (rms) | {% if rm_rms is not none %}{{ rm_rms }} °C{% else %}—{% endif %} |
 | Pending outliers | {% if rm_pending is not none %}{{ rm_pending }}{% else %}—{% endif %} |
 {% endif %}
@@ -385,7 +385,7 @@
 | Drift A/B | `{{ a_drift }}` / `{{ b_drift }}` |
 | Bootstrap | {% if bootstrap_status %}`{{ bootstrap_status }}`{% else %}—{% endif %} |
 | Learning start | {{ start_mode_label }}{% if start_mode == 'direct' %} · pulses **{{ start_pulses }}**{% if start_pulse != 'none' %} (`{{ start_pulse }}`){% endif %}{% endif %} |
-| Kept values | {% if start.get('values_kept') %}a **{{ start_kept_a }}** °C/min{% if start_kept_b is not none %} · b **{{ start_kept_b }}** 1/min{% endif %}{% if start_kept_lag is not none %} · lag **{{ start_kept_lag }}** s{% endif %}{% else %}—{% endif %} |
+| Kept values | {% if start.get('values_kept') %}a **{{ start_kept_a }}** °C/min{% if start_kept_b is not none %} · b **{{ start_kept_b }}** 1/min{% endif %}{% if start_kept_lag is not none %} · emitter lag **{{ start_kept_lag }}** s{% endif %}{% else %}—{% endif %} |
 | Last reason | `{{ last_reason | truncate(80, true, '…') }}` |
 {% if has_analysis -%}
 | Learn ok/skip | {{ learn_ok }} / {{ learn_skip }} |
@@ -412,8 +412,8 @@
 | Calibration | `{{ calibration_state }}` · {{ calibration_pulses }} pulse(s) |
 | Result | {% if calibration_result %}`{{ calibration_result }}`{% else %}—{% endif %} |
 | Dead time after a start | {% if calibration_dt_start is not none %}{{ calibration_dt_start }} s{% else %}—{% endif %} |
-| Reading a · b · lag | {% if calibration_a is not none %}{{ calibration_a }} °C/min · {{ calibration_b }} /min · {{ calibration_lag }} s{% else %}—{% endif %} |
-| In use a · b · lag | {% if calibration_in_a is not none %}{{ calibration_in_a }} °C/min · {{ calibration_in_b }} /min · {{ calibration_in_lag }} s{% else %}—{% endif %} |
+| Reading a · b · emitter lag | {% if calibration_a is not none %}{{ calibration_a }} °C/min · {{ calibration_b }} /min · {{ calibration_lag }} s{% else %}—{% endif %} |
+| In use a · b · emitter lag | {% if calibration_in_a is not none %}{{ calibration_in_a }} °C/min · {{ calibration_in_b }} /min · {{ calibration_in_lag }} s{% else %}—{% endif %} |
 | Corrected | {% if calibration_corrected %}{{ calibration_corrected | join(', ') }}{% else %}—{% endif %} |
 | Heating rate decision | {{ calibration_decision_a if calibration_decision_a is not none else '—' }} |
 | Last request | {% if calibration_request %}`{{ calibration_request }}`{% else %}—{% endif %} |

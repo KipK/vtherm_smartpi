@@ -35,7 +35,7 @@ Un VTherm SmartPI est mono-mode : il apprend soit un modèle HEAT, soit un
 modèle COOL. L'équation reste identique dans les deux cas ; le signe de $a$
 porte le sens de l'action active.
 
-La constante de temps associée est :
+La constante de temps de la pièce associée est :
 
 $$ \tau = \frac{1}{b} $$
 
@@ -112,7 +112,7 @@ la règle de sortie sont les mêmes avec ou sans elles.
 Cet ordre est celui du démarrage par amorçage. Avec le démarrage direct (option
 `smart_pi_learning_start`, 3.7, Démarrage direct), l'étape `HYSTERESIS` est la même étape d'apprentissage,
 mais la commande est le PI et l'étape attend `b` jusqu'à ce qu'une valeur de départ de `b` tienne lieu
-ou que la constante de temps propre de l'apprentissage ait été fiable. L'option n'agit que sur un
+ou que la constante de temps de la pièce propre à l'apprentissage ait été fiable. L'option n'agit que sur un
 démarrage vierge : un état avec des mesures, des valeurs de départ, des impulsions ou des lectures garde
 le démarrage avec lequel son apprentissage a commencé (le démarrage direct est sauvegardé sous
 `learning_start`), et une réinitialisation de
@@ -248,8 +248,7 @@ Un segment n'est retenu que si :
   capteur est bruité à l'échelle du pas et la fenêtre reste du ressort de l'OLS),
 - il dure au moins `AB_BALANCE_MIN_SEGMENT_MIN = 15` minutes,
 - la puissance n'a pas changé pendant la collecte : celle-ci s'arrête au
-  premier tick qui s'écarte de la puissance moyenne, afin que l'inertie de
-  l'émetteur après une coupure ne soit pas attribuée à la puissance précédente,
+  premier tick qui s'écarte de la puissance moyenne, afin que la chaleur que l'émetteur donne encore après une coupure ne soit pas attribuée à la puissance précédente,
 - pour `b`, les gardes de gradient intérieur/extérieur et de marge extérieure
   de la fenêtre passive sont respectées.
 
@@ -307,7 +306,7 @@ La fiabilité devient vraie dès qu'au moins une mesure valide a été capturée
 
 ### 3.7 Retard de l'émetteur et puissance délivrée
 
-À l'échelle d'une fenêtre d'apprentissage, la pièce se comporte comme un intégrateur derrière un temps mort pur $\theta$ (sonde, transport, actionneur) et une constante de temps de réponse du premier ordre $\tau_e$ (l'émetteur, l'air et la masse proche) : le modèle de réponse du mode (Modèle de réponse, ci-dessous). Après un échelon de puissance, la pente se stabilise progressivement ; une fenêtre comprise dans le régime transitoire sous-estime `a`, d'autant plus que le retard de l'émetteur $\theta + \tau_e$ est long ou que la sonde rapporte en retard. L'apprentissage de a/b lit le modèle publié de son mode (`ResponseModel.values`), et rien d'autre, pour trois choses.
+À l'échelle d'une fenêtre d'apprentissage, la pièce se comporte comme un intégrateur derrière un temps mort $\theta$ (sonde, transport, actionneur) et le reste du retard de l'émetteur $\tau_e$, du premier ordre (l'émetteur, l'air et la masse proche) : le modèle de réponse du mode (Modèle de réponse, ci-dessous). Après un échelon de puissance, la pente se stabilise progressivement ; une fenêtre comprise dans le régime transitoire sous-estime `a`, d'autant plus que le retard de l'émetteur $\theta + \tau_e$ est long ou que la sonde rapporte en retard. L'apprentissage de a/b lit le modèle publié de son mode (`ResponseModel.values`), et rien d'autre, pour trois choses.
 
 **Échelons de puissance.** `PowerSteps` (`power_steps.py`) suit la puissance appliquée sur chaque intervalle de mise à jour : un épisode actif est une période de puissance après un échelon depuis le repos (il reste constant tant que la puissance varie d'au plus `RESPONSE_LAG_U_TOL = 0.05`), une coupure le termine. Une discontinuité de plus de 1 s entre deux mises à jour termine l'épisode au dernier instant observé, et la coupure de puissance est datée à la reprise. Les `RESPONSE_LAG_HISTORY = 7` dernières durées d'épisode sont conservées (leur médiane, dès que `RESPONSE_LAG_MIN_ESTIMATES = 3` sont connues, plafonne l'attente de `a`). Une phase de chauffe regroupe les épisodes actifs séparés par des coupures de puissance inférieures à `RESPONSE_LAG_PHASE_MIN_OFF_S = 600 s`.
 
@@ -355,13 +354,13 @@ Un événement fermé du bootstrap ou d'une impulsion de mesure ouvre une lectur
 1800 s avant l'échelon de chauffe et se termine d'abord à la fermeture de l'événement : elle contient
 donc les échantillons qu'attendait la confirmation du pic. Un ajustement (`event_fit.py`) explique
 ensuite la température enregistrée avec toute la chaîne : l'émetteur donne à la pièce la puissance
-appliquée retardée d'un retard pur $D$ et filtrée par un retard du premier ordre $\tau$, et la pièce
+appliquée retardée d'un temps mort $D$ et filtrée par le reste du retard de l'émetteur $\tau$, du premier ordre, et la pièce
 suit $dT/dt = a\,q - b\,(T - T_{out})$. Il trouve $D$, $\tau$ et $b$ par recherche et $a$ par
 moindres carrés ; le retard de l'émetteur de la lecture vaut $D + \tau$. L'ajustement s'exécute en
 arrière-plan, hors de la régulation : c'est l'un des travaux de la boucle d'arrière-plan unique qui
 exécute aussi l'historique de la pièce (son balayage solaire quotidien), le modèle de pièce et les ajustements de lecture, un travail à la fois, et
 le calcul suivant en applique le résultat. Après chaque ajustement, la fenêtre est prolongée à six
-retards du résultat, au plus 8 ajustements, et la lecture est complète lorsque la fenêtre en couvre 90 %.
+retards de l'émetteur du résultat, au plus 8 ajustements, et la lecture est complète lorsque la fenêtre en couvre 90 %.
 numpy et scipy sont chargés au premier ajustement.
 
 Deux lectures complètes du même mode concordent lorsque leur `a` et leur retard de l'émetteur diffèrent
@@ -376,7 +375,7 @@ calibration termine les lectures en cours.
 première transmission seulement : avec le démarrage direct à la rétention, avec le démarrage par amorçage
 à la fin du bootstrap. Elles tiennent lieu des valeurs propres de l'apprentissage et n'écrivent aucun
 historique de mesures : `a` cesse de tenir lieu à la première publication de `a` par l'apprentissage
-lui-même, et `b` lorsque la constante de temps propre de l'apprentissage devient fiable. Un changement de
+lui-même, et `b` lorsque la constante de temps de la pièce propre à l'apprentissage devient fiable. Un changement de
 mode HVAC met de côté le `a` en place avec son canal et le restitue avec lui. Les valeurs de la première
 transmission rapportent 5 mesures de crédit de montée en charge du feedforward (4.2) par valeur donnée,
 conservé lorsqu'elle est relâchée ; une transmission ultérieure de l'autre mode n'en rapporte aucune.
@@ -433,10 +432,10 @@ avec la puissance engagée, une fois par calcul ; ses mesures rejoignent la méd
 toute autre. La phase est `Calibration` tant qu'une impulsion de la calibration commande la sortie ; entre
 deux impulsions, la régulation fonctionne en phase stable. Les événements des impulsions de calibration
 (source `calibration`) sont lus comme les autres mais forment un ensemble à part, comparés entre eux
-seulement : deux lectures concordantes (`a` et retard à 20 % près) donnent la lecture de la calibration
+seulement : deux lectures concordantes (`a` et retard de l'émetteur à 20 % près) donnent la lecture de la calibration
 (`a`, `b`, retard de l'émetteur, et si les deux `b` concordent à 20 % près). À la fin sur cette lecture,
 `LearningStart._correct` compare `a` et `b` aux valeurs en vigueur dans le mode de la calibration
-(`|a|`, `b` ; l'horizon d'anticipation en usage est publié à côté du retard de la lecture) et retient comme
+(`|a|`, `b` ; l'horizon d'anticipation en usage est publié à côté du retard de l'émetteur de la lecture) et retient comme
 candidats ceux pour lesquels `|lecture - en vigueur| > CALIBRATION_CORRECT_REL * lecture` (0,30) :
 
 - `a` : les deux lectures d'une calibration partagent les conditions d'une même journée, si bien que la
@@ -457,7 +456,7 @@ candidats ceux pour lesquels `|lecture - en vigueur| > CALIBRATION_CORRECT_REL *
 - `b` : lu et publié seulement (`CALIBRATION_CORRECT_B = False` : le `b` lu sur une impulsion est biaisé
   dans une pièce à murs épais). Avec l'interrupteur activé et les deux `b` concordants,
   `ABEstimator.correct_b` vide le canal de `b` (mesures, historique publié, compteur, dérive, `own_b`) et pose
-  la lecture, libérée quand la constante de temps propre est de nouveau fiable ; les mesures de `a` sont
+  la lecture, libérée quand la constante de temps de la pièce propre est de nouveau fiable ; les mesures de `a` sont
   rejouées avec elle.
 
 Le retard de l'émetteur est corrigé par le modèle de réponse lui-même, quel que soit le démarrage : les
@@ -536,8 +535,8 @@ est abandonné.
 #### Modèle de réponse
 
 `response_model.py` tient, par mode, un modèle dynamique de la réponse de la pièce à la
-puissance : un temps mort pur $\theta$ (sonde, transport, actionneur) suivi d'une
-constante de temps de réponse $\tau_e$ du premier ordre (l'émetteur, l'air et la masse
+puissance : un temps mort $\theta$ (sonde, transport, actionneur) suivi du
+reste du retard de l'émetteur $\tau_e$, du premier ordre (l'émetteur, l'air et la masse
 proche ensemble). L'apprentissage de a/b le lit (3.7 : aucune fenêtre de l'étape
 d'apprentissage avant lui, puissance délivrée, attentes de stabilisation), de même que
 l'horizon d'anticipation (retard de l'émetteur $\theta + \tau_e$, 4.3), la bande proche en
@@ -545,11 +544,11 @@ chauffage (temps mort effectif au-dessus de la consigne, retard de l'émetteur a
 4.4), les limites des impulsions de calibration (ci-dessus) et les impulsions de mesure du
 démarrage direct, voulues tant que le modèle du mode n'est pas publié ou que les lectures
 ne retiennent pas de valeurs. Les maintiens de l'intégrale (4.3) lisent son temps mort
-effectif ; les gains (4.1) gardent le temps mort actif après un démarrage. Il est publié à côté des temps morts et des retards ci-dessus.
+effectif ; les gains (4.1) gardent le temps mort actif après un démarrage. Il est publié à côté des temps morts et des retards de l'émetteur ci-dessus.
 
 Un second lecteur (`ModelReader`, `event_reading.py`) lit les événements de mesure avec
 les mêmes fenêtres que le lecteur ci-dessus (avance de 1800 s, première fin à la clôture
-de l'événement, prolongée à six retards de la dernière estimation, 8 ajustements, 24 h),
+de l'événement, prolongée à six retards de l'émetteur de la dernière estimation, 8 ajustements, 24 h),
 sur un enregistrement propre qui tourne à chaque étape et avec son propre travail
 d'arrière-plan. Il lit les événements des impulsions, du bootstrap et des calibrations
 quelles que soient les valeurs retenues, et les événements de régulation qui suivent un
@@ -557,14 +556,14 @@ repos de 1800 s, une chauffe d'au moins 600 s en équivalent pleine puissance, u
 d'au moins 0.3 °C jusqu'à leur pic, alors que SmartPI pilote l'actionneur sur toute la
 fenêtre (ni arrêt, ni exclusion vue par le thermostat : fenêtre, délestage, mode sécurité,
 commande remplacée) et seulement avec une position home connue. La fenêtre d'un événement
-de régulation se termine six retards d'émetteur après le début de sa chauffe (le retard
-publié ; sans modèle publié, le retard de sa dernière estimation, une fenêtre plus longue
+de régulation se termine six retards d'émetteur après le début de sa chauffe (le retard de l'émetteur
+publié ; sans modèle publié, celui de sa dernière estimation, une fenêtre plus longue
 étant ajustée de nouveau plus courte), quelle que soit la clôture de la phase régulée.
 
 Avec une position home connue, la fenêtre d'un événement dont la chauffe démarre dans
 l'obscurité (`quiet_periods/solar.py`) se termine au lever du soleil suivant. Un événement
 est de jour lorsque sa chauffe ne démarre pas dans l'obscurité, ou lorsque l'obscurité
-qui suit le début de la chauffe dure moins de trois retards d'émetteur (le retard publié,
+qui suit le début de la chauffe dure moins de trois retards d'émetteur (le retard de l'émetteur publié,
 sinon celui de son estimation). Un événement de jour, de
 toute source, est ajusté et montré avec `daytime` ; il n'est donné au modèle que lorsque
 le mode n'a encore aucun événement, et le premier événement dans l'obscurité le remplace
@@ -668,7 +667,7 @@ Le modèle de pièce sélectionne ses données, conservées par l'historique de 
 
 `GainScheduler.calculate()` applique la logique suivante :
 
-1. si `tau` ou le signe de `a` ne sont pas fiables, ou qu'aucun retard $L$ n'est connu,
+1. si `tau` ou le signe de `a` ne sont pas fiables, ou qu'aucun temps mort $L$ n'est connu,
    repli sur `KP_SAFE = 0.55` et `KI_SAFE = 0.010`,
 2. sinon calcul IMC/SIMC avec la magnitude du gain actif, avec
    $\lambda = \max(3L, 2\,cycle, 5\,min)$ ($4L$ en mode vanne) :
@@ -699,7 +698,7 @@ pendant les maintiens.
 atténués (IMC/SIMC ou gains de sécurité). Elle n'avance que tant que les gains
 ne sont pas gelés et n'est pas avancée par l'atténuation en bande proche.
 
-Le retard $L$ de la règle (`gains.start_dead_time`) est le temps mort actif fiable après
+Le temps mort $L$ de la règle (`gains.start_dead_time`) est le temps mort actif fiable après
 un démarrage du mode (`deadtime_heat` en HEAT, `deadtime_cool` en COOL), tel quel, source
 `dead time` ; sans lui, gains de sécurité. Le modèle de réponse (3.7) n'entre pas dans les
 gains : les maintiens de l'intégrale lisent son temps mort effectif $\theta + \tau_e/2$ (4.3).
@@ -752,7 +751,7 @@ $T_{ext}$ est la dernière température extérieure valide reçue par SmartPI. L
 
 La puissance de maintien est toujours la loi apprise ci-dessus, en HEAT et en COOL, avec des chauffages pilotés par cycles PWM et avec des vannes. Le modèle de pièce (ci-dessous) ne sert qu'à l'observation : il identifie, suit et prévoit, et publie `live.room_model` (`used_by_regulation` vaut `false`) ; il ne modifie jamais la commande, les gains, l'anticipation, la consigne ni les gardes. `feedforward.source` vaut toujours `learned model`. Un transfert sans à-coup subsiste pour la seule loi apprise : le saut d'une correction par la calibration (3.7) est reporté dans l'intégrale.
 
-Le modèle statique du bilan énergétique (ci-dessous, `room_model.energy_balance_*`) est la référence à laquelle les ajustements du modèle de pièce sont confrontés, non une puissance de maintien. Avec des murs lourds, le $b_{eq} = b_{air} - b_{wall}$ ajusté est une petite différence de deux termes plus grands, et il se déplace avec le temps de réponse de l'émetteur utilisé par l'ajustement (d'une fraction de pourcent par seconde de temps d'émetteur) ; le bilan énergétique sur plusieurs jours n'en dépend pas.
+Le modèle statique du bilan énergétique (ci-dessous, `room_model.energy_balance_*`) est la référence à laquelle les ajustements du modèle de pièce sont confrontés, non une puissance de maintien. Avec des murs lourds, le $b_{eq} = b_{air} - b_{wall}$ ajusté est une petite différence de deux termes plus grands, et il se déplace avec le retard de l'émetteur utilisé par l'ajustement (d'une fraction de pourcent par seconde de retard de l'émetteur) ; le bilan énergétique sur plusieurs jours n'en dépend pas.
 
 **Bilan énergétique.** Une tâche propre calcule, une fois par jour local, 20 minutes après le minuit local et quelles que soient les périodes calmes, le bilan de chaque journée locale entière de l'historique de la pièce qui précède le jour (7 au plus ; intervalles de 10 min, intervalles invalides exclus). Minuit n'est que la limite de ces journées civiles (journées de 23 h et de 25 h aux changements d'heure) ; il ne sélectionne aucune période :
 
@@ -794,7 +793,7 @@ Un jour refusé garde le modèle qualifié précédent (`room_model.energy_balan
 indique pourquoi) ; le modèle en vigueur, son jour et son nombre de jours sont sauvegardés avec
 le modèle de pièce.
 
-**Recherche de l'émetteur.** L'émetteur en vigueur est le modèle de réponse HEAT (retard pur son temps mort $\theta$, premier ordre sa constante de temps de réponse $\tau_e$, 3.7) ; sans lui, un premier ordre dont la constante de temps est le temps mort HEAT après un démarrage ; sans l'un ni l'autre, une fenêtre est refusée (`heating response delay not known yet`). Le retard de l'émetteur (premier moment) des ajustements est recherché sur une grille fixe, indépendante du temps mort en vigueur : 13 valeurs réparties en logarithme entre 60 s (le pas de l'ajustement) et 3600 s (un tiers du plus court temps caractéristique des murs $1/\beta$, soit 3 h, afin que l'émetteur et les murs restent séparables), chaque premier moment essayé (point de grille ou évaluation de Brent) est ajusté sous deux formes : un premier ordre pur, et une répartition en retard pur et premier ordre selon la part de retard du modèle de réponse en vigueur, $\theta / (\theta + \tau_e)$ (le retard est cette part du premier moment), lorsque cette part est positive ; la forme au coût $J$ le plus bas est retenue, avec sa part pour la suite des calculs ; sans modèle de réponse ou avec une part nulle, seul le premier ordre pur est essayé. Le coût $J$ le plus bas est affiné par une recherche de Brent bornée en $\log \tau$ entre ses deux voisins de grille (à 1 % près, 10 ajustements au plus de plus). Le profil est significatif lorsque $\max (J - J_{min}) / J_{min} \cdot N_{eff} > \chi^2_{1, 0.95} = 3.84$, avec $N_{eff}$ le nombre de résidus du meilleur ajustement sur leur temps d'autocorrélation intégré ($1 + 2\sum \rho_k$ jusqu'au premier $\rho_k$ non positif). Un optimum à l'une des extrémités de la grille, avec un profil significatif, est refusé (`the heating response delay does not match the measured temperature`). Un profil non significatif ne détermine pas l'émetteur : les ajustements utilisent l'optimum de la grille, et l'accord avec le bilan énergétique juge la perte statique.
+**Recherche de l'émetteur.** L'émetteur en vigueur est le modèle de réponse HEAT (son temps mort $\theta$, puis le reste de son retard de l'émetteur $\tau_e$ en premier ordre, 3.7) ; sans lui, un émetteur du premier ordre dont le retard est le temps mort HEAT après un démarrage ; sans l'un ni l'autre, une fenêtre est refusée (`heating response delay not known yet`). Le retard de l'émetteur (premier moment) des ajustements est recherché sur une grille fixe, indépendante du temps mort en vigueur : 13 valeurs réparties en logarithme entre 60 s (le pas de l'ajustement) et 3600 s (un tiers du plus court temps caractéristique des murs $1/\beta$, soit 3 h, afin que l'émetteur et les murs restent séparables), chaque premier moment essayé (point de grille ou évaluation de Brent) est ajusté sous deux formes : un premier ordre pur, et une répartition en temps mort et premier ordre selon la part de temps mort du modèle de réponse en vigueur, $\theta / (\theta + \tau_e)$ (le temps mort est cette part du premier moment), lorsque cette part est positive ; la forme au coût $J$ le plus bas est retenue, avec sa part pour la suite des calculs ; sans modèle de réponse ou avec une part nulle, seul le premier ordre pur est essayé. Le coût $J$ le plus bas est affiné par une recherche de Brent bornée en $\log \tau$ entre ses deux voisins de grille (à 1 % près, 10 ajustements au plus de plus). Le profil est significatif lorsque $\max (J - J_{min}) / J_{min} \cdot N_{eff} > \chi^2_{1, 0.95} = 3.84$, avec $N_{eff}$ le nombre de résidus du meilleur ajustement sur leur temps d'autocorrélation intégré ($1 + 2\sum \rho_k$ jusqu'au premier $\rho_k$ non positif). Un optimum à l'une des extrémités de la grille, avec un profil significatif, est refusé (`the heating response delay does not match the measured temperature`). Un profil non significatif ne détermine pas l'émetteur : les ajustements utilisent l'optimum de la grille, et l'accord avec le bilan énergétique juge la perte statique.
 
 **Contrôles des résidus.** Le test de série des résidus de l'ajustement (grille de 10 min dans
 les périodes ajustées) compte les changements de signe de leurs moyennes horaires, lorsqu'il y en
@@ -939,7 +938,7 @@ Ne sont pas traités comme une saturation : la quantification de Versatile Therm
 Le calcul distingue aussi deux zones autour de la consigne :
 
 - la deadband hystérétique, utilisée pour stabiliser l'état `in_deadband`,
-- la deadband centrale réelle, définie par `abs(error_i) < deadband_c` une fois la constante de temps fiable, utilisée pour geler effectivement P et I.
+- la deadband centrale réelle, définie par `abs(error_i) < deadband_c` une fois la constante de temps de la pièce fiable, utilisée pour geler effectivement P et I.
 
 Cette séparation évite de garder P et I gelés uniquement parce que l'hystérésis maintient encore l'état de deadband alors que l'erreur a déjà quitté la deadband configurée.
 
@@ -973,7 +972,7 @@ Cette séparation évite de garder P et I gelés uniquement parce que l'hystér�
 | `event_reading.py`     | lecture des événements du bootstrap et des impulsions, valeurs retenues par mode ; lecteur de chaque événement pour le modèle de réponse |
 | `measure_pulse.py`     | impulsions de mesure du démarrage direct                 |
 | `event_fit.py`         | ajustement de la réponse de la pièce à un événement de chauffe, et ajustement par profils du modèle de réponse (travaux d'arrière-plan) |
-| `response_model.py`    | temps mort et constante de temps de réponse par mode, publiés seulement |
+| `response_model.py`    | temps mort et retard de l'émetteur par mode, publiés seulement |
 | `temperature_history.py` | historique brut et filtré de la température de la pièce lu par l'apprentissage |
 | `starting_values.py`   | valeurs de départ de `a` et `b`, relâchement et crédit de montée en charge |
 | `learning_start.py`    | début de l'apprentissage (phase de l'algorithme, source de la commande, transmission des valeurs retenues) |

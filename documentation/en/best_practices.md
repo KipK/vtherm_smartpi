@@ -1,6 +1,6 @@
 # SmartPI: best practices for good learning
 
-SmartPI learns your room on its own: how fast it heats up, how much heat it loses, and how long the radiator takes to react. The cleaner its measurements, the more accurate the regulation. This guide sums up what helps at each step. The details are in the [user documentation](vtherm_smartpi.md).
+SmartPI learns your room on its own: how fast it heats up, how much heat it loses, and how long the radiator takes to react (its dead time and emitter lag, see the [glossary](vtherm_smartpi.md#glossary)). The cleaner its measurements, the more accurate the regulation. This guide sums up what helps at each step. The details are in the [user documentation](vtherm_smartpi.md).
 
 ## Before anything else
 

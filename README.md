@@ -22,13 +22,13 @@
 SmartPI is an advanced PI-based thermal control algorithm built around a first-order thermal model (1R1C) rather than a classic PID loop. It learns your room's heating capability, heat loss rate and dead time, then uses that model to compute a much more accurate heating command than fixed-time proportional controllers.
 
 - **1R1C Thermal Model**: Learns your room's heating gain, heat-loss rate, and reaction dead times from real observations — no manual tuning required
-- **Auto-Tuned PI Gains**: Computes Kp and Ki automatically from the learned time constant and dead time using IMC and heuristic rules
+- **Auto-Tuned PI Gains**: Computes Kp and Ki automatically from the learned time constant of the room and dead time using IMC and heuristic rules
 - **Model-Based Feed-Forward**: Estimates the steady-state power needed to hold the setpoint, ramped in progressively while the model is being learned
 - **Anticipation (heating and cooling)**: Reads the temperature the room is about to reach, from its slope and the time between a command and its effect, to lower the command early and limit the overshoot of slow emitters
 - **Safety-First Governance**: A regime-based matrix freezes or unlocks learning and gain adaptation depending on the current operating context
 - **Choice of the learning start**: bootstrap (hysteresis cycles at full power until the model is learned) or direct start (PI regulation from the first minute with light measurement pulses)
 - **Pausing the learning**: by service, by a disturbance entity (guests, fireplace, sun) or by a heating unavailable entity (boiler off, defrost); the regulation goes on with the model already learned
-- **Heating and cooling**: each mode keeps its own learned heating or cooling rate, dead time and emitter response
+- **Heating and cooling**: each mode keeps its own learned heating or cooling rate, dead time and emitter lag
 - **Calibration on request**: a few measurement pulses near the setpoint measure the room again and correct the learned model when it is clearly off; safe to call from an automation
 - **Valve Curve Linearization**: Translates SmartPI demand into a valve position adapted to the non-linear behavior of radiator TRVs
 - **Hot-water heating**: For hot-water radiators or a heated floor, regulates in power at a reference water temperature: with a water-temperature sensor whenever the supply water temperature varies (heating curve, or a boiler or tank whose water can drop), without a sensor for a heating curve only (Home Assistant 2026.11 or later)
