@@ -16,7 +16,6 @@ class ValveCurveParams:
     """Parameters of the two-slope valve characteristic in percent units."""
 
     min_valve: float
-    knee_demand: float
     knee_valve: float
     max_valve: float
 
@@ -24,9 +23,11 @@ class ValveCurveParams:
         """Reject parameters that would make the curve ambiguous."""
         if not (0.0 <= self.min_valve < self.knee_valve < self.max_valve <= 100.0):
             raise ValueError("invalid valve curve valve breakpoints")
-        if not (0.0 < self.knee_demand < 100.0):
-            raise ValueError("invalid valve curve demand breakpoint")
 
+
+# Demand (in percent) above which the valve opening rises from knee_valve to
+# max_valve. Fixed: it is not a user setting.
+VALVE_KNEE_DEMAND = 90.0
 
 # Versatile Thermostat applies valve positions in whole percents
 # (round(on_percent * 100) before the dpercent and period filters).
@@ -34,7 +35,6 @@ VALVE_POSITION_STEP = 0.01
 
 VALVE_CURVE_DEFAULTS = ValveCurveParams(
     min_valve=7.0,
-    knee_demand=80.0,
     knee_valve=15.0,
     max_valve=100.0,
 )
@@ -86,13 +86,13 @@ class TwoSlopeValveCurve:
         p = self._params
         if demand <= 0.0:
             return 0.0
-        if demand <= p.knee_demand:
-            valve = p.min_valve + (demand / p.knee_demand) * (
+        if demand <= VALVE_KNEE_DEMAND:
+            valve = p.min_valve + (demand / VALVE_KNEE_DEMAND) * (
                 p.knee_valve - p.min_valve
             )
         else:
             valve = p.knee_valve + (
-                (demand - p.knee_demand) / (100.0 - p.knee_demand)
+                (demand - VALVE_KNEE_DEMAND) / (100.0 - VALVE_KNEE_DEMAND)
             ) * (p.max_valve - p.knee_valve)
         return clamp_unit(valve / 100.0)
 
@@ -103,12 +103,12 @@ class TwoSlopeValveCurve:
         if valve < p.min_valve:
             return 0.0
         if valve <= p.knee_valve:
-            demand = (valve - p.min_valve) * p.knee_demand / (
+            demand = (valve - p.min_valve) * VALVE_KNEE_DEMAND / (
                 p.knee_valve - p.min_valve
             )
         else:
-            demand = p.knee_demand + (valve - p.knee_valve) * (
-                100.0 - p.knee_demand
+            demand = VALVE_KNEE_DEMAND + (valve - p.knee_valve) * (
+                100.0 - VALVE_KNEE_DEMAND
             ) / (p.max_valve - p.knee_valve)
         return clamp_unit(demand / 100.0)
 

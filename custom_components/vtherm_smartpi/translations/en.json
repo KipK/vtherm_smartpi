@@ -35,9 +35,8 @@
       "thermostat_valve_curve": {
         "title": "Valve curve",
         "data": {
-          "smart_pi_min_valve": "Minimum valve opening",
-          "smart_pi_knee_demand": "Demand at knee",
-          "smart_pi_knee_valve": "Valve opening at knee",
+          "smart_pi_min_valve": "Last cold opening",
+          "smart_pi_knee_valve": "Hot radiator opening",
           "smart_pi_max_valve": "Maximum valve opening"
         }
       },
@@ -57,10 +56,9 @@
       }
     },
     "error": {
-      "invalid_valve_curve": "The valve curve must satisfy minimum opening < knee opening < maximum opening.",
-      "valve_min_not_below_knee": "The minimum valve opening must be lower than the valve opening at knee.",
-      "valve_knee_not_below_max": "The valve opening at knee must be lower than the maximum valve opening.",
-      "knee_demand_out_of_range": "The demand at knee must be strictly between 0 and 100 %.",
+      "invalid_valve_curve": "The valve curve must satisfy last cold opening < hot radiator opening < maximum opening.",
+      "valve_min_not_below_knee": "The last cold opening must be lower than the hot radiator opening.",
+      "valve_knee_not_below_max": "The hot radiator opening must be lower than the maximum valve opening.",
       "invalid_entity": "The selected entity is not a valid thermostat."
     },
     "abort": {
@@ -96,9 +94,8 @@
       "valve_curve": {
         "title": "Valve curve",
         "data": {
-          "smart_pi_min_valve": "Minimum valve opening",
-          "smart_pi_knee_demand": "Demand at knee",
-          "smart_pi_knee_valve": "Valve opening at knee",
+          "smart_pi_min_valve": "Last cold opening",
+          "smart_pi_knee_valve": "Hot radiator opening",
           "smart_pi_max_valve": "Maximum valve opening"
         }
       },
@@ -118,10 +115,9 @@
       }
     },
     "error": {
-      "invalid_valve_curve": "The valve curve must satisfy minimum opening < knee opening < maximum opening.",
-      "valve_min_not_below_knee": "The minimum valve opening must be lower than the valve opening at knee.",
-      "valve_knee_not_below_max": "The valve opening at knee must be lower than the maximum valve opening.",
-      "knee_demand_out_of_range": "The demand at knee must be strictly between 0 and 100 %."
+      "invalid_valve_curve": "The valve curve must satisfy last cold opening < hot radiator opening < maximum opening.",
+      "valve_min_not_below_knee": "The last cold opening must be lower than the hot radiator opening.",
+      "valve_knee_not_below_max": "The hot radiator opening must be lower than the maximum valve opening."
     }
   },
   "selector": {
@@ -182,7 +178,7 @@
     },
     "opening_remap": {
       "title": "SmartPI valve linearization conflicts with the opening settings of {name}",
-      "description": "The thermostat {name} uses the SmartPI valve linearization, but its Versatile Thermostat opening settings (\"Opening threshold degree\", \"Min opening degrees\", \"Max opening degrees\" or \"Max closing degree\") remap the opening before it reaches the valve. SmartPI inverts its valve curve on a value that is no longer the physical valve opening, so its model is learned on a wrong command.\n\nTo fix it, either disable the valve linearization in the SmartPI settings of {name}, or restore the default Versatile Thermostat opening settings (threshold 0, minimum 0, maximum 100, max closing 100) only if your device allows it. With direct valve control in over_climate mode, the regulation threshold also raises the opening threshold. If your device requires a non-zero threshold, keep it and disable the SmartPI valve linearization. If the radiator only starts heating above a given opening and your device allows the default Versatile Thermostat opening settings, set that opening as \"Minimum valve opening\" in the SmartPI valve curve."
+      "description": "The thermostat {name} uses the SmartPI valve linearization, but its Versatile Thermostat opening settings (\"Opening threshold degree\", \"Min opening degrees\", \"Max opening degrees\" or \"Max closing degree\") remap the opening before it reaches the valve. SmartPI inverts its valve curve on a value that is no longer the physical valve opening, so its model is learned on a wrong command.\n\nTo fix it, either disable the valve linearization in the SmartPI settings of {name}, or restore the default Versatile Thermostat opening settings (threshold 0, minimum 0, maximum 100, max closing 100) only if your device allows it. With direct valve control in over_climate mode, the regulation threshold also raises the opening threshold. If your device requires a non-zero threshold, keep it and disable the SmartPI valve linearization. If the radiator only starts heating above a given opening and your device allows the default Versatile Thermostat opening settings, set the last opening at which it stays cold as \"Last cold opening\" in the SmartPI valve curve."
     },
     "calibration_report": {
       "title": "SmartPI calibration of {name}",

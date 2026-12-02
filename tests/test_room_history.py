@@ -372,7 +372,7 @@ def _valve_algo(curve: bool) -> SmartPI:
     return algo
 
 
-@pytest.mark.parametrize(("curve", "opening", "expected"), [(False, 0.15, 0.15), (True, 0.15, 0.8)])
+@pytest.mark.parametrize(("curve", "opening", "expected"), [(False, 0.15, 0.15), (True, 0.15, 0.9)])
 def test_smartpi_records_the_heat_equivalent_valve_power(valve_supported, curve: bool, opening: float,
                                                         expected: float) -> None:
     """The recorded level is the applied opening through the inverse valve curve."""

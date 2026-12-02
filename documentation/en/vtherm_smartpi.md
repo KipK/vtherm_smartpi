@@ -145,7 +145,10 @@ The exact values depend on the valve, the valve body, radiator balancing and the
 
 ### What linearization does
 
-Valve curve linearization translates the SmartPI demand into a valve position.
+Valve curve linearization translates the SmartPI demand into a valve position. It works from two openings that you can find on the radiator:
+
+- the **last cold opening**: the largest opening at which the radiator stays cold;
+- the **hot radiator opening**: the opening from which the radiator is hot over its whole surface. Opening the valve further then adds only little heat.
 
 SmartPI still works with a simple heating demand:
 
@@ -153,16 +156,15 @@ SmartPI still works with a simple heating demand:
 - `50%` means medium demand,
 - `100%` means maximum demand.
 
-Linearization then transforms that demand into a valve opening better suited to the real radiator behavior. The goal is to use the small area where the valve really changes the flow more precisely, instead of sending the raw demand directly to the valve.
+Linearization then transforms that demand into a valve opening, based on these two openings:
 
-Simplified example:
+| SmartPI demand    | Opening sent to the valve                                              |
+| ----------------- | ---------------------------------------------------------------------- |
+| `0%`              | `0%` (valve closed)                                                    |
+| from `0%` to `90%` | in a straight line, from the last cold opening to the hot radiator opening |
+| from `90%` to `100%` | from the hot radiator opening to the maximum valve opening           |
 
-| SmartPI demand | Opening sent to the valve         |
-| -------------- | --------------------------------- |
-| `0%`           | `0%`                              |
-| low demand     | around the useful minimum opening |
-| `80%`          | around the knee opening           |
-| `100%`         | allowed maximum opening           |
+Almost the whole demand range is thus used in the small area where the valve really changes the heat output of the radiator, instead of sending the raw demand directly to the valve.
 
 This correction does not replace SmartPI learning. It only helps SmartPI speak more naturally to a non-linear valve.
 
@@ -173,34 +175,33 @@ Enable this option if:
 - your VTherm thermostat is a valve thermostat,
 - SmartPI directly drives a valve opening,
 - the radiator seems to go quickly from cold to very hot with only a few percent of opening,
-- small command changes create reactions that are too strong or too irregular.
+- small command changes cause reactions that are too strong or too irregular.
 
 The option is offered only for thermostats that expose a valve command.
 
 ### Choosing the values
 
-Default values give a reasonable starting point. Adjust them only if you have observed the behavior of your radiator.
+| Parameter                | What it means                                                                                 | Starting value |
+| ------------------------ | --------------------------------------------------------------------------------------------- | -------------- |
+| **Last cold opening**    | Largest opening at which the radiator stays cold.                                             | `7%`           |
+| **Hot radiator opening** | Opening from which the radiator is hot over its whole surface.                                | `15%`          |
+| **Maximum valve opening** | Optional limit on the opening, for example if the radiator is noisy at full opening.         | `100%`         |
 
-| Parameter                 | What it means                                                             | Starting value |
-| ------------------------- | ------------------------------------------------------------------------- | -------------- |
-| **Minimum valve opening** | First opening where the radiator really starts heating.                   | `7%`           |
-| **Demand at knee**        | SmartPI demand where the valve is considered to reach its high-flow area. | `80%`          |
-| **Valve opening at knee** | Physical valve position at that demand.                                   | `15%`          |
-| **Maximum valve opening** | Maximum allowed opening.                                                  | `100%`         |
+The default values are a reasonable starting point: measuring them is optional. Measuring refines the setting for a radiator whose valve starts heating noticeably earlier or later. A reading error of `1` or `2%` has no notable effect.
 
-To find the minimum opening, the simplest method is to observe the radiator:
+To measure the two openings:
 
-1. Let the radiator cool down.
-2. Start a heating demand.
-3. Increase the valve opening slowly, in small steps.
-4. Wait at least one minute between attempts.
-5. Note the first value where the pipe or radiator really starts warming up.
+1. While measuring, set the valve opening yourself, without the thermostat changing it (for example with the valve head's opening entity in Home Assistant).
+2. Start from a cold radiator, with hot water available at the supply of the circuit.
+3. Start from a closed valve and open it in steps of `1%`, waiting a few minutes between two steps.
+4. After each step, touch the supply pipe on the radiator side, just after the valve. The **last cold opening** is the last opening at which this pipe stays cold, that is, the one just before the first step where it turns lukewarm.
+5. Keep opening the valve in steps of `1%`, letting the radiator heat fully before each new step. The **hot radiator opening** is the first opening at which the radiator is hot over its whole surface, down to the bottom.
 
-The values only need to satisfy minimum opening < knee opening < maximum opening, with a demand at knee strictly between `0%` and `100%`. Otherwise the form shows the field to correct.
+Repeat the measurement after adjusting the radiator's lockshield valve, or after recalibrating or replacing the valve head: both openings change with them.
 
-If you do not want to test carefully, keep the defaults. If your valve reacts very quickly, a knee opening around `20%` to `25%` can be a reasonable trial. If the radiator becomes noisy at full opening, lower the maximum opening.
+The values must respect last cold opening < hot radiator opening < maximum valve opening. Otherwise, the form shows the field to correct.
 
-After changing a value, let SmartPI run for several cycles before judging the result. One heating cycle is not always enough to conclude.
+After a change, let SmartPI run for several cycles before judging the result. One heating cycle is not always enough to conclude.
 
 ### Versatile Thermostat valve settings
 
@@ -220,7 +221,7 @@ The integer rounding of the valve position (`1%` steps) always applies. A regula
 
 SmartPI checks these settings when the thermostat starts and raises a warning in Home Assistant **Settings > Repairs** when the regulation threshold is `1` or more, the regulation minimum period is above `0`, or an opening remap is active while the valve linearization is enabled. A filtering or delay warning can remain when the device requires these settings; it does not, by itself, establish a learning failure. The warnings are checked again at the next thermostat start. The checked values and the issue codes (`dpercent_filter`, `period_filter`, `opening_remap`) are also published under `live.valve` in the [diagnostics](diagnostics.md).
 
-The regulation threshold and regulation minimum period are configured in the **Underlyings** menu of the Versatile Thermostat settings. Set them to `0` only if the device allows it. If the radiator only starts heating above a given opening and your device allows the default VT opening settings, set that opening as **Minimum valve opening** in the SmartPI valve curve. If you need to keep a VT opening remap, disable the SmartPI valve linearization.
+The regulation threshold and regulation minimum period are configured in the **Underlyings** menu of the Versatile Thermostat settings. Set them to `0` only if the device allows it. If the radiator only starts heating above a given opening and your device allows the default VT opening settings, set the last opening where it stays cold as **Last cold opening** in the SmartPI valve curve. If you need to keep a VT opening remap, disable the SmartPI valve linearization.
 
 ## Hot-water heating
 
@@ -616,9 +617,8 @@ These values come from simulations of each installation type. A cycle within one
 | **Hysteresis off** | Stop threshold during bootstrap learning: heating stops at setpoint + threshold in HEAT, cooling stops at setpoint − threshold in COOL. Bootstrap start only. | `0.5°C`       |
 | **Record full diagnostics (debug)** | Records the complete live diagnostic payload for historical analysis.                             | `disabled`    |
 | **Enable valve curve linearization** | Adapts SmartPI demand to non-linear radiator valves.                                              | `disabled`    |
-| **Minimum valve opening**      | First useful opening when linearization is enabled.                                               | `7%`          |
-| **Demand at knee**             | SmartPI demand corresponding to the valve slope change.                                           | `80%`         |
-| **Valve opening at knee**      | Physical valve opening at the slope change.                                                       | `15%`         |
+| **Last cold opening**          | Largest opening at which the radiator stays cold, when linearization is enabled.                  | `7%`          |
+| **Hot radiator opening**       | Opening from which the radiator is hot over its whole surface.                                    | `15%`         |
 | **Maximum valve opening**      | Maximum allowed opening when linearization is enabled.                                            | `100%`        |
 | **Hot-water heating** | Per-thermostat only. For a hot-water emitter whose supply water temperature varies (heating curve, or a fixed-temperature supply with a water-temperature sensor): opens the screen **Boiler / supply water** (emitter type, optional water-temperature sensor). See [Hot-water heating](#hot-water-heating). | `disabled` |
 | **Disturbance entity (optional)** | Per-thermostat only. A `binary_sensor` or `input_boolean` that is on while an unmeasured gain or loss disturbs the room: the learning pauses. See [Pausing the learning](#pausing-the-learning). | none |

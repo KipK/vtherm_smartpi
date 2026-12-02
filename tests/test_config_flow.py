@@ -12,7 +12,6 @@ import voluptuous as vol
 from custom_components.vtherm_smartpi.const import (
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
-    CONF_SMART_PI_KNEE_DEMAND,
     CONF_SMART_PI_KNEE_VALVE,
     CONF_SMART_PI_LEARNING_START,
     CONF_SMART_PI_MAX_VALVE,
@@ -245,12 +244,16 @@ async def test_thermostat_flow_shows_valve_curve_step_for_valve(hass) -> None:
 
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "thermostat_valve_curve"
+    assert _schema_keys(result["data_schema"]) == {
+        CONF_SMART_PI_MIN_VALVE,
+        CONF_SMART_PI_KNEE_VALVE,
+        CONF_SMART_PI_MAX_VALVE,
+    }
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
             CONF_SMART_PI_MIN_VALVE: 15.0,
-            CONF_SMART_PI_KNEE_DEMAND: 80.0,
             CONF_SMART_PI_KNEE_VALVE: 15.0,
             CONF_SMART_PI_MAX_VALVE: 100.0,
         },
@@ -263,7 +266,6 @@ async def test_thermostat_flow_shows_valve_curve_step_for_valve(hass) -> None:
         result["flow_id"],
         {
             CONF_SMART_PI_MIN_VALVE: 7.0,
-            CONF_SMART_PI_KNEE_DEMAND: 80.0,
             CONF_SMART_PI_KNEE_VALVE: 15.0,
             CONF_SMART_PI_MAX_VALVE: 100.0,
         },
@@ -273,11 +275,10 @@ async def test_thermostat_flow_shows_valve_curve_step_for_valve(hass) -> None:
     assert result["data"][CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION] is True
 
 
-def _valve_curve(min_valve, knee_demand, knee_valve, max_valve) -> dict[str, float]:
+def _valve_curve(min_valve, knee_valve, max_valve) -> dict[str, float]:
     """Return a valve curve form payload."""
     return {
         CONF_SMART_PI_MIN_VALVE: min_valve,
-        CONF_SMART_PI_KNEE_DEMAND: knee_demand,
         CONF_SMART_PI_KNEE_VALVE: knee_valve,
         CONF_SMART_PI_MAX_VALVE: max_valve,
     }
@@ -286,9 +287,24 @@ def _valve_curve(min_valve, knee_demand, knee_valve, max_valve) -> dict[str, flo
 def test_valve_curve_schema_accepts_high_minimum_opening() -> None:
     """A valve that only heats above a high opening must be configurable."""
     schema = build_valve_curve_schema(DEFAULT_OPTIONS)
-    payload = _valve_curve(28.0, 80.0, 35.0, 100.0)
+    payload = _valve_curve(28.0, 35.0, 100.0)
 
     assert schema(payload) == payload
+    assert _validate_valve_curve_config(payload) == {}
+
+
+def test_valve_curve_form_has_no_demand_breakpoint() -> None:
+    """The valve curve form offers the three openings and no demand breakpoint."""
+    keys = _schema_keys(build_valve_curve_schema(DEFAULT_OPTIONS))
+
+    assert keys == {CONF_SMART_PI_MIN_VALVE, CONF_SMART_PI_KNEE_VALVE, CONF_SMART_PI_MAX_VALVE}
+    assert "smart_pi_knee_demand" not in DEFAULT_OPTIONS
+
+
+def test_valve_curve_validation_ignores_a_saved_demand_breakpoint() -> None:
+    """A value saved by an earlier version neither fails nor changes the validation."""
+    payload = {**_valve_curve(7.0, 15.0, 100.0), "smart_pi_knee_demand": 0.0}
+
     assert _validate_valve_curve_config(payload) == {}
 
 
@@ -296,7 +312,6 @@ def test_valve_curve_schema_accepts_high_minimum_opening() -> None:
     "field",
     [
         CONF_SMART_PI_MIN_VALVE,
-        CONF_SMART_PI_KNEE_DEMAND,
         CONF_SMART_PI_KNEE_VALVE,
         CONF_SMART_PI_MAX_VALVE,
     ],
@@ -305,7 +320,7 @@ def test_valve_curve_schema_accepts_high_minimum_opening() -> None:
 def test_valve_curve_schema_rejects_values_outside_percent_range(field, value) -> None:
     """Each valve curve value must stay a percentage."""
     schema = build_valve_curve_schema(DEFAULT_OPTIONS)
-    payload = _valve_curve(7.0, 80.0, 15.0, 100.0)
+    payload = _valve_curve(7.0, 15.0, 100.0)
     payload[field] = value
 
     with pytest.raises(vol.Invalid):
@@ -316,27 +331,18 @@ def test_valve_curve_schema_rejects_values_outside_percent_range(field, value) -
     ("payload", "expected"),
     [
         (
-            _valve_curve(35.0, 80.0, 35.0, 100.0),
+            _valve_curve(35.0, 35.0, 100.0),
             {CONF_SMART_PI_MIN_VALVE: "valve_min_not_below_knee"},
         ),
         (
-            _valve_curve(7.0, 80.0, 60.0, 60.0),
+            _valve_curve(7.0, 60.0, 60.0),
             {CONF_SMART_PI_KNEE_VALVE: "valve_knee_not_below_max"},
         ),
         (
-            _valve_curve(7.0, 0.0, 15.0, 100.0),
-            {CONF_SMART_PI_KNEE_DEMAND: "knee_demand_out_of_range"},
-        ),
-        (
-            _valve_curve(7.0, 100.0, 15.0, 100.0),
-            {CONF_SMART_PI_KNEE_DEMAND: "knee_demand_out_of_range"},
-        ),
-        (
-            _valve_curve(50.0, 100.0, 40.0, 30.0),
+            _valve_curve(50.0, 40.0, 30.0),
             {
                 CONF_SMART_PI_MIN_VALVE: "valve_min_not_below_knee",
                 CONF_SMART_PI_KNEE_VALVE: "valve_knee_not_below_max",
-                CONF_SMART_PI_KNEE_DEMAND: "knee_demand_out_of_range",
             },
         ),
     ],
@@ -523,7 +529,7 @@ async def test_the_water_step_follows_the_valve_curve_step(hass) -> None:
         settings["flow_id"], {CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION: True, CONF_SMART_PI_WATER_CURVE: True}
     )
     assert valve["step_id"] == "thermostat_valve_curve"
-    water = await hass.config_entries.flow.async_configure(valve["flow_id"], _valve_curve(7.0, 80.0, 15.0, 100.0))
+    water = await hass.config_entries.flow.async_configure(valve["flow_id"], _valve_curve(7.0, 15.0, 100.0))
     assert water["step_id"] == "thermostat_water_curve"
     done = await hass.config_entries.flow.async_configure(water["flow_id"], {})
     assert done["type"] == FlowResultType.CREATE_ENTRY

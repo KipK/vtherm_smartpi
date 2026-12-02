@@ -41,7 +41,7 @@ from .test_smartpi_calibration import TARGET, T_EXT, _learned, _Room, clock  # n
 SENSOR = "sensor.water_supply"
 ROOM = 20.0
 CYCLE_S = 600.0
-CURVE = TwoSlopeValveCurve(ValveCurveParams(min_valve=7.0, knee_demand=80.0, knee_valve=15.0, max_valve=100.0))
+CURVE = TwoSlopeValveCurve(ValveCurveParams(min_valve=7.0, knee_valve=15.0, max_valve=100.0))
 
 
 class _States:

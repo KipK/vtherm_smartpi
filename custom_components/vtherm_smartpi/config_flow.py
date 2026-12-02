@@ -22,7 +22,6 @@ from .const import (
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
     CONF_SMART_PI_HYSTERESIS_OFF,
     CONF_SMART_PI_HYSTERESIS_ON,
-    CONF_SMART_PI_KNEE_DEMAND,
     CONF_SMART_PI_KNEE_VALVE,
     CONF_SMART_PI_LEARNING_START,
     CONF_SMART_PI_MAX_VALVE,
@@ -45,7 +44,6 @@ from .const import (
 ERROR_INVALID_VALVE_CURVE = "invalid_valve_curve"
 ERROR_VALVE_MIN_NOT_BELOW_KNEE = "valve_min_not_below_knee"
 ERROR_VALVE_KNEE_NOT_BELOW_MAX = "valve_knee_not_below_max"
-ERROR_KNEE_DEMAND_OUT_OF_RANGE = "knee_demand_out_of_range"
 THERMOSTAT_TYPE_VALVE = "thermostat_over_valve"
 THERMOSTAT_TYPE_CLIMATE = "thermostat_over_climate"
 AUTO_REGULATION_VALVE = "auto_regulation_valve"
@@ -175,17 +173,6 @@ def build_valve_curve_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_SMART_PI_MIN_VALVE,
                 default=defaults[CONF_SMART_PI_MIN_VALVE],
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0,
-                    max=100,
-                    step=1,
-                    mode=selector.NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Optional(
-                CONF_SMART_PI_KNEE_DEMAND,
-                default=defaults[CONF_SMART_PI_KNEE_DEMAND],
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=0,
@@ -346,7 +333,6 @@ def _validate_valve_curve_config(config: dict[str, Any]) -> dict[str, str]:
     """Validate cross-field valve curve constraints."""
     try:
         min_valve = float(config[CONF_SMART_PI_MIN_VALVE])
-        knee_demand = float(config[CONF_SMART_PI_KNEE_DEMAND])
         knee_valve = float(config[CONF_SMART_PI_KNEE_VALVE])
         max_valve = float(config[CONF_SMART_PI_MAX_VALVE])
     except (KeyError, TypeError, ValueError):
@@ -358,8 +344,6 @@ def _validate_valve_curve_config(config: dict[str, Any]) -> dict[str, str]:
         errors[CONF_SMART_PI_MIN_VALVE] = ERROR_VALVE_MIN_NOT_BELOW_KNEE
     if not knee_valve < max_valve <= 100.0:
         errors[CONF_SMART_PI_KNEE_VALVE] = ERROR_VALVE_KNEE_NOT_BELOW_MAX
-    if not 0.0 < knee_demand < 100.0:
-        errors[CONF_SMART_PI_KNEE_DEMAND] = ERROR_KNEE_DEMAND_OUT_OF_RANGE
     return errors
 
 

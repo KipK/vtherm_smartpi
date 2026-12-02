@@ -240,7 +240,7 @@ def test_published_valve_subtree():
         name="valve subtree",
         enable_valve_linearization=True,
         valve_curve_params=ValveCurveParams(
-            min_valve=7.0, knee_demand=80.0, knee_valve=15.0, max_valve=100.0
+            min_valve=7.0, knee_valve=15.0, max_valve=100.0
         ),
     )
     assert algo.get_published_diagnostics()["valve"] is None
@@ -254,8 +254,8 @@ def test_published_valve_subtree():
     algo._committed_on_percent = 0.5
     valve = algo.get_published_diagnostics()["valve"]
 
-    # Below the knee: 80 demand points over 8 valve points.
-    assert valve["quantization_step_linear_percent"] == 10.0
+    # Below the knee: 90 demand points over 8 valve points.
+    assert valve["quantization_step_linear_percent"] == 11.25
     assert valve["issues"] == []
 
     algo._committed_on_percent = 0.0

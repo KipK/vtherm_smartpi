@@ -102,6 +102,7 @@ async def test_handler_sends_linearized_valve_command(
         {
             "smart_pi_enable_valve_linearization": True,
             "smart_pi_min_valve": 7.0,
+            # Saved by an earlier version: the curve ignores it.
             "smart_pi_knee_demand": 80.0,
             "smart_pi_knee_valve": 15.0,
             "smart_pi_max_valve": 100.0,
@@ -128,7 +129,10 @@ async def test_handler_sends_linearized_valve_command(
         await handler.control_heating(timestamp=None)
 
     thermostat.cycle_scheduler.start_cycle.assert_awaited_once()
-    assert thermostat.cycle_scheduler.start_cycle.await_args.args[1] == pytest.approx(0.15)
+    # 80 % demand is below the 90 % knee: 7 + 0.8 / 0.9 * (15 - 7) = 14.11 %.
+    assert thermostat.cycle_scheduler.start_cycle.await_args.args[1] == pytest.approx(
+        0.07 + 0.8 / 0.9 * 0.08
+    )
 
 
 @pytest.mark.asyncio
@@ -219,9 +223,9 @@ async def test_valve_feedback_is_projected_to_linear_state() -> None:
     await algo.on_cycle_started(0.0, 0.0, 0.15, "heat")
 
     assert algo.committed_on_percent == pytest.approx(0.15)
-    assert algo.linear_committed_on_percent == pytest.approx(0.8)
-    assert algo.u_prev == pytest.approx(0.8)
-    assert algo._last_u_applied == pytest.approx(0.8)
+    assert algo.linear_committed_on_percent == pytest.approx(0.9)
+    assert algo.u_prev == pytest.approx(0.9)
+    assert algo._last_u_applied == pytest.approx(0.9)
 
 
 @pytest.mark.asyncio

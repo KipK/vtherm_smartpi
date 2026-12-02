@@ -153,16 +153,18 @@ SmartPI continue de raisonner en demande de chauffe simple :
 - `50%` signifie une demande moyenne,
 - `100%` signifie une demande maximale.
 
-La linéarisation transforme ensuite cette demande en ouverture de vanne plus adaptée au comportement réel du radiateur. L'objectif est d'utiliser plus finement la petite zone où la vanne change réellement le débit, au lieu d'envoyer directement la demande brute à la vanne.
+La linéarisation transforme ensuite cette demande en ouverture de vanne à partir de deux ouvertures que l'on peut repérer sur le radiateur :
 
-Exemple simplifié :
+- la **dernière ouverture froide** : la plus grande ouverture à laquelle le radiateur reste froid ;
+- l'**ouverture radiateur chaud** : l'ouverture à partir de laquelle le radiateur est chaud sur toute sa surface. Ouvrir davantage n'ajoute ensuite que peu de chaleur.
 
-| Demande SmartPI | Ouverture envoyée à la vanne         |
-| --------------- | ------------------------------------ |
-| `0%`            | `0%`                                 |
-| faible demande  | autour de l'ouverture minimale utile |
-| `80%`           | autour de l'ouverture au coude       |
-| `100%`          | ouverture maximale autorisée         |
+| Demande SmartPI       | Ouverture envoyée à la vanne                                                  |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `0%`                  | `0%` (vanne fermée)                                                           |
+| de `0%` à `90%`       | en ligne droite, de la dernière ouverture froide à l'ouverture radiateur chaud |
+| de `90%` à `100%`     | de l'ouverture radiateur chaud à l'ouverture maximale de vanne                 |
+
+Presque toute la plage de demande est ainsi utilisée dans la petite zone où la vanne change réellement la chaleur du radiateur, au lieu d'envoyer directement la demande brute à la vanne.
 
 Cette correction ne remplace pas l'apprentissage SmartPI. Elle aide seulement SmartPI à parler plus naturellement à une vanne non linéaire.
 
@@ -179,26 +181,25 @@ L'option est proposée uniquement pour les thermostats qui exposent une commande
 
 ### Choisir les valeurs
 
-Les valeurs par défaut donnent un point de départ raisonnable. Ajustez-les seulement si vous avez observé le comportement de votre radiateur.
+| Paramètre                       | À quoi il sert                                                                                | Valeur de départ |
+| ------------------------------- | --------------------------------------------------------------------------------------------- | ---------------- |
+| **Dernière ouverture froide**   | Plus grande ouverture à laquelle le radiateur reste froid.                                    | `7%`             |
+| **Ouverture radiateur chaud**   | Ouverture à partir de laquelle le radiateur est chaud sur toute sa surface.                   | `15%`            |
+| **Ouverture maximale de vanne** | Limite facultative de l'ouverture, par exemple si le radiateur est bruyant à pleine ouverture. | `100%`           |
 
-| Paramètre                       | À quoi il sert                                                                                     | Valeur de départ |
-| ------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------- |
-| **Ouverture minimale de vanne** | Première ouverture où le radiateur commence réellement à chauffer.                                 | `7%`             |
-| **Demande au coude**            | Demande SmartPI à partir de laquelle on considère que la vanne arrive dans sa zone de débit élevé. | `80%`            |
-| **Ouverture de vanne au coude** | Position physique de la vanne à cette demande.                                                     | `15%`            |
-| **Ouverture maximale de vanne** | Ouverture maximale autorisée.                                                                      | `100%`           |
+Les valeurs par défaut conviennent comme point de départ : la mesure est facultative. Elle affine le réglage d'un radiateur dont la vanne commence à chauffer nettement plus tôt ou plus tard. Une erreur de lecture de `1` ou `2%` n'a pas de conséquence notable.
 
-Pour trouver l'ouverture minimale, le plus simple est d'observer le radiateur :
+Pour mesurer les deux ouvertures :
 
-1. Laissez le radiateur refroidir.
-2. Lancez une demande de chauffe.
-3. Augmentez doucement l'ouverture de la vanne, par petits pas.
-4. Attendez au moins une minute entre deux essais.
-5. Notez la première valeur où le tuyau ou le radiateur commence vraiment à chauffer.
+1. Pendant la mesure, réglez l'ouverture de la vanne vous-même, sans que le thermostat ne la modifie (par exemple avec l'entité d'ouverture de la tête dans Home Assistant).
+2. Partez d'un radiateur froid, avec de l'eau chaude disponible au départ du circuit.
+3. Partez de la vanne fermée et ouvrez-la par pas de `1%`, en attendant quelques minutes entre deux pas.
+4. Après chaque pas, touchez le tuyau d'arrivée côté radiateur, juste après la vanne. La **dernière ouverture froide** est la dernière ouverture à laquelle ce tuyau reste froid, c'est-à-dire celle qui précède le premier pas où il tiédit.
+5. Continuez à ouvrir par pas de `1%`, en laissant au radiateur le temps de chauffer entièrement avant chaque nouveau pas. L'**ouverture radiateur chaud** est la première ouverture à laquelle le radiateur est chaud sur toute sa surface, jusqu'en bas.
 
-Les valeurs doivent seulement respecter ouverture minimale < ouverture au coude < ouverture maximale, avec une demande au coude strictement comprise entre `0%` et `100%`. Sinon, le formulaire indique le champ à corriger.
+Refaites la mesure après un réglage du té de réglage du radiateur, ou après un recalibrage ou un remplacement de la tête : ces deux ouvertures changent avec eux.
 
-Si vous n'avez pas envie de tester finement, gardez les valeurs par défaut. Si votre vanne semble très rapide, une ouverture au coude autour de `20%` à `25%` peut être un essai raisonnable. Si le radiateur devient bruyant à pleine ouverture, baissez l'ouverture maximale.
+Les valeurs doivent respecter dernière ouverture froide < ouverture radiateur chaud < ouverture maximale de vanne. Sinon, le formulaire indique le champ à corriger.
 
 Après un changement, laissez SmartPI fonctionner plusieurs cycles avant de juger le résultat. Une seule chauffe ne suffit pas toujours à conclure.
 
@@ -220,7 +221,7 @@ L'arrondi entier de la position de la vanne (pas de `1%`) s'applique toujours. U
 
 SmartPI vérifie ces réglages au démarrage du thermostat et affiche, dans Home Assistant **Paramètres > Réparations**, un avertissement lorsque le seuil de régulation vaut `1` ou plus, la période minimale de régulation est supérieure à `0`, ou une transformation de l'ouverture est active alors que la linéarisation de vanne est activée. Un avertissement de filtrage ou de retard peut rester affiché lorsque le matériel impose ces réglages ; il ne prouve pas, à lui seul, un échec de l'apprentissage. Les avertissements sont réévalués au démarrage suivant du thermostat. Les valeurs contrôlées et les codes de problème (`dpercent_filter`, `period_filter`, `opening_remap`) sont aussi publiés sous `live.valve` dans les [diagnostics](./diagnostics.md).
 
-Le seuil de régulation et la période minimale de régulation se configurent dans le menu **Sous-jacents** des réglages de Versatile Thermostat. Réglez-les à `0` uniquement si le matériel le permet. Si le radiateur ne commence à chauffer qu'au-delà d'une certaine ouverture et que votre matériel permet les réglages d'ouverture VT par défaut, réglez cette ouverture dans **Ouverture minimale de vanne** de la courbe de vanne SmartPI. Si vous devez conserver une transformation d'ouverture VT, désactivez la linéarisation de vanne SmartPI.
+Le seuil de régulation et la période minimale de régulation se configurent dans le menu **Sous-jacents** des réglages de Versatile Thermostat. Réglez-les à `0` uniquement si le matériel le permet. Si le radiateur ne commence à chauffer qu'au-delà d'une certaine ouverture et que votre matériel permet les réglages d'ouverture VT par défaut, réglez la dernière ouverture où il reste froid dans **Dernière ouverture froide** de la courbe de vanne SmartPI. Si vous devez conserver une transformation d'ouverture VT, désactivez la linéarisation de vanne SmartPI.
 
 ## Chauffage à eau chaude
 
@@ -607,9 +608,8 @@ Ces valeurs viennent de simulations de chaque type d'installation. Un cycle à u
 | **Hystérésis arrêt**                 | Seuil d'arrêt pendant le bootstrap : le chauffage s'arrête à consigne + seuil en HEAT, le refroidissement s'arrête à consigne − seuil en COOL. Démarrage par amorçage uniquement. | `0.5°C`           |
 | **Enregistrer les diagnostics complets (debug)** | Enregistre les diagnostics live complets pour l'analyse historique.                                    | `désactivé`       |
 | **Activer la linéarisation de courbe de vanne** | Adapte la demande SmartPI aux vannes de radiateur non linéaires.                                       | `désactivé`       |
-| **Ouverture minimale de vanne**      | Première ouverture utile lorsque la linéarisation est activée.                                         | `7%`              |
-| **Demande au coude**                 | Demande SmartPI correspondant au changement de pente de la vanne.                                      | `80%`             |
-| **Ouverture de vanne au coude**      | Ouverture physique de la vanne au changement de pente.                                                 | `15%`             |
+| **Dernière ouverture froide**        | Plus grande ouverture à laquelle le radiateur reste froid, lorsque la linéarisation est activée.       | `7%`              |
+| **Ouverture radiateur chaud**        | Ouverture à partir de laquelle le radiateur est chaud sur toute sa surface.                            | `15%`             |
 | **Ouverture maximale de vanne**      | Ouverture maximale autorisée lorsque la linéarisation est activée.                                     | `100%`            |
 | **Chauffage à eau chaude** | Par thermostat uniquement. Pour un émetteur à eau chaude dont la température de l'eau de départ varie (loi d'eau, ou départ à température fixe avec une sonde de température d'eau) : ouvre l'écran **Chaudière / eau de départ** (type d'émetteur, sonde de température d'eau facultative). Voir [Chauffage à eau chaude](#chauffage-à-eau-chaude). | `désactivé` |
 | **Entité de perturbation (facultative)** | Par thermostat uniquement. Un `binary_sensor` ou un `input_boolean` à `on` pendant qu'un apport ou une perte de chaleur non mesuré perturbe la pièce : l'apprentissage est suspendu. Voir [Suspendre l'apprentissage](#suspendre-lapprentissage). | aucune |

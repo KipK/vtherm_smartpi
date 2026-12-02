@@ -35,9 +35,8 @@
       "thermostat_valve_curve": {
         "title": "Courbe de vanne",
         "data": {
-          "smart_pi_min_valve": "Ouverture minimale de vanne",
-          "smart_pi_knee_demand": "Demande au coude",
-          "smart_pi_knee_valve": "Ouverture de vanne au coude",
+          "smart_pi_min_valve": "Dernière ouverture froide",
+          "smart_pi_knee_valve": "Ouverture radiateur chaud",
           "smart_pi_max_valve": "Ouverture maximale de vanne"
         }
       },
@@ -57,10 +56,9 @@
       }
     },
     "error": {
-      "invalid_valve_curve": "La courbe de vanne doit respecter ouverture minimale < ouverture au coude < ouverture maximale.",
-      "valve_min_not_below_knee": "L'ouverture minimale de vanne doit être inférieure à l'ouverture de vanne au coude.",
-      "valve_knee_not_below_max": "L'ouverture de vanne au coude doit être inférieure à l'ouverture maximale de vanne.",
-      "knee_demand_out_of_range": "La demande au coude doit être strictement comprise entre 0 et 100 %.",
+      "invalid_valve_curve": "La courbe de vanne doit respecter dernière ouverture froide < ouverture radiateur chaud < ouverture maximale.",
+      "valve_min_not_below_knee": "La dernière ouverture froide doit être inférieure à l'ouverture radiateur chaud.",
+      "valve_knee_not_below_max": "L'ouverture radiateur chaud doit être inférieure à l'ouverture maximale de vanne.",
       "invalid_entity": "L'entité sélectionnée n'est pas un thermostat valide."
     },
     "abort": {
@@ -96,9 +94,8 @@
       "valve_curve": {
         "title": "Courbe de vanne",
         "data": {
-          "smart_pi_min_valve": "Ouverture minimale de vanne",
-          "smart_pi_knee_demand": "Demande au coude",
-          "smart_pi_knee_valve": "Ouverture de vanne au coude",
+          "smart_pi_min_valve": "Dernière ouverture froide",
+          "smart_pi_knee_valve": "Ouverture radiateur chaud",
           "smart_pi_max_valve": "Ouverture maximale de vanne"
         }
       },
@@ -118,10 +115,9 @@
       }
     },
     "error": {
-      "invalid_valve_curve": "La courbe de vanne doit respecter ouverture minimale < ouverture au coude < ouverture maximale.",
-      "valve_min_not_below_knee": "L'ouverture minimale de vanne doit être inférieure à l'ouverture de vanne au coude.",
-      "valve_knee_not_below_max": "L'ouverture de vanne au coude doit être inférieure à l'ouverture maximale de vanne.",
-      "knee_demand_out_of_range": "La demande au coude doit être strictement comprise entre 0 et 100 %."
+      "invalid_valve_curve": "La courbe de vanne doit respecter dernière ouverture froide < ouverture radiateur chaud < ouverture maximale.",
+      "valve_min_not_below_knee": "La dernière ouverture froide doit être inférieure à l'ouverture radiateur chaud.",
+      "valve_knee_not_below_max": "L'ouverture radiateur chaud doit être inférieure à l'ouverture maximale de vanne."
     }
   },
   "selector": {
@@ -182,7 +178,7 @@
     },
     "opening_remap": {
       "title": "La linéarisation de vanne SmartPI entre en conflit avec les réglages d'ouverture de {name}",
-      "description": "Le thermostat {name} utilise la linéarisation de vanne SmartPI, mais ses réglages d'ouverture Versatile Thermostat (« Seuil d'ouverture », « Ouvertures minimales », « Ouvertures maximales » ou « Fermetures maximale ») transforment l'ouverture avant qu'elle n'atteigne la vanne. SmartPI inverse sa courbe de vanne sur une valeur qui n'est plus l'ouverture physique de la vanne : son modèle est donc appris sur une commande erronée.\n\nPour corriger, désactivez la linéarisation de vanne dans les réglages SmartPI de {name}, ou rétablissez les réglages d'ouverture par défaut de Versatile Thermostat (seuil 0, minimum 0, maximum 100, fermeture maximale 100) uniquement si votre matériel le permet. En contrôle direct de vanne over_climate, le seuil de régulation relève aussi le seuil d'ouverture. Si votre matériel impose un seuil non nul, conservez-le et désactivez la linéarisation de vanne SmartPI. Si le radiateur ne commence à chauffer qu'au-delà d'une certaine ouverture et que votre matériel permet les réglages d'ouverture VT par défaut, réglez cette ouverture dans « Ouverture minimale de vanne » de la courbe de vanne SmartPI."
+      "description": "Le thermostat {name} utilise la linéarisation de vanne SmartPI, mais ses réglages d'ouverture Versatile Thermostat (« Seuil d'ouverture », « Ouvertures minimales », « Ouvertures maximales » ou « Fermetures maximale ») transforment l'ouverture avant qu'elle n'atteigne la vanne. SmartPI inverse sa courbe de vanne sur une valeur qui n'est plus l'ouverture physique de la vanne : son modèle est donc appris sur une commande erronée.\n\nPour corriger, désactivez la linéarisation de vanne dans les réglages SmartPI de {name}, ou rétablissez les réglages d'ouverture par défaut de Versatile Thermostat (seuil 0, minimum 0, maximum 100, fermeture maximale 100) uniquement si votre matériel le permet. En contrôle direct de vanne over_climate, le seuil de régulation relève aussi le seuil d'ouverture. Si votre matériel impose un seuil non nul, conservez-le et désactivez la linéarisation de vanne SmartPI. Si le radiateur ne commence à chauffer qu'au-delà d'une certaine ouverture et que votre matériel permet les réglages d'ouverture VT par défaut, réglez la dernière ouverture où il reste froid dans « Dernière ouverture froide » de la courbe de vanne SmartPI."
     },
     "calibration_report": {
       "title": "Calibration SmartPI de {name}",

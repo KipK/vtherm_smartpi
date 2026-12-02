@@ -14,6 +14,7 @@ Changes since 0.6.7. Configurations and states saved by 0.6.x load as they are: 
 - Feed-forward: the holding power learned as `b / a` is the only feed-forward. The "Use FF3" option, the slow feed-forward trim, the thermal twin and its time-to-setpoint estimate are removed.
 - Restarts: a restart of up to 10 minutes in the same mode, with SmartPI in control before and after, is bridged: the command, the measurements in progress, the learning windows and a running heating cut above the setpoint resume. While the indoor temperature is missing after a restart the command of before the stop is kept, up to 10 minutes after the stop.
 - Hot-water heating: a per-thermostat option for hot-water radiators or a heated floor. With a water-temperature sensor (any supply whose temperature varies: a heating curve, or a boiler or tank kept at a fixed temperature whose water can drop), SmartPI divides its command by the share of the reference power the emitter delivers at the measured water temperature (reference 75 °C for radiators, 45 °C for a heated floor) and learns the room in that reference power; the learning of `a` is skipped while the water is too cold or the factor is at its limits, and the whole learning pauses while the sensor gives no value. Without a sensor (heating curve only), the outdoor feed-forward is off. No effect in cooling. Changing the option on a thermostat that has learned converts the learned state instead of resetting it. Requires Home Assistant 2026.11 or later.
+- Valve linearization: the curve is set by two openings a user can find on the radiator, the **last cold opening** (largest opening at which the radiator stays cold, default 7 %) and the **hot radiator opening** (opening from which the radiator is hot over its whole surface, default 15 %), plus the optional **maximum valve opening**. The demand at the knee is no longer a setting: SmartPI spreads 0-90 % of its demand in a straight line between the two openings and the last 10 % up to the maximum opening.
 
 ### Learning
 
@@ -45,6 +46,7 @@ Changes since 0.6.7. Configurations and states saved by 0.6.x load as they are: 
 
 ### Upgrade from 0.6.x
 
+- Valve curves keep their saved minimum, knee and maximum openings, read as the last cold opening, the hot radiator opening and the maximum valve opening; a saved demand at the knee is ignored and the knee is at 90 % of the demand.
 - The response model starts from the saved dead time and emitter lag (`previous version`, provisional) until two measured events agree: a single event does not replace them.
 - A thermostat updated during its bootstrap with enough heating-rate measurements publishes its heating rate at once and regulates; a calibration in progress is not resumed; the first restart after the update is not bridged.
 

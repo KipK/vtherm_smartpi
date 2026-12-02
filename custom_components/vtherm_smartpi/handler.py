@@ -28,7 +28,7 @@ from .const import (
     CONF_SMART_PI_DEADBAND_ALLOW_P,
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
-    CONF_SMART_PI_LEARNING_START, CONF_SMART_PI_MIN_VALVE, CONF_SMART_PI_KNEE_DEMAND, CONF_SMART_PI_KNEE_VALVE, CONF_SMART_PI_MAX_VALVE,
+    CONF_SMART_PI_LEARNING_START, CONF_SMART_PI_MIN_VALVE, CONF_SMART_PI_KNEE_VALVE, CONF_SMART_PI_MAX_VALVE,
     DEFAULT_OPTIONS,
     DIAGNOSTIC_SENSOR_UNIQUE_ID_PREFIX,
     DOMAIN,
@@ -117,7 +117,6 @@ class SmartPIHandler:
         try:
             self._valve_curve_params = ValveCurveParams(
                 min_valve=float(entry[CONF_SMART_PI_MIN_VALVE]),
-                knee_demand=float(entry[CONF_SMART_PI_KNEE_DEMAND]),
                 knee_valve=float(entry[CONF_SMART_PI_KNEE_VALVE]),
                 max_valve=float(entry[CONF_SMART_PI_MAX_VALVE]),
             )

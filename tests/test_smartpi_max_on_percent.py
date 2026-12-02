@@ -40,9 +40,9 @@ def test_valve_curve_caps_actuator_command_at_max_on() -> None:
     algo = _algo(0.6, valve_curve=True)
     linear_cap = TwoSlopeValveCurve().invert(0.6)
     assert algo._linear_max_on() == linear_cap
-    assert linear_cap == pytest.approx(0.9058823529, abs=1e-9)
+    assert linear_cap == pytest.approx(0.81 / 0.85, abs=1e-9)  # 0.9 + (0.60 - 0.15) / 0.85 * 0.1
 
-    algo._apply_soft_constraints(0.95, 1.0, True)
+    algo._apply_soft_constraints(0.98, 1.0, True)
     assert algo.linear_on_percent == linear_cap
     assert algo.on_percent == pytest.approx(0.6, abs=1e-9)
     assert algo.on_percent == pytest.approx(algo.valve_curve.apply(linear_cap), abs=1e-9)
