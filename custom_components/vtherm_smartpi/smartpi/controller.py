@@ -8,7 +8,7 @@ from .const import (
     OVERSHOOT_I_CLAMP_EPS_C,
     clamp
 )
-from .deadband_output import ProportionalState
+from .deadband_output import deadband_proportional_error
 from ..hvac_mode import VThermHvacMode, VThermHvacMode_COOL
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,8 +53,6 @@ class SmartPIController:
         self.deadband_power_source: str = "none"
         self.deadband_p_mode: str = "init"
         self.integral_hold_mode: str = "none"
-        self._deadband_edge_count: int = 0
-        self._deadband_edge_sign: float | None = None
         self.last_aw_du: float = 0.0  # tracked excess of the last tick (<= 0)
 
         # Hysteresis State
@@ -75,8 +73,6 @@ class SmartPIController:
         self.deadband_p_mode = "init"
         self.integral_hold_mode = "none"
         self.last_integral_hold_source = "none"
-        self._deadband_edge_count = 0
-        self._deadband_edge_sign = None
         self.last_aw_du = 0.0
         self.hysteresis_state = "off"
 
@@ -162,7 +158,7 @@ class SmartPIController:
         integrator_hold: bool,
         deadband_c: float,
         core_deadband: bool | None = None,
-        deadband_allow_p: bool = False,
+        deadband_integral_ratio: float = 0.0,
         integrator_hold_source: str = "external",
         u_max: float = 1.0,
         unwind_band_c: float | None = None,
@@ -179,27 +175,29 @@ class SmartPIController:
         still lets the integral unwind toward zero there, so that a quantized
         measurement does not freeze a steady offset (deadband on one level,
         saturation on the next).
+        Inside the deadband (core and hysteresis shell) the integral runs at
+        `deadband_integral_ratio` of its speed, symmetrically (no overshoot
+        clamp there), unless another hold applies; 0 freezes it in the core
+        and leaves the shell to the caller's hold. P stays 0 in the core.
         """
         self.last_integral_hold_source = "none"
         self.sat_i = False
         freeze_deadband = in_deadband if core_deadband is None else core_deadband
+        in_band = in_deadband or freeze_deadband
+        band_ratio = clamp(float(deadband_integral_ratio), 0.0, 1.0) if in_band else 0.0
+        had_hold = self.integral_hold_active
 
-        if self.integral_hold_active and freeze_deadband:
+        if had_hold and freeze_deadband:
             self.clear_integral_hold()
 
-        p_state = ProportionalState(
+        # In the core the integral runs slowly only when no other hold applies; otherwise it is frozen.
+        frozen = freeze_deadband and not (band_ratio > 0.0 and not integrator_hold and not had_hold)
+
+        error_p_db, self.deadband_p_mode = deadband_proportional_error(
+            error_p=error_p,
             deadband_c=deadband_c,
             freeze_deadband=freeze_deadband,
-            deadband_allow_p=deadband_allow_p,
-            edge_count=self._deadband_edge_count,
-            edge_sign=self._deadband_edge_sign,
         )
-        (
-            error_p_db,
-            self.deadband_p_mode,
-            self._deadband_edge_count,
-            self._deadband_edge_sign,
-        ) = p_state.project(error_p)
         self.last_error_p_db = error_p_db
         
         i_max = 2.0 / max(ki, KI_MIN)
@@ -222,9 +220,8 @@ class SmartPIController:
         self.sat_p = (u_raw_p > 1.0 + 1e-9 or u_raw_p < -1e-9)
         # ------------------------------------------------
         
-        if freeze_deadband:
-            # Deadband mode: integral is frozen; P term is damped near the edge when allowed.
-            # No extra maintenance logic is applied on top of the PI state.
+        if frozen:
+            # Core deadband with a frozen integral: P is 0, the output holds FF + I.
             self.last_i_mode = "I:FREEZE(deadband)"
 
             self.integral = clamp(self.integral, -i_max, i_max)
@@ -269,6 +266,10 @@ class SmartPIController:
                 else:
                     d_integral = error * dt_min
                     self.last_i_mode = "I:RUN"
+                    slow = band_ratio > 0.0
+                    if slow:
+                        d_integral *= band_ratio
+                        self.last_i_mode = "I:RUN(deadband)"
                     if unwind_only:
                         d_integral = (
                             max(d_integral, -self.integral)
@@ -279,7 +280,8 @@ class SmartPIController:
 
                     # Signed overshoot clamp — once the signed error is near/beyond
                     # zero we do not allow the integral to grow further.
-                    if error <= OVERSHOOT_I_CLAMP_EPS_C:
+                    # Inside the deadband the slow step is symmetric: no clamp.
+                    if error <= OVERSHOOT_I_CLAMP_EPS_C and not slow:
                         if d_integral > 0.0:
                             d_integral = 0.0
                             self.last_i_mode = "I:CLAMP(near_ovr)"
@@ -293,7 +295,7 @@ class SmartPIController:
         self.u_pi = u_pi
         self.u_ff = u_ff
 
-        if not freeze_deadband:
+        if not frozen:
             self.u_hold = 0.0
 
         # In deadband the explicit hold is the frozen PI: `u_ff + u_pi`.

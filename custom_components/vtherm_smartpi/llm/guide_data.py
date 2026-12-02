@@ -38,7 +38,8 @@ Command chain (power.*, percent):
   maximum on-percent, minimum on/off times and the valve curve.
 - Anticipation (analysis.control.anticipation_c): degrees added to the measured temperature for the P and I errors,
   from the slope over a horizon (anticipation_horizon_s); 0 when off. temperature.anticipated is indoor plus it.
-- Deadband (control.in_deadband): tolerance zone around the setpoint where the PI is frozen. Near band
+- Deadband (control.in_deadband): tolerance zone around the setpoint where P is 0 and the integral runs at the
+  speed set by analysis.control.deadband_integral_percent (0 = frozen; 25 by default). Near band
   (control.in_near_band): zone near the setpoint where the regulation takes extra care; past the band above the
   setpoint the heating is cut.
 - Integral (temperature.integral_error, integral_mode): accumulated error in degC*min; ki times it is its share.
@@ -78,15 +79,18 @@ taper) or `_softfreeze`; `frozen` (governance freeze).
 
 temperature.integral_mode (state of the integral at the last calculation)
 - `I:RUN`: integrates normally.
+- `I:RUN(deadband)`: inside the deadband, integrates at the deadband speed (analysis.control.deadband_integral_percent
+  of the normal speed), in both directions (no overshoot clamp there).
 - `I:SKIP(SAT_HI)` / `I:SKIP(SAT_LO)`: output saturated against the error, integration blocked.
 - `I:UNWIND(SAT_HI|SAT_LO)`: saturated but within about 1.5 sensor steps of the setpoint, the integral may shrink.
 - `I:CLAMP(near_ovr)`: error at or below 0.04 degC, the integral cannot grow (overshoot clamp).
 - `I:HOLD` or `I:HOLD(<mode>)`: frozen. temperature.integral_hold_source says why: `deadtime` (effective dead time
-  after a start), `deadband_hysteresis_shell`, `governance_sensor_invalid` (no outdoor temperature yet), `vt_safety`
+  after a start), `deadband_hysteresis_shell` (deadband speed 0 % only), `governance_sensor_invalid` (no outdoor temperature yet), `vt_safety`
   (Versatile Thermostat safety power), `calibration_recovery` (after a calibration pulse until the setpoint),
   `heating_unavailable` (entity on), then `window_resume`, `power_shedding_resume`, `heating_unavailable_resume`
   (dead time hold after the interruption ends; also in temperature.integral_hold_mode, otherwise `none`).
-- `I:FREEZE(deadband)`: core deadband, PI frozen, hold power = feed-forward + PI.
+- `I:FREEZE(deadband)`: core deadband with a deadband speed of 0 % (or another hold active), PI frozen, hold power =
+  feed-forward + PI.
 - `I:FREEZE(missing_sensor)`: indoor temperature unknown, output 0 (or the kept command for a short time).
 - `I:FREEZE(hvac_off)`: thermostat off.
 - `I:RESET(<reason>)`: power shedding forced the output off.
@@ -95,10 +99,8 @@ temperature.integral_mode (state of the integral at the last calculation)
 feedforward
 - `source`: always `learned model`. `deadband_power_source`: `none`, `ff_plus_pi` (holding power in the core deadband).
 - `deadband_p_mode` (what the proportional term does around the deadband): `init` (before the first calculation),
-  `deadband_frozen` (core deadband, P frozen: the default), `off` (outside the core deadband, error inside the
-  proportional dead zone, P is 0), `deadzone_edge` (outside the core deadband, error beyond the dead zone, P acts on
-  the excess), and with the option "Allow damped P near deadband edge" on: `deadband_quiet` (P 0 inside), `deadband_edge`
-  (damped P at the edge), `deadband_edge_pending` (edge reached, P kept 0 until it persists).
+  `deadband_frozen` (core deadband, P is 0), `off` (outside the core deadband, error inside the proportional dead
+  zone, P is 0), `deadzone_edge` (outside the core deadband, error beyond the dead zone, P acts on the excess).
 
 learning
 - `stage`: `bootstrap`; `measurement pulses` (direct start, before the first model); `learning` (fewer than 31 samples
@@ -186,13 +188,17 @@ get_history and explain_command for what happened over time. Never present a cha
  Read: temperature.error, the power chain (command, limited, applied), control.saturation_state, integral_mode,
  analysis.control.in_core_deadband, feedforward.deadband_power_source.
  Causes: limited below command (Versatile Thermostat maximum on-percent or rate limit); `I:SKIP(SAT_HI)` (emitter too
- small); sticky deadband (error inside the deadband, P frozen unless the damped P option is on); `I:HOLD(...)`; wrong
+ small); sticky deadband (error inside the deadband with P at 0 and a deadband speed of 0 %:
+ analysis.control.deadband_integral_percent); `I:HOLD(...)`; wrong
  b (loss over- or under-estimated); applied far below limited (minimum on/off times, valve retention: see valve.issues).
 
 4. Oscillation.
  Read: control.ti_min, kp, ki, analysis.governance.kp_source, in_near_band, integral_mode sequence, get_history.
  Causes: gains too high for the real dead time; kp_source `safe` (model incomplete, fixed fallback gains); cycle too long
- for the emitter; guard cut toggling; 0.1 degC sensor quantisation; bootstrap swings of about 0.8 degC are expected.
+ for the emitter; guard cut toggling; 0.1 degC sensor quantisation; bootstrap swings of about 0.8 degC are expected;
+ a slow swing of about the deadband width over hours with `I:RUN(deadband)`, on a valve whose one-percent step is a
+ large share of the holding power: the needed power lies between two valve steps and the deadband integral alternates
+ them (a lower analysis.control.deadband_integral_percent, or 0, trades it for a steady offset inside the deadband).
 
 5. Learning does not progress, a and b not published.
  Read: learning.enabled, block_reason, stage, last_reason, governance.regime, window_outcomes_24h.
@@ -301,7 +307,7 @@ Known limits:
 - Rows are recorded changes, not regular samples; a slow drift below min_change_percent gives no event.
 - Anticipation is off once the room settles in the deadband (its correction dies out, then stays 0): a P change at that
   moment can be the anticipation fading, not a new disturbance.
-- P is frozen in the core deadband unless the damped P option is on: a jump when the room leaves it shows as `deadband`.
+- P is 0 in the core deadband: a jump when the room leaves it shows as `deadband`.
 - The history keeps what was recorded: retention, Recorder exclusions and gaps limit it. Never invent missing samples.
 - Pass the period with the same bounds when paging; times are in the Home Assistant time zone.
 """
@@ -373,9 +379,9 @@ _FINDINGS = (
     ("safe_gains", "info",
      "Gains are the safe fallback because the model is incomplete.",
      "Read analysis.governance.kp_source, control.kp and ki; the gains are replaced when the model is complete."),
-    ("deadband_p_option", "info",
-     "The option \"Allow damped P near deadband edge\" is on: P reacts to sensor steps near the deadband edge and can move the command by a few points.",
-     "Read feedforward.deadband_p_mode; keeping it is the user's choice."),
+    ("deadband_integral_frozen", "info",
+     "The integral speed in the deadband is 0 %: the integral is frozen there and the room can settle with an offset up to the deadband width.",
+     "Read analysis.control.deadband_integral_percent and temperature.error; keeping it is the user's choice."),
     ("restart_not_bridged", "info",
      "The last restart was not bridged: SmartPI started again carefully.",
      "Read control.last_restart.reason (stop too long, heater state not saved, mode changed...); learning is kept."),

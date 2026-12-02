@@ -60,11 +60,11 @@ def _eps_heat(rate_per_min: float, y_now: float, target: float, horizon_s: float
 
 
 def _pwm(ctl: SmartPIController, eps: float, *, kp=0.5, ki=0.01, u_ff=0.2, dt=1.0, in_deadband=False,
-         hold=False, core=False, db=DB, u_max=1.0, allow_p=False, src="external", unwind_band=0.075):
+         hold=False, core=False, db=DB, u_max=1.0, ratio=0.0, src="external", unwind_band=0.075):
     """One compute_pwm tick as ``SmartPI.calculate`` calls it: the same epsilon is the integral and the P error."""
     return ctl.compute_pwm(
         eps, eps, kp, ki, u_ff, dt, in_deadband, hold, deadband_c=db, core_deadband=core,
-        deadband_allow_p=allow_p, integrator_hold_source=src, u_max=u_max, unwind_band_c=unwind_band,
+        deadband_integral_ratio=ratio, integrator_hold_source=src, u_max=u_max, unwind_band_c=unwind_band,
     )
 
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.vtherm_smartpi.algo import SmartPI
 from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_HEAT
 from custom_components.vtherm_smartpi.smartpi.const import DEADBAND_HYSTERESIS
@@ -11,9 +13,10 @@ from custom_components.vtherm_smartpi.smartpi.const import DEADBAND_HYSTERESIS
 from helpers import force_smartpi_stable_mode
 
 
-def _make_deadband_smartpi() -> SmartPI:
+def _make_deadband_smartpi(deadband_integral_ratio: float = 0.25) -> SmartPI:
     """Return a SmartPI instance prepared for deadband tests."""
     smartpi = SmartPI(
+        deadband_integral_ratio=deadband_integral_ratio,
         hass=MagicMock(),
         cycle_min=10,
         minimal_activation_delay=0,
@@ -90,9 +93,13 @@ def test_deadband_hysteresis_entry_and_exit() -> None:
     assert smartpi.in_deadband is False
 
 
-def test_deadband_hysteresis_prevents_chattering() -> None:
-    """Oscillations inside the hysteresis band should not toggle deadband state."""
-    smartpi = _make_deadband_smartpi()
+@pytest.mark.parametrize("ratio", [0.0, 0.25])
+def test_deadband_hysteresis_prevents_chattering(ratio) -> None:
+    """Oscillations inside the hysteresis band should not toggle deadband state.
+
+    In the shell the integral is held when its deadband speed is 0, and runs slowly otherwise.
+    """
+    smartpi = _make_deadband_smartpi(ratio)
 
     smartpi.calculate(
         target_temp=20.0,
@@ -113,12 +120,15 @@ def test_deadband_hysteresis_prevents_chattering() -> None:
             hvac_mode=VThermHvacMode_HEAT,
         )
         assert smartpi.in_deadband is True
-        if current_temp == 19.885:
+        if current_temp == 19.885 and ratio == 0.0:
             assert smartpi.ctl.last_i_mode == "I:HOLD"
             assert (
                 smartpi.ctl.last_integral_hold_source
                 == "deadband_hysteresis_shell"
             )
+        elif current_temp == 19.885:
+            assert smartpi.ctl.last_i_mode == "I:RUN(deadband)"
+            assert smartpi.ctl.last_integral_hold_source == "none"
 
 
 def test_deadband_hysteresis_zone_from_outside() -> None:

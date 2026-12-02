@@ -6,6 +6,7 @@
   "analysis.control.anticipation_horizon_source",
   "analysis.control.aw_du",
   "analysis.control.cycle_min",
+  "analysis.control.deadband_integral_percent",
   "analysis.control.effective_dead_time_s",
   "analysis.control.error_filtered",
   "analysis.control.error_p",

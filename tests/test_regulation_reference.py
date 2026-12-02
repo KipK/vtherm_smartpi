@@ -25,6 +25,12 @@ def test_regulation_is_identical_to_the_reference() -> None:
     assert _sha(rows) == REFERENCE["sha256"]
 
 
+def test_a_frozen_deadband_integral_is_the_regulation_before_the_deadband_speed() -> None:
+    """At 0 % the deadband integral speed gives the regulation of before the setting, bit for bit."""
+    rows = sim.run(REFERENCE["hours"], deadband_integral_ratio=0.0)
+    assert _sha(rows) == REFERENCE["sha256_deadband_integral_frozen"]
+
+
 def test_recording_the_room_history_leaves_the_regulation_identical() -> None:
     """The room history and the room model, nothing published: the regulation is bit-identical."""
     holder = {}

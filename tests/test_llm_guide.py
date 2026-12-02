@@ -141,7 +141,7 @@ def test_the_guide_gives_every_kind_of_integral_mode() -> None:
     for mode in sorted(integral_modes()):
         assert f"`{mode}" in values, mode
     # The values that carry a detail in the code are given with it.
-    for detail in ("I:FREEZE(deadband)", "I:FREEZE(missing_sensor)", "I:FREEZE(hvac_off)", guards.GUARD_CUT_I_MODE):
+    for detail in ("I:FREEZE(deadband)", "I:RUN(deadband)", "I:FREEZE(missing_sensor)", "I:FREEZE(hvac_off)", guards.GUARD_CUT_I_MODE):
         assert f"`{detail}`" in values
     for sat in ("SAT_HI", "SAT_LO"):
         assert f"I:SKIP({sat})" in values
@@ -196,7 +196,7 @@ def test_the_guide_is_plain_english_and_compact() -> None:
 def test_the_explain_command_topic_states_its_known_limits() -> None:
     guide = text("explain_command")
     assert "Anticipation is off once the room settles in the deadband" in guide
-    assert "P is frozen in the core deadband unless the damped P option is on" in guide
+    assert "P is 0 in the core deadband" in guide
     assert "records written before an update lack p and i" in guide
 
 

@@ -18,7 +18,8 @@ Causes, by the first rule that applies:
 1. ``regulation_stopped`` / ``regulation_restarted``: the PI regulates before and not
    after, or the reverse (regulating means a ``Stable`` or ``Learning`` phase, with an
    integral that is not held by an off thermostat, a missing sensor, a power reset or the
-   heating cut above the setpoint). ``bootstrap_switching`` and ``calibration_pulse``: the
+   heating cut above the setpoint, and not at its ``init`` state before the first calculation
+   after a restart). ``bootstrap_switching`` and ``calibration_pulse``: the
    command changes while the bootstrap or a calibration pulse sets it.
 2. Otherwise the term with the largest change in points: ``setpoint_change`` (proportional
    share of the setpoint, or feed-forward when the setpoint moved), ``sensor_step`` (share
@@ -64,7 +65,11 @@ _NOT_REGULATING_INTEGRAL_MODES = (
     "I:FREEZE(missing_sensor)",
     "I:RESET",
     "I:OVERRIDE",
+    "init",
 )
+
+# Integral modes of a calculation inside the deadband (frozen, or running slowly).
+_DEADBAND_INTEGRAL_MODES = {"I:FREEZE(deadband)", "I:RUN(deadband)"}
 
 CAUSES = (
     "setpoint_change",
@@ -234,8 +239,11 @@ def _event(before: _Frame, after: _Frame, sign: int) -> dict[str, Any]:
         elif largest == "indoor":
             cause = "sensor_step" if abs(d_ind or 0.0) <= SENSOR_STEP_MAX_C else "temperature_move"
         elif largest == "p_other":
-            freeze = "I:FREEZE(deadband)" in (before.integral_mode, after.integral_mode)
-            cause = "deadband" if freeze else "other"
+            in_band = bool(
+                {before.integral_mode, after.integral_mode} & _DEADBAND_INTEGRAL_MODES
+                or "dead_band" in (before.regime, after.regime)
+            )
+            cause = "deadband" if in_band else "other"
         elif largest == "output":
             if limited:
                 cause = "output_limit"

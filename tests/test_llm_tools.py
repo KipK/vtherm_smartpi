@@ -312,18 +312,18 @@ def test_calibration_valve_water_and_model_findings() -> None:
     assert "response_model_missing" in codes(live_tree(**{"model.dead_time_s": None, "model.response_confidence": None}))
 
 
-def test_regulation_findings_and_the_deadband_p_option() -> None:
+def test_regulation_findings_and_the_frozen_deadband_integral() -> None:
     assert "indoor_temperature_missing" in codes(live_tree(**{"temperature.integral_mode": "I:FREEZE(missing_sensor)"}))
     assert "heating_cut_above_setpoint" in codes(live_tree(**{"control.mode": "heating cut above the setpoint"}))
     assert "output_saturated" in codes(live_tree(**{"control.saturation_state": "SAT_HI"}))
     assert "safe_gains" in codes(live_tree(**{"analysis.governance.kp_source": "safe"}))
     assert "restart_not_bridged" in codes(live_tree(**{"control.last_restart": {"bridged": False, "reason": "stop too long"}}))
     assert "coarse_sensor" in codes(live_tree(**{"room_model.sensor_resolution_c": 0.1}))
-    # The modes that exist only with the option on report it; "deadzone_edge" also occurs with the option off.
-    for mode in ("deadband_quiet", "deadband_edge", "deadband_edge_pending"):
-        assert "deadband_p_option" in codes(live_tree(**{"feedforward.deadband_p_mode": mode}))
-    for mode in ("off", "deadband_frozen", "deadzone_edge", None):
-        assert "deadband_p_option" not in codes(live_tree(**{"feedforward.deadband_p_mode": mode}))
+    # Only an integral speed of 0 % in the deadband is reported; a missing value is not.
+    assert "deadband_integral_frozen" in codes(live_tree(**{"analysis.control.deadband_integral_percent": 0}))
+    for percent in (25, 100, None):
+        assert "deadband_integral_frozen" not in codes(
+            live_tree(**{"analysis.control.deadband_integral_percent": percent}))
 
 
 def test_debug_recording_and_the_order_of_findings() -> None:
@@ -684,6 +684,11 @@ def test_regulation_stopped_restarted_and_phase_driven_changes() -> None:
     restarted[0].history["power"]["command_percent"] = 0.0
     restarted[1].history["power"]["command_percent"] = 40.0
     assert causes(restarted)[0] == ["regulation_restarted"]
+    # The first record after a restart, before the first calculation, does not regulate yet.
+    initial = [frame(0, mode="init", p=0.0, i=0.0, ff=0.0), frame(1)]
+    initial[0].history["power"]["command_percent"] = 0.0
+    initial[1].history["power"]["command_percent"] = 40.0
+    assert causes(initial)[0] == ["regulation_restarted"]
 
     calibration = [frame(0, phase="Calibration"), frame(1, phase="Calibration", ff=50.0)]
     calibration[1].history["power"]["command_percent"] = 100.0
@@ -722,6 +727,10 @@ def test_output_limit_water_factor_deadband_and_other() -> None:
     frozen = frame(0, ind=19.95, p=5.0, mode="I:RUN")
     released = frame(1, ind=19.95, p=-5.0, mode="I:FREEZE(deadband)")
     assert causes([frozen, released])[0] == ["deadband"]
+    slow = frame(1, ind=19.95, p=-5.0, mode="I:RUN(deadband)")
+    assert causes([frozen, slow])[0] == ["deadband"]
+    in_band = frame(1, ind=19.95, p=-5.0, mode="I:SKIP(SAT_LO)", regime="dead_band")
+    assert causes([frozen, in_band])[0] == ["deadband"]
     plain = frame(1, ind=19.95, p=-5.0, mode="I:RUN")
     assert causes([frozen, plain])[0] == ["other"]
 

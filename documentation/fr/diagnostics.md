@@ -111,8 +111,9 @@ Les champs les plus utiles en un coup d'œil :
 | `control.in_deadband`, `control.in_near_band` | `true` tant que la pièce est dans la bande morte, dans la near-band |
 | `control.in_deadtime_window` | `true` tant que l'intégrale est figée pendant le temps mort effectif qui suit un démarrage du chauffage |
 | `control.saturation_state` | `NO_SAT`, `SAT_HI` (limite haute atteinte) ou `SAT_LO` (limite basse atteinte) |
-| `temperature.integral_mode` | État de l'intégrale au dernier calcul (par exemple `I:RUN`, `I:HOLD`, `I:FREEZE(deadband)`) |
+| `temperature.integral_mode` | État de l'intégrale au dernier calcul (par exemple `I:RUN`, `I:RUN(deadband)`, `I:HOLD`, `I:FREEZE(deadband)`) |
 | `temperature.integral_hold_mode` | `none`, ou le maintien qui suit une reprise : `window_resume`, `power_shedding_resume`, `heating_unavailable_resume` |
+| `analysis.control.deadband_integral_percent` | Vitesse de l'intégrale dans la bande morte, en % de sa vitesse normale (réglage **Vitesse de l'intégrale dans la bande morte** ; 0 = figée) |
 | `analysis.control.near_band_source` | Comment la near-band est dimensionnée : `auto_model_aware` (d'après le modèle de réponse et le modèle A/B) ou les seuils configurés (`no response model`, `fallback_no_ext`, `fallback_slope_low`, `fallback_model`) |
 
 Les autres champs sont des diagnostics avancés, décrits dans la documentation technique et affichés par les cartes fournies.

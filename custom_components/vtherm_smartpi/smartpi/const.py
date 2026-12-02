@@ -158,6 +158,10 @@ DEFAULT_DEADBAND_C = 0.05
 # is inside the deadband hysteresis shell (inside the deadband but not in its core)
 INTEGRAL_HOLD_SOURCE_DEADBAND_SHELL = "deadband_hysteresis_shell"
 
+# Default speed of the integral inside the deadband (core and hysteresis shell), as a share of its speed outside.
+# 0 freezes it in the core and holds it in the shell; the configuration offers 0, 25, 50, 75 or 100 %.
+DEFAULT_DEADBAND_INTEGRAL_RATIO = 0.25
+
 # Absolute hysteresis for deadband exit (reduces oscillations at boundary)
 # Enter deadband at |e| < deadband_c, exit only when |e| > deadband_c + hysteresis
 # Using absolute value (not multiplicative) ensures consistent behavior across
@@ -350,9 +354,6 @@ class ABConfidenceState(str, Enum):
 # AB confidence thresholds keep full confidence stricter than bootstrap exit.
 AB_CONFIDENCE_MIN_SAMPLES_A = 11
 AB_CONFIDENCE_MIN_SAMPLES_B = 11
-
-# Deadband output shaping
-DEADBAND_EDGE_PERSISTENCE = 2
 
 # --- Adaptive T_int Filter ---
 ENABLE_ADAPTIVE_TINT_FILTER = True

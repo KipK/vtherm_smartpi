@@ -16,7 +16,7 @@ from .const import (
     CONF_MINIMAL_ACTIVATION_DELAY,
     CONF_MINIMAL_DEACTIVATION_DELAY,
     CONF_SMART_PI_DEADBAND,
-    CONF_SMART_PI_DEADBAND_ALLOW_P,
+    CONF_SMART_PI_DEADBAND_INTEGRAL,
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
     CONF_SMART_PI_DEBUG,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
@@ -120,9 +120,17 @@ def build_main_options_schema(
             )
         ),
         vol.Optional(
-            CONF_SMART_PI_DEADBAND_ALLOW_P,
-            default=defaults[CONF_SMART_PI_DEADBAND_ALLOW_P],
-        ): bool,
+            CONF_SMART_PI_DEADBAND_INTEGRAL,
+            default=defaults[CONF_SMART_PI_DEADBAND_INTEGRAL],
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0,
+                max=100,
+                step=25,
+                mode=selector.NumberSelectorMode.SLIDER,
+                unit_of_measurement="%",
+            )
+        ),
         vol.Optional(
             CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
             default=defaults[CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE],

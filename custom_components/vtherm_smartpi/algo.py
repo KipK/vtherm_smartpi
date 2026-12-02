@@ -69,6 +69,7 @@ from .smartpi.const import (
     HYST_UPPER_C,
     HYST_LOWER_C,
     DEFAULT_DEADBAND_C,
+    DEFAULT_DEADBAND_INTEGRAL_RATIO,
     INTEGRAL_HOLD_SOURCE_DEADBAND_SHELL,
     DEFAULT_NEAR_BAND_DEG,
     ERROR_FILTER_TAU,
@@ -161,7 +162,7 @@ class SmartPI:
         near_band_deg: float = DEFAULT_NEAR_BAND_DEG,
         hysteresis_on: float = HYST_LOWER_C,
         hysteresis_off: float = HYST_UPPER_C,
-        deadband_allow_p: bool = False,
+        deadband_integral_ratio: float = DEFAULT_DEADBAND_INTEGRAL_RATIO,
         enable_valve_linearization: bool = False,
         valve_curve_params: ValveCurveParams | None = None,
         room_model: bool = False,
@@ -171,7 +172,7 @@ class SmartPI:
         self._cycle_min = cycle_min
         self._hyst_on = hysteresis_on
         self._hyst_off = hysteresis_off
-        self._deadband_allow_p = bool(deadband_allow_p)
+        self.deadband_integral_ratio = clamp(float(deadband_integral_ratio), 0.0, 1.0)
         self.valve_curve = build_valve_curve(
             enable_valve_linearization,
             valve_curve_params,
@@ -2041,7 +2042,12 @@ class SmartPI:
             e_p,
         )
         # After the deadtime hold: deadband shell, then no outdoor value yet; a dropout freezes gains/learning only
-        if not integrator_hold and self.deadband_mgr.in_deadband and not in_core_deadband:
+        if (
+            not integrator_hold
+            and self.deadband_mgr.in_deadband
+            and not in_core_deadband
+            and self.deadband_integral_ratio <= 0.0
+        ):
             integrator_hold, integrator_hold_source = True, INTEGRAL_HOLD_SOURCE_DEADBAND_SHELL
         elif not integrator_hold and self._ext_control is None:
             integrator_hold, integrator_hold_source = True, "governance_sensor_invalid"
@@ -2075,7 +2081,7 @@ class SmartPI:
             integrator_hold,
             deadband_c=self.deadband_c,
             core_deadband=in_core_deadband,
-            deadband_allow_p=self._deadband_allow_p,
+            deadband_integral_ratio=self.deadband_integral_ratio,
             integrator_hold_source=integrator_hold_source,
             u_max=u_max,
             unwind_band_c=NEAR_SETPOINT_UNWIND_STEPS * self.learn_win.balance.resolution_c,

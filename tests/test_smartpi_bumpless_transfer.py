@@ -113,41 +113,6 @@ def test_deadband_cool_overshoot_freezes_p_in_deadband():
     assert ctl.deadband_power_source == "ff_plus_pi"
 
 
-def test_deadband_allow_p_uses_damped_error_not_raw_error():
-    """Allowed P inside core deadband is persistent and damped by the quiet zone."""
-    ctl = SmartPIController("test")
-    ctl.integral = 0.0
-
-    kwargs = {
-        "error": 0.10,
-        "error_p": 0.10,
-        "kp": 1.0,
-        "ki": 0.1,
-        "u_ff": 0.3,
-        "dt_min": 10.0,
-        "in_deadband": True,
-        "integrator_hold": False,
-        "deadband_c": 0.1,
-        "deadband_allow_p": True,
-    }
-
-    ctl.compute_pwm(**kwargs)
-
-    assert ctl.integral == pytest.approx(0.0)
-    assert ctl.last_error_p_db == pytest.approx(0.0)
-    assert ctl.u_pi == pytest.approx(0.0)
-    assert ctl.u_cmd == pytest.approx(0.3)
-    assert ctl.deadband_p_mode == "deadband_edge_pending"
-
-    ctl.compute_pwm(**kwargs)
-
-    assert ctl.integral == pytest.approx(0.0)
-    assert ctl.last_error_p_db == pytest.approx(0.025)
-    assert ctl.u_pi == pytest.approx(0.025)
-    assert ctl.u_cmd == pytest.approx(0.325)
-    assert ctl.deadband_p_mode == "deadband_edge"
-
-
 def test_outside_deadband_u_hold_is_zero():
     """Outside deadband, u_hold must be 0 and u_cmd = u_ff + u_pi."""
     ctl = SmartPIController("test")

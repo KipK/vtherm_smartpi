@@ -91,7 +91,6 @@ def test_observed_valve_deadband_case_uses_frozen_integral_only():
         in_deadband=True,
         integrator_hold=False,
         deadband_c=0.10,
-        deadband_allow_p=True,
     )
 
     expected_i_only = 0.001443 * -5.221122
@@ -100,7 +99,7 @@ def test_observed_valve_deadband_case_uses_frozen_integral_only():
     assert ctl.integral == pytest.approx(-5.221122)
     assert ctl.last_i_mode == "I:FREEZE(deadband)"
     assert ctl.last_error_p_db == pytest.approx(0.0)
-    assert ctl.deadband_p_mode == "deadband_quiet"
+    assert ctl.deadband_p_mode == "deadband_frozen"
     assert ctl.u_pi == pytest.approx(expected_i_only)
     assert ctl.u_pi != pytest.approx(raw_p_plus_i)
 

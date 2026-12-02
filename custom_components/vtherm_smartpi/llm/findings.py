@@ -11,10 +11,6 @@ from .common import get_path
 
 _Live = Mapping[str, Any]
 
-# Deadband P modes that only exist while the damped P option is on (the mode
-# "deadzone_edge" also occurs outside the deadband with the option off).
-_DEADBAND_P_OPTION_MODES = ("deadband_quiet", "deadband_edge", "deadband_edge_pending")
-
 _BLOCK_REASONS = {
     "heating unavailable": "the heating unavailable entity is on",
     "disturbance": "the disturbance entity is on",
@@ -181,12 +177,12 @@ def _regulation(live: _Live) -> list[dict[str, Any]]:
             "safe_gains", "info",
             "The gains are the safe fallback because the model is incomplete.",
             live, "analysis.governance.kp_source", "control.kp", "control.ki"))
-    if get_path(live, "feedforward", "deadband_p_mode") in _DEADBAND_P_OPTION_MODES:
+    if get_path(live, "analysis", "control", "deadband_integral_percent") == 0:
         findings.append(_finding(
-            "deadband_p_option", "info",
-            "The option \"Allow damped P near deadband edge\" is on: the proportional term reacts to sensor steps near the "
-            "edge of the deadband, which can move the command by a few points at each step. Whether to keep it is the user's choice.",
-            live, "feedforward.deadband_p_mode", "power.p_percent", "control.in_deadband"))
+            "deadband_integral_frozen", "info",
+            "The setting \"Integral speed in the deadband\" is 0 %: the integral is frozen inside the deadband, so the room "
+            "can settle with a steady offset up to the deadband width. Whether to keep it is the user's choice.",
+            live, "analysis.control.deadband_integral_percent", "control.in_deadband", "temperature.error"))
     restart = get_path(live, "control", "last_restart")
     if isinstance(restart, Mapping) and restart.get("bridged") is False:
         findings.append(_finding(

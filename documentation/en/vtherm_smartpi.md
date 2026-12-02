@@ -616,7 +616,7 @@ These values come from simulations of each installation type. A cycle within one
 | **Minimal activation delay**   | Minimum time the heater stays on once activated. Switch outputs only; ignored for valves.                                                  | `0 s`         |
 | **Minimal deactivation delay** | Minimum time the heater stays off once deactivated. Switch outputs only; ignored for valves.                                               | `0 s`         |
 | **Deadband**                   | Tolerance zone around the setpoint.                                                               | `0.05°C`      |
-| **Allow damped P near deadband edge** | Allows the proportional branch to remain active inside the deadband.                              | `disabled`    |
+| **Integral speed in the deadband** | Speed of the integral inside the deadband, as a share of its normal speed: 0, 25, 50, 75 or 100 %. See [Integral speed in the deadband](#integral-speed-in-the-deadband). | `25%` |
 | **Allow PWM cycle restart on band transitions** | Allows SmartPI to restart the current PWM cycle when entering or leaving deadband or near-band. | `disabled` |
 | **Start of the learning** | How the learning starts from a blank state: `Bootstrap` (hysteresis cycles at full power until the model is learned) or `Direct start` (PI regulation from the first minute with light measurement pulses). See [Start of the learning](#start-of-the-learning). | `Bootstrap` |
 | **Hysteresis on** | Restart threshold during bootstrap learning: heating restarts at setpoint − threshold in HEAT, cooling restarts at setpoint + threshold in COOL. Bootstrap start only. | `0.3°C`       |
@@ -638,6 +638,16 @@ The option chooses how SmartPI learns the room when it starts from a blank state
 - **Direct start**: PI regulation from the first minute, with at most three light measurement pulses near the setpoint (a pulse starts when the room is at the setpoint or at most 0.3 °C under it). The first model is published in about 8 to 24 hours in simulation. It needs scheduled setpoint changes every day to keep learning, and works best with a precise 0.01 °C sensor.
 
 The option applies to a new thermostat and after `reset_smartpi_learning`. A thermostat that has already learned keeps its model and the start its learning began with; a changed value takes effect at its next learning reset. The hysteresis thresholds only apply to the bootstrap.
+
+### Integral speed in the deadband
+
+Inside the deadband the proportional branch is 0 and the integral runs at this share of its normal speed, in both directions. It corrects slowly the small excess or lack of holding power that would otherwise keep the room at a steady offset inside the deadband, on one side of the setpoint. The other holds of the integral (dead time after a start, missing outdoor temperature, return to the setpoint after a calibration pulse, heating unavailable, Versatile Thermostat safety) keep priority.
+
+- **0 %**: the integral is frozen inside the deadband. The temperature is steady, with an offset up to the width of the deadband.
+- **25 %** (default): the offset is corrected over about an hour. In simulation it halves the mean offset of a settled room and moves a valve less often, without changing the overshoot, the rise or the learning.
+- **100 %**: the integral runs at its normal speed. It corrects the offset fastest, with a wider swing on a valve with coarse steps.
+
+On a valve whose one-percent step is a large share of the holding power (low openings, no linearization), the power the room needs often lies between two valve steps. With a speed above 0 the integral then alternates the two steps slowly, and the room swings slowly across the deadband, by about its width, instead of staying at an offset. Choose 0 % to keep the steady offset instead. 0, 25 and 100 % were compared in simulation; 50 and 75 % lie between them.
 
 ### PWM cycle restart on band transitions
 
@@ -783,7 +793,7 @@ The main cause is the first rule that applies:
 
 ### Diagnosis
 
-`diagnose` checks the current `live` values against the known causes of a command that does not do what is expected: learning paused (service, disturbance or heating unavailable entity, missing hot-water sensor) or waiting for its first response model, the stage of the start of the learning, calibration refused, interrupted or at its time limit, valve settings of Versatile Thermostat that conflict with the linearization, water too cold, response model provisional or with a dead time assumed, indoor temperature missing, heating cut above the setpoint, saturated output, safe gains, a restart that was not bridged, a coarse sensor, the debug option that records the full `live` block (large in the Recorder) and the option "Allow damped P near deadband edge". A finding is information for the user: SmartPI never changes a setting because of it.
+`diagnose` checks the current `live` values against the known causes of a command that does not do what is expected: learning paused (service, disturbance or heating unavailable entity, missing hot-water sensor) or waiting for its first response model, the stage of the start of the learning, calibration refused, interrupted or at its time limit, valve settings of Versatile Thermostat that conflict with the linearization, water too cold, response model provisional or with a dead time assumed, indoor temperature missing, heating cut above the setpoint, saturated output, safe gains, a restart that was not bridged, a coarse sensor, the debug option that records the full `live` block (large in the Recorder) and an integral speed of 0 % in the deadband. A finding is information for the user: SmartPI never changes a setting because of it.
 
 ## Services
 

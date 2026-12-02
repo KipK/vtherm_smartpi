@@ -608,7 +608,7 @@ Ces valeurs viennent de simulations de chaque type d'installation. Un cycle à u
 | **Délai minimal d'activation**       | Durée minimale pendant laquelle le chauffage reste allumé une fois activé. Sorties switch uniquement, ignoré pour les vannes.                             | `0 s`             |
 | **Délai minimal de désactivation**   | Durée minimale pendant laquelle le chauffage reste éteint une fois désactivé. Sorties switch uniquement, ignoré pour les vannes.                          | `0 s`             |
 | **Bande morte**                      | Zone de tolérance autour de la consigne.                                                               | `0.05°C`          |
-| **Autoriser P amorti près du bord de bande morte** | Permet à la branche proportionnelle de rester active à l'intérieur de la deadband.                     | `désactivé`       |
+| **Vitesse de l'intégrale dans la bande morte** | Vitesse de l'intégrale dans la bande morte, en part de sa vitesse normale : 0, 25, 50, 75 ou 100 %. Voir [Vitesse de l'intégrale dans la bande morte](#vitesse-de-lintégrale-dans-la-bande-morte). | `25%` |
 | **Autoriser le redémarrage PWM aux transitions de bande** | Permet à SmartPI de redémarrer le cycle PWM courant lors d'une entrée ou sortie de deadband ou de near-band. | `désactivé` |
 | **Démarrage de l'apprentissage**     | Comment l'apprentissage démarre depuis un état vierge : `Amorçage` (cycles d'hystérésis à pleine puissance jusqu'à ce que le modèle soit appris) ou `Démarrage direct` (régulation PI dès la première minute avec des impulsions de mesure légères). Voir [Démarrage de l'apprentissage](#démarrage-de-lapprentissage). | `Amorçage`        |
 | **Hystérésis marche**                | Seuil de redémarrage pendant le bootstrap : le chauffage redémarre à consigne − seuil en HEAT, le refroidissement redémarre à consigne + seuil en COOL. Démarrage par amorçage uniquement. | `0.3°C`           |
@@ -630,6 +630,16 @@ L'option choisit comment SmartPI apprend la pièce quand il part d'un état vier
 - **Démarrage direct** : régulation PI dès la première minute, avec au plus trois impulsions de mesure légères près de la consigne (une impulsion démarre lorsque la pièce est à la consigne ou au plus 0,3 °C en dessous). Le premier modèle est publié en environ 8 à 24 heures en simulation. Il demande des changements de consigne programmés chaque jour pour continuer à apprendre, et convient surtout à une sonde précise au 0,01 °C.
 
 L'option s'applique à un nouveau thermostat et après `reset_smartpi_learning`. Un thermostat qui a déjà appris garde son modèle et le démarrage avec lequel son apprentissage a commencé ; une valeur modifiée prend effet à sa prochaine réinitialisation de l'apprentissage. Les seuils d'hystérésis ne s'appliquent qu'au bootstrap.
+
+### Vitesse de l'intégrale dans la bande morte
+
+Dans la bande morte, la branche proportionnelle est nulle et l'intégrale avance à cette part de sa vitesse normale, dans les deux sens. Elle corrige lentement le petit excès ou manque de puissance de maintien qui, sinon, laisse la pièce avec un écart fixe dans la bande morte, d'un seul côté de la consigne. Les autres maintiens de l'intégrale (temps mort après un démarrage, température extérieure absente, retour à la consigne après une impulsion de calibration, chauffage indisponible, sécurité de Versatile Thermostat) restent prioritaires.
+
+- **0 %** : l'intégrale est figée dans la bande morte. La température est stable, avec un écart jusqu'à la largeur de la bande morte.
+- **25 %** (par défaut) : l'écart est corrigé en une heure environ. En simulation, l'écart moyen d'une pièce stabilisée est divisé par deux et une vanne bouge moins souvent, sans changer le dépassement, la montée ni l'apprentissage.
+- **100 %** : l'intégrale avance à sa vitesse normale. Elle corrige l'écart le plus vite, avec une oscillation plus large sur une vanne à gros pas.
+
+Sur une vanne dont un pas d'un pour cent est une grande part de la puissance de maintien (faibles ouvertures, sans linéarisation), la puissance dont la pièce a besoin tombe souvent entre deux pas de vanne. Avec une vitesse au-dessus de 0, l'intégrale alterne alors lentement les deux pas, et la pièce oscille lentement dans la bande morte, d'environ sa largeur, au lieu de rester avec un écart. Choisir 0 % pour garder plutôt l'écart fixe. 0, 25 et 100 % ont été comparés en simulation ; 50 et 75 % se situent entre eux.
 
 ### Redémarrage PWM aux transitions de bande
 
@@ -777,7 +787,7 @@ La cause principale est la première règle qui s'applique :
 
 ### Diagnostic
 
-`diagnose` confronte les valeurs `live` courantes aux causes connues d'une commande qui ne fait pas ce qu'on attend : apprentissage en pause (service, entité de perturbation ou de chauffage indisponible, sonde d'eau chaude absente) ou en attente de son premier modèle de réponse, étape du démarrage de l'apprentissage, calibration refusée, interrompue ou à sa limite de temps, réglages de vanne de Versatile Thermostat en conflit avec la linéarisation, eau trop froide, modèle de réponse provisoire ou avec un temps mort supposé, température intérieure absente, chauffage coupé au-dessus de la consigne, sortie saturée, gains de repli, redémarrage non relayé, capteur grossier, option debug qui enregistre tout le bloc `live` (volumineux dans le Recorder) et option « Autoriser P amorti près du bord de bande morte ». Un constat est une information pour l'utilisateur : SmartPI ne change jamais un réglage à cause de lui.
+`diagnose` confronte les valeurs `live` courantes aux causes connues d'une commande qui ne fait pas ce qu'on attend : apprentissage en pause (service, entité de perturbation ou de chauffage indisponible, sonde d'eau chaude absente) ou en attente de son premier modèle de réponse, étape du démarrage de l'apprentissage, calibration refusée, interrompue ou à sa limite de temps, réglages de vanne de Versatile Thermostat en conflit avec la linéarisation, eau trop froide, modèle de réponse provisoire ou avec un temps mort supposé, température intérieure absente, chauffage coupé au-dessus de la consigne, sortie saturée, gains de repli, redémarrage non relayé, capteur grossier, option debug qui enregistre tout le bloc `live` (volumineux dans le Recorder) et vitesse de l'intégrale à 0 % dans la bande morte. Un constat est une information pour l'utilisateur : SmartPI ne change jamais un réglage à cause de lui.
 
 ## Services
 

@@ -419,10 +419,10 @@ def test_deadtime_hold_has_priority_over_degraded() -> None:
 
 
 def test_deadband_shell_holds_during_a_regime_transition() -> None:
-    """The hysteresis shell (deadband, outside the core) holds the integral."""
+    """With a deadband integral speed of 0, the hysteresis shell (deadband, outside the core) holds the integral."""
     from custom_components.vtherm_smartpi.smartpi.const import GovernanceRegime
 
-    pi = make_smartpi(deadband_c=0.0)
+    pi = make_smartpi(deadband_c=0.0, deadband_integral_ratio=0.0)
 
     def in_shell(p):
         update = p.deadband_mgr.update
