@@ -37,8 +37,10 @@ publication of the model does not.
 
 The events of the pulses of a calibration (smartpi/calibration.py) are read the same way but form a set of their own:
 they are tested among themselves only, and two agreeing readings give the calibration reading of that mode, which is
-published only (never kept as starting values, never given to the learning). A new calibration drops the previous
-calibration readings; the end of a calibration ends its readings in progress.
+published only (never kept as starting values, never given to the learning). A new calibration keeps the complete
+readings of the previous calibrations that found no partner (at most two per mode, at most seven days old), so that one
+pulse may agree with a reading of an earlier day; it drops the others and those of a mode whose last calibration
+agreed. The end of a calibration ends its readings in progress.
 """
 from __future__ import annotations
 
@@ -77,6 +79,9 @@ READING_MAX_WINDOW_S = 24.0 * 3600.0
 READING_MAX_FITS = 8
 RECORD_PRE_S = 6.0 * 3600.0      # record kept before the window of a reading (1.5 times the largest fitted inertia)
 RECORD_SPAN_S = RECORD_PRE_S + READING_LEAD_S + READING_MAX_WINDOW_S
+
+CALIBRATION_CARRY_S = 7.0 * 86400.0   # a calibration reading without partner is offered to the next calibrations this long
+CALIBRATION_CARRY_READINGS = 2         # at most this many per mode
 
 STATE_WAITING = "waiting"        # the window is shorter than its target, or its fit is queued
 STATE_COMPLETE = "complete"
@@ -154,12 +159,20 @@ class EventReader:
         """True while a reading of a calibration pulse waits for its window or its fit."""
         return any(r["state"] == STATE_WAITING and r.get("calibration") for r in self._readings)
 
-    def start_calibration(self) -> None:
-        """A calibration starts: the readings of the start in progress end, the previous calibration readings are
-        dropped."""
+    def start_calibration(self, now: float) -> None:
+        """A calibration starts: the readings of the start in progress end. The complete readings of the previous
+        calibrations that found no partner, at most ``CALIBRATION_CARRY_READINGS`` per mode and no older than
+        ``CALIBRATION_CARRY_S``, are kept: a reading of the new calibration may agree with one of them (two days are
+        more independent than two pulses of one day). The other calibration readings are dropped, and so are all those
+        of a mode whose last calibration agreed."""
         self._end_in_progress("calibration", calibration=False)
         self._end_in_progress("calibration ended", calibration=True)
-        self._done = [d for d in self._done if not d.get("calibration")]
+        carried = []
+        for mode in sorted({d["mode"] for d in self._done if d.get("calibration")} - set(self._cal_kept)):
+            fresh = [d for d in self._done if d.get("calibration") and d["mode"] == mode
+                     and d.get("at_s") is not None and now - d["at_s"] <= CALIBRATION_CARRY_S]
+            carried += fresh[-CALIBRATION_CARRY_READINGS:]
+        self._done = sorted([d for d in self._done if not d.get("calibration")] + carried, key=lambda d: d["index"])
         self._cal_kept = {}
         self.version += 1
 
@@ -420,7 +433,7 @@ class EventReader:
         done = {"index": reading["index"], "mode": reading["mode"], "a_per_min": result["a_per_min"],
                 "lag_s": result["lag_s"], "b_per_min": result["b_per_min"]}
         if reading.get("calibration"):
-            done["calibration"] = True
+            done["calibration"], done["at_s"] = True, now   # its age decides whether a next calibration keeps it
         self._done.append(done)
         self._done.sort(key=lambda d: d["index"])
         for j in range(len(self._done)):
@@ -470,10 +483,17 @@ class EventReader:
         cal_done = any(d.get("calibration") for d in self._done)
         if self._index and (waiting or not self._kept or cal_done):
             saved.update({"index": self._index, "mode": self._mode,
-                          "done": [dict(d) for d in self._done
+                          "done": [self._save_done(d) for d in self._done
                                    if d["mode"] not in (self._cal_kept if d.get("calibration") else self._kept)],
                           "readings": [self._save_reading(r) for r in waiting]})
         return saved or None
+
+    @staticmethod
+    def _save_done(done: dict[str, Any]) -> dict[str, Any]:
+        saved = {k: v for k, v in done.items() if k != "at_s"}
+        if done.get("at_s") is not None:
+            saved["at_wall"] = monotonic_to_wall_ts(done["at_s"])
+        return saved
 
     @staticmethod
     def _save_reading(reading: dict[str, Any]) -> dict[str, Any]:
@@ -523,6 +543,7 @@ class EventReader:
                 done = {k: raw[k] for k in ("index", "mode", "a_per_min", "lag_s", "b_per_min")}
                 if raw.get("calibration") is True:
                     done["calibration"] = True
+                    done["at_s"] = wall_to_monotonic_ts(raw.get("at_wall"))   # None in a state saved without it
                 self._done.append(done)
         for raw in saved.get("readings") if isinstance(saved.get("readings"), list) else []:
             reading = self._load_reading(raw)

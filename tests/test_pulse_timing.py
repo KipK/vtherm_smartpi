@@ -17,7 +17,12 @@ from custom_components.vtherm_smartpi.smartpi.auto_calibration import (
     AUTO_CALIBRATION_WAIT_S,
     AutoCalibration,
 )
-from custom_components.vtherm_smartpi.smartpi.calibration import RESULT_AGREED, RESULT_CANCELLED, RESULT_TIME_LIMIT
+from custom_components.vtherm_smartpi.smartpi.calibration import (
+    REQUEST_TAKEN_OVER,
+    RESULT_AGREED,
+    RESULT_CANCELLED,
+    RESULT_TIME_LIMIT,
+)
 from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SOURCE_PULSE
 from custom_components.vtherm_smartpi.smartpi.measure_pulse import MeasurePulse
 from custom_components.vtherm_smartpi.smartpi.pulse_timing import (
@@ -325,6 +330,23 @@ def test_an_automatic_calibration_runs_its_pulse_at_night_and_a_requested_one_at
     algo._start.calibration.finish(RESULT_CANCELLED)
     algo.force_calibration()
     assert room.run(600, until=lambda: algo._start.pulse.for_calibration) is True    # requested: starts at once
+
+
+def test_a_request_takes_over_an_automatic_calibration_and_drops_its_night_wait(clock):
+    algo = _learned()
+    _prime(algo, clock, NOON, since_days=3, seen_days=None)
+    start = algo._start
+    start.calibration.begin(automatic=True)
+    start.calibration.pulses = 1
+    start.reading._done.append({"index": 7, "mode": "heat", "a_per_min": 0.05, "lag_s": 600.0, "b_per_min": 0.001,
+                                "calibration": True, "at_s": clock.mono})   # the reading of its first pulse
+    assert start._start_allowed(VThermHvacMode_HEAT, False, True) is False          # automatic: waits for the night
+    assert algo.force_calibration() is True
+    assert [d["index"] for d in start.reading._done if d.get("calibration")] == [7]   # kept for the next pulse
+    cal = _calibration(algo)
+    assert cal["last_request"] == REQUEST_TAKEN_OVER and cal["automatic"] is False and cal["pulses_done"] == 1
+    assert start.calibration.in_progress and start._start_allowed(VThermHvacMode_HEAT, False, True) is True
+    assert algo.force_calibration() is False and _calibration(algo)["last_request"] == "ignored: in progress"
 
 
 # -- heating cuts ------------------------------------------------------------------------------------------------------

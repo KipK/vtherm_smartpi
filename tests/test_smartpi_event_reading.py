@@ -239,16 +239,53 @@ def test_calibration_readings_agree_among_themselves_only_and_are_never_kept_val
     assert [d for d in restored._done if not d.get("calibration")] == [d for d in reader._done if not d.get("calibration")]
 
 
-def test_a_new_calibration_drops_the_calibration_readings_and_ends_the_start_readings():
+def test_a_new_calibration_after_an_agreement_drops_the_calibration_readings_and_ends_the_start_readings():
     rig = _Rig()
     rig.pulse(sync=False)
     _complete(rig.reader, 5, 0.1, calibration=True)
     _complete(rig.reader, 6, 0.1, calibration=True)
     assert rig.reader.calibration_reading("heat") is not None
-    rig.reader.start_calibration()
+    rig.reader.start_calibration(700.0)
     assert rig.reader.calibration_reading("heat") is None
     assert not any(d.get("calibration") for d in rig.reader._done)
     assert _readings(rig)[0]["state"] == er.STATE_ENDED and _readings(rig)[0]["reason"] == "calibration"
+
+
+def test_the_last_two_unpaired_calibration_readings_are_offered_to_the_next_calibration():
+    reader = er.EventReader(MeasureRecord())
+    for index, a in ((1, 0.10), (2, 0.20), (3, 0.30)):        # three readings that never agree
+        _complete(reader, index, a, calibration=True)
+    assert reader.calibration_reading("heat") is None
+    reader.start_calibration(400.0)
+    assert [d["index"] for d in reader._done if d.get("calibration")] == [2, 3]
+    _complete(reader, 4, 0.31, calibration=True)                # one pulse of the new calibration agrees with an old one
+    cal = reader.calibration_reading("heat")
+    assert cal is not None and cal["pulses"] == [3, 4]
+
+
+def test_an_unpaired_calibration_reading_older_than_seven_days_is_not_offered():
+    reader = er.EventReader(MeasureRecord())
+    _complete(reader, 1, 0.1, calibration=True)                 # completed at 100 s
+    reader.start_calibration(100.0 + er.CALIBRATION_CARRY_S + 1.0)
+    assert not any(d.get("calibration") for d in reader._done)
+
+
+def test_the_offered_calibration_readings_survive_a_restart_with_their_age():
+    reader = er.EventReader(MeasureRecord())
+    _complete(reader, 1, 0.1, calibration=True)
+    restored = er.EventReader(MeasureRecord())
+    restored.load(json.loads(json.dumps(reader.save())))
+    done = [d for d in restored._done if d.get("calibration")]
+    assert len(done) == 1 and done[0]["at_s"] == pytest.approx(100.0, abs=1.0)
+    restored.start_calibration(200.0)
+    assert [d["index"] for d in restored._done if d.get("calibration")] == [1]
+    legacy = reader.save()
+    for d in legacy["done"]:
+        d.pop("at_wall", None)
+    old = er.EventReader(MeasureRecord())
+    old.load(json.loads(json.dumps(legacy)))
+    old.start_calibration(200.0)                                # a reading saved without its age is not offered
+    assert not any(d.get("calibration") for d in old._done)
 
 
 def test_the_end_of_a_calibration_ends_its_readings_only():

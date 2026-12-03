@@ -432,8 +432,12 @@ avec la puissance engagée, une fois par calcul ; ses mesures rejoignent la méd
 toute autre. La phase est `Calibration` tant qu'une impulsion de la calibration commande la sortie ; entre
 deux impulsions, la régulation fonctionne en phase stable. Les événements des impulsions de calibration
 (source `calibration`) sont lus comme les autres mais forment un ensemble à part, comparés entre eux
-seulement : deux lectures concordantes (`a` et retard de l'émetteur à 20 % près) donnent la lecture de la calibration
-(`a`, `b`, retard de l'émetteur, et si les deux `b` concordent à 20 % près). À la fin sur cette lecture,
+seulement : deux lectures concordantes (`a` et retard de l'émetteur à 20 % près) donnent la lecture de la calibration.
+`EventReader.start_calibration(now)` garde les lectures complètes des calibrations précédentes restées sans partenaire
+(au plus `CALIBRATION_CARRY_READINGS` = 2 par mode, terminées depuis moins de `CALIBRATION_CARRY_S` = 7 jours, `at_wall`
+sauvegardé avec elles ; une lecture sauvegardée sans lui n'est pas gardée), si bien qu'une lecture de la nouvelle
+calibration peut concorder avec l'une d'elles ; un mode dont la dernière calibration a concordé repart vide. La lecture
+concordante contient (`a`, `b`, retard de l'émetteur, et si les deux `b` concordent à 20 % près). À la fin sur cette lecture,
 `LearningStart._correct` compare `a` et `b` aux valeurs en vigueur dans le mode de la calibration
 (`|a|`, `b` ; l'horizon d'anticipation en usage est publié à côté du retard de l'émetteur de la lecture) et retient comme
 candidats ceux pour lesquels `|lecture - en vigueur| > CALIBRATION_CORRECT_REL * lecture` (0,30) :

@@ -129,7 +129,7 @@ calibration
   agreement, nothing corrected), `time limit` (48 hours), `cancelled` (mode change, learning stage back, learning reset
   or paused).
 - `last_request`: `started`, `refused: learning stage`, `refused: learning paused`, `refused: thermostat off`,
-  `ignored: in progress`.
+  `ignored: in progress`, `started: automatic one taken over` (a request during an automatic calibration).
 - `heating_rate_decision` (after two agreeing pulses):
   `kept: close to the reading` (within 30 %);
   `corrected: no learned value yet` (the reading stands until the learning publishes its own);

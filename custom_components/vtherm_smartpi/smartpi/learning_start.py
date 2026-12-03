@@ -44,6 +44,7 @@ from .calibration import (
     DECISION_MOVING,
     DECISION_STANDS,
     REQUEST_STARTED,
+    REQUEST_TAKEN_OVER,
     RESULT_AGREED,
     RESULT_CANCELLED,
     Calibration,
@@ -392,8 +393,8 @@ class LearningStart:
         reason = self.calibration.request(phase == SmartPIPhase.HYSTERESIS, learning_enabled, off, automatic)
         if reason != REQUEST_STARTED:
             _LOGGER.info("%s - Calibration request %s", self._name, reason)
-            return False
-        self.reading.start_calibration()
+            return reason == REQUEST_TAKEN_OVER
+        self.reading.start_calibration(time.monotonic())
         self.model.start_calibration()
         _LOGGER.info("%s - Calibration started%s", self._name, " automatically" if automatic else "")
         return True

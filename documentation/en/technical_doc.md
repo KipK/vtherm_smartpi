@@ -498,7 +498,12 @@ a pulse of the calibration commands the output; between pulses the regulation
 runs in the stable phase. The events of the calibration pulses (source
 `calibration`) are read like the others but form a set of their own, tested
 among themselves only: two agreeing readings (`a` and emitter lag within 20 %) give the
-reading of the calibration (`a`, `b`, emitter lag, and whether the two `b` agree
+reading of the calibration. `EventReader.start_calibration(now)` keeps the complete
+readings of the previous calibrations that found no partner (at most
+`CALIBRATION_CARRY_READINGS` = 2 per mode, completed less than `CALIBRATION_CARRY_S` = 7 days
+ago, `at_wall` saved with them; a reading saved without it is not kept), so a reading of
+the new calibration may agree with one of them; a mode whose last calibration agreed
+starts empty. That reading holds (`a`, `b`, emitter lag, and whether the two `b` agree
 within 20 %). At the end on that reading, `LearningStart._correct` compares `a`
 and `b` with the values in force in the mode of the calibration (`|a|`, `b`; the
 anticipation horizon in use is published beside the emitter lag of the reading) and
