@@ -34,6 +34,7 @@ from custom_components.vtherm_smartpi.smartpi.calibration import (
     RESULT_IN_PROGRESS,
     RESULT_PULSES_DONE,
     RESULT_TIME_LIMIT,
+    Calibration,
     PulseLimits,
     fall_rate,
     pulse_limits,
@@ -272,13 +273,25 @@ def test_two_agreeing_readings_end_the_calibration_and_its_pulse(clock):
     assert algo._start.pulse.active is False and algo._start.pulse.history[-1]["end_reason"] == "calibration ended"
 
 
-def test_a_stop_ends_the_pulse_which_counts_and_the_calibration_goes_on(clock):
+def test_a_stop_ends_the_pulse_which_is_given_back_and_the_calibration_goes_on(clock):
     algo, room = _heating_pulse(clock)
+    assert _calibration(algo)["pulses_done"] == 1
     room.run(5, mode=VThermHvacMode_OFF)
     assert algo._start.pulse.active is False and algo._start.pulse.history[-1]["end_reason"] == "thermostat stopped"
-    assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 1
+    assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 0
     assert room.run(int(CALIBRATION_MAX_S / STEP_S), until=lambda: algo._start.pulse.state == "heat")
-    assert _calibration(algo)["pulses_done"] == 2
+    assert _calibration(algo)["pulses_done"] == 1
+
+
+def test_give_back_counts_only_for_a_calibration_in_progress_and_never_below_zero():
+    cal = Calibration()
+    cal.pulses = 2
+    cal.give_back(1)
+    assert cal.pulses == 2                       # none in progress
+    cal.begin()
+    cal.pulses = 1
+    cal.give_back(3)
+    assert cal.pulses == 0
 
 
 def test_the_time_limit_of_48_hours_ends_the_calibration(clock):

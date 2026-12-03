@@ -18,6 +18,7 @@ from custom_components.vtherm_smartpi.const import (
 from custom_components.vtherm_smartpi.handler import SmartPIHandler
 from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_HEAT
 from custom_components.vtherm_smartpi.smartpi.calibration import REQUEST_PAUSED, RESULT_CANCELLED
+from custom_components.vtherm_smartpi.smartpi.const import CALIBRATION_MAX_S
 from custom_components.vtherm_smartpi.smartpi.event_reading import STATE_ENDED, STATE_WAITING
 from custom_components.vtherm_smartpi.smartpi.learning_block import entity_on
 
@@ -156,16 +157,70 @@ def test_a_pulse_in_progress_ends_when_the_learning_becomes_blocked(clock):
     assert not algo._start.pulse.active and algo._start.pulse.history[-1]["end_reason"] == "heating unavailable"
 
 
-def test_a_calibration_is_refused_and_cancelled_whatever_blocks_the_learning(clock):
+@pytest.mark.parametrize("entity, words", [(DISTURBANCE, "disturbance"), (UNAVAILABLE, "heating unavailable")])
+def test_an_entity_block_postpones_the_calibration_and_gives_back_the_pulse_it_cut(clock, entity, words):
+    algo = _learned()
+    states = _with_entities(algo)
+    room = _Room(algo, clock)
+    room.run(240)
+    assert algo.force_calibration() is True
+    assert room.run(600, until=lambda: algo._start.pulse.state == "heat")
+    assert _calibration(algo)["pulses_done"] == 1
+    states.values[entity] = "on"
+    room.tick()
+    cal = _calibration(algo)
+    assert algo._start.calibration.in_progress and cal["result"] == "in progress" and not algo._start.pulse.active
+    assert cal["pulses_done"] == 0 and [i["reason"] for i in cal["interruptions"]] == [words]
+    assert room.run(600, until=lambda: algo._start.pulse.active) is False   # no pulse while blocked
+    states.values[entity] = "off"
+    assert room.run(int(CALIBRATION_MAX_S / 60.0), until=lambda: algo._start.pulse.state == "heat")
+    assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 1
+
+
+def test_a_request_under_an_entity_block_starts_and_its_pulses_wait_for_the_end_of_the_block(clock):
+    algo = _learned()
+    states = _with_entities(algo)
+    room = _Room(algo, clock)
+    room.run(240)
+    states.values[UNAVAILABLE] = "on"
+    room.tick()
+    assert algo.force_calibration() is True and algo._start.calibration.in_progress
+    assert room.run(600, until=lambda: algo._start.pulse.active) is False
+    states.values[UNAVAILABLE] = "off"
+    assert room.run(600, until=lambda: algo._start.pulse.for_calibration)
+
+
+def test_the_pause_refuses_a_request_and_cancels_a_calibration_waiting_for_another_block(clock):
     algo = _learned()
     states = _with_entities(algo)
     room = _Room(algo, clock)
     room.run(2)
     assert algo.force_calibration() is True
-    states.values[DISTURBANCE] = "on"
+    states.values[UNAVAILABLE] = "on"
     room.tick()
-    assert _calibration(algo)["result"] == RESULT_CANCELLED and not algo._start.pulse.active
+    assert algo._start.calibration.in_progress
+    algo.set_learning_enabled(False)
+    assert _calibration(algo)["result"] == RESULT_CANCELLED and not algo._start.calibration.in_progress
     assert algo.force_calibration() is False and _calibration(algo)["last_request"] == REQUEST_PAUSED
+
+
+def test_a_calibration_reading_ended_by_a_block_gives_its_pulse_back(clock):
+    algo = _learned()
+    states = _with_entities(algo)
+    room = _Room(algo, clock)
+    room.run(240)
+    assert algo.force_calibration() is True
+    assert room.run(600, until=lambda: algo._start.pulse.state == "stop")
+    assert room.run(600, until=lambda: not algo._start.pulse.active)
+    assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 1
+    reading = algo._start.reading
+    if not reading.calibration_in_progress:   # the reading of the pulse still waits for its window
+        reading._readings.append({"index": 99, "mode": "heat", "state": STATE_WAITING, "calibration": True,
+                                  "fitting": False})
+    states.values[UNAVAILABLE] = "on"
+    room.tick()
+    assert not reading.calibration_in_progress
+    assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 0
 
 
 # -- response model ----------------------------------------------------------------------------------------------

@@ -208,6 +208,18 @@
       "title": "apprentissage en pause",
       "description": "apprentissage en pause"
     },
+    "calibration_reason_heating_unavailable": {
+      "title": "chauffage indisponible",
+      "description": "chauffage indisponible"
+    },
+    "calibration_reason_disturbance": {
+      "title": "perturbation",
+      "description": "perturbation"
+    },
+    "calibration_reason_water_temperature_missing": {
+      "title": "température d'eau absente",
+      "description": "température d'eau absente"
+    },
     "calibration_none": {
       "title": "aucune",
       "description": "aucune"

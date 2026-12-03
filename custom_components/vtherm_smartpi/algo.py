@@ -439,7 +439,7 @@ class SmartPI:
 
     def force_calibration(self) -> bool:
         """Request a calibration (measurement pulses, smartpi/calibration.py); False when it does not start."""
-        return self._start.request_calibration(self.phase, not self.learning_block.blocked)
+        return self._start.request_calibration(self.phase, not self.learning_block.paused)
 
     # ------------------------------
     # Learning entry point

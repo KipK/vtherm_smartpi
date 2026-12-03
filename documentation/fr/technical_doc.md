@@ -484,9 +484,13 @@ ne prend aucune mesure de `a` : une fenêtre avec `u > U_ON_MIN` est écartée (
 progress`) ; les fenêtres de `b`, le temps mort, les événements de mesure et les échelons de puissance continuent.
 Après chaque impulsion de calibration (`LearningStart.recovering`), l'intégrale est figée (`I:HOLD`, source
 `calibration_recovery`) jusqu'à ce que la pièce atteigne la consigne ; les impulsions de l'étape
-d'apprentissage ne la figent pas. Un arrêt du thermostat termine l'impulsion en cours, qui compte, et la calibration continue ; un changement de
+d'apprentissage ne la figent pas. Un arrêt du thermostat ou un blocage de l'apprentissage par une entité
+(`LearningStart.interrupt`, `LearningStart.block` avec `cancel` faux) termine l'impulsion en cours et les lectures en
+cours, et la calibration continue avec son impulsion suivante ; une impulsion de calibration coupée après son étape de
+chauffe (`MeasurePulse.interrupt` renvoie vrai) et chaque lecture de calibration terminée (`EventReader.interrupt`/`block`
+renvoient leur nombre) sont retirées de son compte (`Calibration.give_back`). Un changement de
 mode HVAC, un retour de l'étape d'apprentissage, une réinitialisation ou une mise en pause de
-l'apprentissage l'annule (`cancelled`) et termine aussitôt son impulsion. La demande, les impulsions faites, le mode, le début, la dernière
+l'apprentissage par le service l'annule (`cancelled`) et termine aussitôt son impulsion. La demande, les impulsions faites, le mode, le début, la dernière
 demande, les valeurs en vigueur et les corrections sont sauvegardés (`calibration`) ; les
 valeurs de départ corrigées sont sauvegardées avec `corrected` dans `starting_values` et se chargent même
 sans valeurs transmises.
@@ -504,8 +508,13 @@ il est alimenté à chaque calcul (`LearningStart.begin`), un écart de plus de 
 comme un changement, et il est sauvegardé sous `setpoint_log` (un état sauvegardé sans lui démarre un nouveau journal).
 `LearningStart._start_allowed` donne à `MeasurePulse.update(start_allowed=...)` son booléen : les impulsions d'une calibration
 automatique ont besoin de la fenêtre avec l'historique de deux jours (`model_reading.position` valide et astral
-importable ; sans elle elles ne démarrent jamais) ; les impulsions de l'étape d'apprentissage et celles d'une
-calibration demandée n'ont aucune règle. Rien d'autre de la logique des impulsions ne change.
+importable ; sans elle elles ne démarrent jamais) ; les impulsions de toute calibration attendent aussi tant que
+`cut_expected(wall, cuts, lag_s)` (pure) est vraie : pour $d = 1, 2$ une période de `CutLog` chevauche
+$[t - 24d\,\mathrm{h},\ t - 24d\,\mathrm{h} + D]$. `CutLog` garde les périodes `[start, end]` (temps mural, `end` nul
+tant qu'elle dure) où l'entité de chauffage indisponible était à on, sur `LOG_KEEP_S`, au plus `LOG_MAX` ; il est alimenté
+à chaque calcul par `LearningBlock.read` (aussi à l'arrêt ou pendant une coupure de garde) et sauvegardé sous
+`heating_cut_log` ; sans l'entité il reste vide. Les impulsions de l'étape d'apprentissage n'ont aucune règle. Rien
+d'autre de la logique des impulsions ne change.
 
 `LearningStart._auto_calibrate` (règles dans `auto_calibration.py`) s'exécute à chaque calcul en HEAT ou COOL.
 `AutoCalibration.observe` enregistre l'instant (temps mural) où le modèle de réponse du mode a été vu repris pour la
@@ -514,12 +523,13 @@ calibration (`request_calibration(automatic=True)`, les refus du service) lorsqu
 `AUTO_CALIBRATION_WAIT_S = 3 jours`, moins de `AUTO_CALIBRATION_ATTEMPTS = 3` tentatives dans le mode, la dernière il y a
 au moins `AUTO_CALIBRATION_RETRY_S = 20 h`), que l'étape d'apprentissage est terminée, que l'apprentissage n'est pas
 bloqué, que le thermostat est allumé, qu'aucune calibration n'est en cours, que la dernière s'est terminée il y a plus de
-`CALIBRATION_MIN_INTERVAL_S`, que la position du domicile est connue et que la fenêtre calme avec `require_history`
-est vraie ; une tentative compte quand la demande démarre. L'état est sauvegardé sous `auto_calibration` (`seen`,
+`CALIBRATION_MIN_INTERVAL_S`, que la position du domicile est connue, que la fenêtre calme avec `require_history`
+est vraie et qu'aucune coupure n'est attendue ; une tentative compte quand la demande démarre. L'état est sauvegardé sous `auto_calibration` (`seen`,
 `attempts`, `last` par mode). `automatic_status` en est publié.
 
 Chaque calibration enregistre les interruptions de ses impulsions (`MeasurePulse.interrupted` repris par
-`LearningStart._note_interruptions` ; raisons `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`),
+`LearningStart._note_interruptions` ; raisons `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`,
+`heating unavailable`, `water temperature missing`),
 sauvegardées avec la calibration et son indicateur `automatic`. `Calibration.finish` laisse un rapport (`take_report`,
 une seule fois ; une réinitialisation de l'apprentissage n'en laisse pas). Le gestionnaire appelle
 `calibration_report.schedule_report` après son calcul ; une tâche émet l'événement `calibration_ended` et crée,
@@ -890,9 +900,11 @@ d'événements ; la détection du temps mort est suspendue mais l'historique
 de température est alimenté (anticipation, impulsions) ; l'historique de la pièce et le
 modèle de pièce reçoivent le blocage comme raison d'exclusion (une fenêtre ouverte
 garde la sienne) et le handler ne lance aucun de leurs calculs ; aucune impulsion de
-mesure n'avance et aucune valeur retenue n'est transmise ; une demande de calibration
-est refusée. Quand l'apprentissage se bloque, une calibration en cours est annulée,
-l'impulsion en cours se termine et les lectures en cours se terminent sans résultat ;
+mesure n'avance et aucune valeur retenue n'est transmise. Quand l'apprentissage se bloque,
+l'impulsion en cours se termine et les lectures en cours se terminent sans résultat ; la
+pause du service refuse une demande de calibration et annule une calibration en cours (aussi
+celle qui attend la fin d'un autre blocage, `set_paused`), un blocage par une entité laisse
+une demande la lancer et une calibration en cours attendre ;
 le lecteur du modèle de réponse enregistre le blocage comme une exclusion, si bien
 qu'un événement de régulation qui le chevauche est refusé. Chaque changement du
 blocage relance la fenêtre d'apprentissage et la détection du temps mort, en gardant

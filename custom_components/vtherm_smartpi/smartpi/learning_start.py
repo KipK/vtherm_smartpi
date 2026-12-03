@@ -59,7 +59,7 @@ from .event_reading import EventReader, ModelReader
 from .feedforward import compute_ff_gain
 from .measure_event import MODE_COOL, SOURCE_BOOTSTRAP, SOURCE_CALIBRATION, SOURCE_PULSE, SOURCE_REGULATION, MeasureRecord
 from .measure_pulse import PULSE_MAX_COUNT, STATE_HEAT, STATE_REST, MeasurePulse
-from .pulse_timing import SetpointLog, pulse_window_s, quiet_window
+from .pulse_timing import CutLog, SetpointLog, cut_expected, pulse_window_s, quiet_window
 from .response_model import ResponseModel, seed_from_saved
 from .timestamp_utils import monotonic_to_wall_ts
 
@@ -109,6 +109,7 @@ class LearningStart:
         self.model_reading.set_position(getattr(config, "latitude", None), getattr(config, "longitude", None))
         self.calibration = Calibration()
         self.setpoints = SetpointLog()   # changes of the setpoint and of the mode (smartpi/pulse_timing.py)
+        self.cuts = CutLog()             # periods when the heating was unavailable (smartpi/pulse_timing.py)
         self.auto = AutoCalibration()    # the calibration SmartPI asks for after an upgrade
         self._pi_stage_seen = False      # a learning stage driven by the PI has been seen
         self._integral_zeroed = False    # the integral term was set to zero for this blank start
@@ -300,19 +301,21 @@ class LearningStart:
         return self._owner.anticipation_horizon(hvac_mode).seconds
 
     def _start_allowed(self, hvac_mode: object, learning_stage: bool, calibrating: bool) -> bool:
-        """Whether a pulse may start now: the pulses of an automatic calibration wait for the quiet window with the
-        two-day history (smartpi/pulse_timing.py); the pulses of the learning stage and of a calibration the user
-        requested have no timing rule."""
-        cal = self.calibration
-        if self.pulse.active or not (calibrating and cal.automatic):
+        """Whether a pulse may start now (smartpi/pulse_timing.py): the pulses of every calibration wait while a heating
+        cut is expected during their window, those of an automatic calibration also wait for the quiet window with the
+        two-day history; the pulses of the learning stage have no timing rule."""
+        if self.pulse.active or not calibrating:
             return True
-        return quiet_window(time.time(), self.model_reading.position, self.setpoints, self._lag_s(hvac_mode),
-                            require_history=True)
+        wall, lag = time.time(), self._lag_s(hvac_mode)
+        if cut_expected(wall, self.cuts, lag):
+            return False
+        return not self.calibration.automatic or quiet_window(
+            wall, self.model_reading.position, self.setpoints, lag, require_history=True)
 
     def _auto_calibrate(self, hvac_mode: object, learning_stage: bool) -> None:
         """Ask for the calibration of the mode when only the values carried over by an upgrade stand (smartpi/
         auto_calibration.py): the same request, with the same refusals, as the service; the quiet window, with the
-        two-day history, decides the moment. Nothing without a known home position."""
+        two-day history, and no heating cut expected decide the moment. Nothing without a known home position."""
         if hvac_mode not in (VThermHvacMode_HEAT, VThermHvacMode_COOL):
             return
         mode, wall, cal = str(hvac_mode), time.time(), self.calibration
@@ -321,8 +324,9 @@ class LearningStart:
         if (learning_stage or position is None or self._blocked() or cal.in_progress or cal.too_soon()
                 or getattr(self._owner, "_last_restart_reason", None) == "off" or not self.auto.due(wall, mode)):
             return
-        if quiet_window(wall, position, self.setpoints, self._lag_s(hvac_mode), require_history=True) and (
-                self.request_calibration(self.phase, True, automatic=True)):
+        lag = self._lag_s(hvac_mode)
+        if quiet_window(wall, position, self.setpoints, lag, require_history=True) and not cut_expected(
+                wall, self.cuts, lag) and self.request_calibration(self.phase, True, automatic=True):
             self.auto.started(wall, mode)
 
     def _note_interruptions(self) -> None:
@@ -367,14 +371,18 @@ class LearningStart:
         if self.calibration.in_progress:
             self.calibration.finish(RESULT_CANCELLED, report)
 
-    def block(self, now: float, reason: str) -> None:
-        """The learning becomes blocked (smartpi/learning_block.py): the pulse in progress ends, a calibration in progress
-        is cancelled and the readings in progress end without result."""
-        self.pulse.interrupt(now, reason, "learning paused")
+    def block(self, now: float, reason: str, cancel: bool) -> None:
+        """The learning becomes blocked (smartpi/learning_block.py; ``reason`` in plain words): the pulse in progress ends
+        and the readings in progress end without result. A calibration in progress is cancelled when ``cancel`` (the
+        pause of the service), else it waits for the end of the block, and a pulse or a reading cut short is given back
+        to it."""
+        lost = int(self.pulse.interrupt(now, reason, reason))
         self._note_interruptions()
-        self.cancel_calibration()
-        self.reading.block(now, reason)
+        if cancel:
+            self.cancel_calibration()
+        lost += self.reading.block(now, reason)
         self.model_reading.block(now, reason)
+        self.calibration.give_back(lost)
 
     def request_calibration(self, phase: SmartPIPhase, learning_enabled: bool, automatic: bool = False) -> bool:
         """A calibration is requested (smartpi/calibration.py ``Calibration.request``: refused, ignored or started;
@@ -464,11 +472,13 @@ class LearningStart:
         cal.corrected = [q for q in ("a", "b") if q in done]
 
     def interrupt(self, now: float, reason: str) -> None:
-        """The thermostat stops (off, window, shedding): the pulse and the readings in progress end."""
-        self.pulse.interrupt(now, reason)
+        """The thermostat stops (off, window, shedding): the pulse and the readings in progress end; a calibration pulse
+        or reading cut short is given back to its calibration."""
+        lost = int(self.pulse.interrupt(now, reason))
         self._note_interruptions()
-        self.reading.interrupt(now, reason)
+        lost += self.reading.interrupt(now, reason)
         self.model_reading.interrupt(now, reason)
+        self.calibration.give_back(lost)
 
     def zero_integral(self) -> None:
         """Set the integral term to zero, once per blank start, at the calculation at which a learning stage driven
@@ -533,7 +543,8 @@ class LearningStart:
         if record is not None:
             state["measure_events"] = record
         # always saved: a state without it is one of an earlier version, whose model is seeded at its load
-        for key, saved in (("setpoint_log", self.setpoints.save()), ("auto_calibration", self.auto.save())):
+        for key, saved in (("setpoint_log", self.setpoints.save()), ("heating_cut_log", self.cuts.save()),
+                           ("auto_calibration", self.auto.save())):
             if saved is not None:
                 state[key] = saved
         state["response_state"] = {"model": self.model.save(), "reading": self.model_reading.save(),
@@ -561,6 +572,7 @@ class LearningStart:
         self.pulse.load(state.get("measure_pulse"))
         self.calibration.load(state.get("calibration"), state.get("cal_state"))
         self.setpoints.load(state.get("setpoint_log"))
+        self.cuts.load(state.get("heating_cut_log"))
         self.auto.load(state.get("auto_calibration"))
         self.reading.load(state.get("event_reading") or state.get("pulse_reading"))
         self.record.load(state.get("measure_events"))

@@ -9,6 +9,12 @@ hours looked at after the start last ``pulse_window_s``: six emitter lags, withi
 
 ``SetpointLog`` keeps the wall times of the setpoint and mode changes of the last ``LOG_KEEP_S``, bounded in size, and
 the time it started to observe. It is saved with the state of the algorithm; a state saved without it starts a new log.
+
+The pulses of every calibration (requested or automatic) also wait while a heating cut is expected during their window
+(``cut_expected``): the heating was unavailable (the heating-unavailable entity on, smartpi/learning_block.py) at some
+time in the same hours of one of the ``QUIET_DAYS`` previous days, as a boiler with fixed hours repeats its cuts from one
+day to the next; a cut ends the pulse in progress. ``CutLog`` keeps those periods over the last ``LOG_KEEP_S``, bounded
+in size, saved with the state like the setpoint log. Without the entity the log stays empty and nothing waits.
 """
 from __future__ import annotations
 
@@ -93,6 +99,53 @@ class SetpointLog:
         self._target = float(target) if isinstance(target, (int, float)) and not isinstance(target, bool) else None
         self._mode = saved["mode"] if isinstance(saved.get("mode"), str) else None
         self._seen = normalize_wall_timestamp(saved.get("seen"))
+
+
+class CutLog:
+    """Wall times of the periods when the heating was unavailable over the last 72 hours: ``[start, end]``, ``end``
+    None while the period lasts."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.cuts: list[list[float | None]] = []
+
+    def note(self, wall: float, unavailable: bool) -> None:
+        """Once per calculation: whether the heating is unavailable at ``wall``."""
+        lasting = bool(self.cuts) and self.cuts[-1][1] is None
+        if unavailable and not lasting:
+            self.cuts.append([wall, None])
+        elif not unavailable and lasting:
+            self.cuts[-1][1] = wall
+        self.cuts = [c for c in self.cuts if c[1] is None or c[1] >= wall - LOG_KEEP_S][-LOG_MAX:]
+
+    def save(self) -> dict[str, Any] | None:
+        return {"cuts": [list(c) for c in self.cuts]} if self.cuts else None
+
+    def load(self, saved: object) -> None:
+        """Restore what ``save`` wrote; anything else starts an empty log."""
+        self.reset()
+        cuts = saved.get("cuts") if isinstance(saved, dict) else None
+        for item in cuts if isinstance(cuts, list) else []:
+            if not isinstance(item, list) or len(item) != 2:
+                continue
+            start, end = normalize_wall_timestamp(item[0]), normalize_wall_timestamp(item[1])
+            if start is not None and (item[1] is None or (end is not None and end >= start)):
+                self.cuts.append([start, end])
+        self.cuts.sort(key=lambda c: c[0])
+        self.cuts = self.cuts[-LOG_MAX:]
+
+
+def cut_expected(wall: float, log: CutLog, lag_s: float | None = None) -> bool:
+    """True when the heating was unavailable at some time in the hours ``[wall - d days, wall - d days +
+    pulse_window_s(lag_s)]`` of one of the ``QUIET_DAYS`` previous days."""
+    window = pulse_window_s(lag_s)
+    for d in range(1, QUIET_DAYS + 1):
+        start = wall - d * DAY_S
+        if any(s <= start + window and (wall if e is None else e) >= start for s, e in log.cuts):
+            return True
+    return False
 
 
 def is_dark(position: Any, wall: float) -> bool:

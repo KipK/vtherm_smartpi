@@ -30,7 +30,8 @@ by the calibration: start window, gap, rest, heating step and stop); those pulse
 A pulse interrupted by a restart, a stop of the thermostat, a change of the
 setpoint, a change of mode or the cancellation of its calibration is not resumed and counts (when its calibration
 ends, a pulse in its rest ends at once and a pulse in its heating step goes to its stop step), except a calibration pulse
-ended before its heating step: it does not count for its calibration and the next one may start at once. A pulse whose heating step cannot
+ended before its heating step: it does not count for its calibration and the next one may start at once (a calibration
+pulse cut short by a stop or a block of the learning is given back to its calibration, smartpi/calibration.py). A pulse whose heating step cannot
 be followed by the dead-time estimator (it did not arm its detection on that start) ends at once and counts.
 The sequence is the same in COOL, mirrored.
 
@@ -352,12 +353,17 @@ class MeasurePulse:
             self._last_end_s = now      # a calibration pulse ended before heating measured nothing: no gap after it
         self._history.append({k: v for k, v in cur.items() if not k.startswith("_")})
 
-    def interrupt(self, now: float, reason: str, plain: str | None = None) -> None:
+    def interrupt(self, now: float, reason: str, plain: str | None = None) -> bool:
         """The thermostat stops (off, window, shedding), the learning is blocked or the mode changes: the pulse in
         progress ends and is not resumed. ``plain``: the interruption of a calibration pulse in words, when ``reason``
-        is not one of ``INTERRUPTIONS``."""
-        if self._cur is not None:
-            self._finish(now, reason, plain)
+        is not one of ``INTERRUPTIONS``. True when the pulse ended is a calibration pulse that had reached its heating
+        step: its event is never read."""
+        cur = self._cur
+        if cur is None:
+            return False
+        lost = bool(cur["calibration"]) and cur["heat_start_s"] is not None
+        self._finish(now, reason, plain)
+        return lost
 
     def take_interruptions(self) -> list[tuple[str, float]]:
         """The interruptions of calibration pulses since the last call, taken once."""

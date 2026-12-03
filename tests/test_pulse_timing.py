@@ -24,7 +24,9 @@ from custom_components.vtherm_smartpi.smartpi.pulse_timing import (
     DAY_S,
     LOG_MAX,
     QUIET_STABLE_S,
+    CutLog,
     SetpointLog,
+    cut_expected,
     is_dark,
     pulse_window_s,
     quiet_window,
@@ -323,6 +325,88 @@ def test_an_automatic_calibration_runs_its_pulse_at_night_and_a_requested_one_at
     algo._start.calibration.finish(RESULT_CANCELLED)
     algo.force_calibration()
     assert room.run(600, until=lambda: algo._start.pulse.for_calibration) is True    # requested: starts at once
+
+
+# -- heating cuts ------------------------------------------------------------------------------------------------------
+def test_the_cut_log_records_each_period_once_keeps_72_hours_and_a_bounded_size():
+    log = CutLog()
+    log.note(NIGHT, False)
+    assert log.cuts == []
+    log.note(NIGHT + 60.0, True)
+    log.note(NIGHT + 120.0, True)
+    log.note(NIGHT + H, False)
+    assert log.cuts == [[NIGHT + 60.0, NIGHT + H]]
+    log.note(NIGHT + 4 * DAY_S, False)
+    assert log.cuts == []
+    for i in range(LOG_MAX + 5):
+        log.note(NIGHT + i * 120.0, True)
+        log.note(NIGHT + i * 120.0 + 60.0, False)
+    assert len(log.cuts) == LOG_MAX and log.cuts[-1][0] == NIGHT + (LOG_MAX + 4) * 120.0
+
+
+def test_the_cut_log_survives_save_and_load_and_tolerates_a_missing_or_damaged_state():
+    log = CutLog()
+    log.note(NIGHT, True)
+    log.note(NIGHT + H, False)
+    log.note(NIGHT + 2 * H, True)
+    restored = CutLog()
+    restored.load(log.save())
+    assert restored.cuts == [[NIGHT, NIGHT + H], [NIGHT + 2 * H, None]]
+    assert CutLog().save() is None
+    for damaged in (None, "x", {"cuts": "x"}, {"cuts": [[1.0], ["x", None], [NIGHT, NIGHT - 1.0]]}):
+        restored.load(damaged)
+        assert restored.cuts == []
+
+
+def test_a_cut_is_expected_when_the_heating_was_unavailable_in_the_same_hours_of_one_of_the_two_previous_days():
+    window = pulse_window_s(None)
+    log = CutLog()
+    assert cut_expected(NIGHT, log) is False
+    log.cuts = [[NIGHT - DAY_S + window - 60.0, NIGHT - DAY_S + window + H]]       # yesterday, before the window ends
+    assert cut_expected(NIGHT, log) is True
+    log.cuts = [[NIGHT - 2 * DAY_S - 2 * H, NIGHT - 2 * DAY_S + 60.0]]             # two days ago, at the start
+    assert cut_expected(NIGHT, log) is True
+    log.cuts = [[NIGHT - DAY_S + window + 60.0, NIGHT - DAY_S + window + H]]       # after the window
+    assert cut_expected(NIGHT, log) is False
+    assert cut_expected(NIGHT, log, lag_s=H) is True                              # six lags: a longer window
+    log.cuts = [[NIGHT - 3 * DAY_S, NIGHT - 3 * DAY_S + window]]                   # three days ago
+    assert cut_expected(NIGHT, log) is False
+
+
+def test_the_pulses_of_every_calibration_wait_while_a_cut_is_expected(clock):
+    algo = _learned()
+    room = _Room(algo, clock)
+    room.run(240)
+    algo._start.cuts.cuts = [[clock.wall - DAY_S + H, clock.wall - DAY_S + 2 * H]]
+    assert algo.force_calibration() is True
+    assert room.run(30, until=lambda: algo._start.pulse.for_calibration) is False
+    algo._start.cuts.cuts = []
+    assert room.run(600, until=lambda: algo._start.pulse.for_calibration) is True
+
+
+def test_the_pulses_of_the_learning_stage_ignore_the_cut_log(clock):
+    algo = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0, name="D",
+                   learning_start="direct")
+    algo._start.cuts.cuts = [[clock.wall - DAY_S, None]]
+    assert algo._start._start_allowed(VThermHvacMode_HEAT, True, False) is True
+
+
+def test_the_heating_unavailable_entity_feeds_the_cut_log_and_it_is_saved(clock):
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smartpi.const import CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY
+
+    algo = _learned()
+    states = {"input_boolean.cut": SimpleNamespace(state="on")}
+    algo.learning_block.configure(SimpleNamespace(states=SimpleNamespace(get=states.get)),
+                                  {CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY: "input_boolean.cut"})
+    room = _Room(algo, clock)
+    room.run(3)
+    states["input_boolean.cut"] = SimpleNamespace(state="off")
+    room.run(2, mode=VThermHvacMode_OFF)                                           # noted while off too
+    assert len(algo._start.cuts.cuts) == 1 and algo._start.cuts.cuts[0][1] is not None
+    restored = _learned(saved_state=algo.save_state())
+    assert restored._start.cuts.cuts == algo._start.cuts.cuts
 
 
 # -- the interruptions and the report ---------------------------------------------------------------------------------

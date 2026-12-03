@@ -27,6 +27,8 @@ _KEYS = {   # plain word -> translation key (entries of the ``issues`` section t
     "time limit": "calibration_result_time_limit", "cancelled": "calibration_result_cancelled",
     "setpoint change": "calibration_reason_setpoint_change", "thermostat stopped": "calibration_reason_thermostat_stopped",
     "mode change": "calibration_reason_mode_change", "learning paused": "calibration_reason_learning_paused",
+    "heating unavailable": "calibration_reason_heating_unavailable", "disturbance": "calibration_reason_disturbance",
+    "water temperature missing": "calibration_reason_water_temperature_missing",
 }
 _TITLE = "SmartPI calibration of {name}"
 _MESSAGE = (

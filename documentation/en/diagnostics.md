@@ -172,8 +172,8 @@ last one until the next request.
 |---|---|
 | `state` | `idle` (no calibration in progress), `waiting` (between pulses, the regulation runs), or the step of its pulse in progress: `rest`, `full power`, `stop` |
 | `pulses_done` | Pulses started by the calibration (three at most; an interrupted pulse counts) |
-| `result` | `null` before any calibration, `in progress`, `readings agree` (two pulses agree), `pulses done` (three pulses read without agreement), `time limit` (48 hours) or `cancelled` (change between heating and cooling, return of the learning stage, learning reset, learning paused by the service or an entity) |
-| `last_request` | Answer to the last request, `null` before any: `started`, `refused: learning stage`, `refused: learning paused` (by the service or an entity), `refused: thermostat off`, `ignored: in progress` |
+| `result` | `null` before any calibration, `in progress`, `readings agree` (two pulses agree), `pulses done` (three pulses read without agreement), `time limit` (48 hours) or `cancelled` (change between heating and cooling, return of the learning stage, learning reset, learning paused by the service) |
+| `last_request` | Answer to the last request, `null` before any: `started`, `refused: learning stage`, `refused: learning paused` (by the service), `refused: thermostat off`, `ignored: in progress` |
 | `last_time` | Local time at which the last calibration that was not cancelled ended (ISO 8601), `null` before |
 | `deadtime_start_s` | Last dead time after a start measured during a pulse of the calibration, in seconds, `null` when none |
 | `reading_a` | Heating rate of the two agreeing pulses in °C/min at full power (5 decimals), `null` until two pulses agree |
@@ -185,7 +185,7 @@ last one until the next request.
 | `corrected` | What the calibration corrected: a list of `heating rate`, `loss coefficient`; empty when nothing was corrected |
 | `heating_rate_decision` | What the last agreeing reading did to the heating rate: `kept: close to the reading` (within 30 %), `corrected: no learned value yet` (the reading stands until the learning publishes its own), `moving: confirmed by the learning` (at least 3 of the learning's own recent measures confirm the reading: nothing is replaced, the learning moves to the new level as its measures arrive), `kept: not confirmed by the learning` (the reading is only published); `null` until two pulses agree |
 | `automatic` | `true` when the calibration in progress, or the last one, was started by SmartPI itself (after an upgrade), `false` when it was requested |
-| `interruptions` | Pulses of the calibration in progress, or of the last one, that were interrupted: a list of `{reason, at}`, `reason` being `setpoint change`, `thermostat stopped`, `mode change` or `learning paused`, `at` the local time (ISO 8601); empty when none |
+| `interruptions` | Pulses of the calibration in progress, or of the last one, that were interrupted: a list of `{reason, at}`, `reason` being `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`, `heating unavailable` or `water temperature missing`, `at` the local time (ISO 8601); empty when none |
 | `automatic_status` | Where the automatic calibration of the current mode stands: `not needed` (the response model of the mode has measured events, or none is carried over), `waiting: 3 days after the update`, `waiting: quiet night` (every other condition, including a quiet window, is awaited), `in progress`, `attempts used` (three automatic calibrations were started), `home position unknown` |
 
 The dead times after a start measured by the pulses join the learned ones like

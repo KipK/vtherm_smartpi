@@ -560,10 +560,15 @@ also checked on a calculation cut by the guard
 dead time, the measurement events and the power steps go on. After each
 calibration pulse (`LearningStart.recovering`) the integral is held (`I:HOLD`,
 source `calibration_recovery`) until the room reaches the setpoint; the
-pulses of the learning stage do not hold it. A stop of the thermostat ends
-the pulse in progress, which counts, and the calibration goes on; a change of
-HVAC mode, a return of the learning stage, a learning reset or a pause of the
-learning cancels it (`cancelled`) and ends its pulse at once. The request, the pulses done, the mode, the
+pulses of the learning stage do not hold it. A stop of the thermostat or a block
+of the learning by an entity (`LearningStart.interrupt`, `LearningStart.block` with
+`cancel` false) ends the pulse in progress and the readings in progress, and the
+calibration goes on with its next pulse; a calibration pulse cut after its heating
+step (`MeasurePulse.interrupt` returns true) and each calibration reading ended
+(`EventReader.interrupt`/`block` return their number) are taken off its count
+(`Calibration.give_back`). A change of HVAC mode, a return of the learning stage, a
+learning reset or a pause of the learning by the service cancels it (`cancelled`)
+and ends its pulse at once. The request, the pulses done, the mode, the
 start, the last request, the values in force and the corrections are saved
 (`calibration`); corrected starting values are saved with
 `corrected` in `starting_values` and load even when nothing was handed over.
@@ -585,9 +590,14 @@ calculations counts as a change, and it is saved as `setpoint_log` (a state save
 without it starts a new log). `LearningStart._start_allowed` gives
 `MeasurePulse.update(start_allowed=...)` its boolean: the pulses of an automatic
 calibration need the window with the two-day history (`model_reading.position`
-valid and astral importable; without it they never start); the pulses of the
-learning stage and those of a requested calibration have no rule. Nothing else of
-the pulse logic changes.
+valid and astral importable; without it they never start); the pulses of every
+calibration also wait while `cut_expected(wall, cuts, lag_s)` (pure) is true: for
+$d = 1, 2$ a period of `CutLog` overlaps $[t - 24d\,\mathrm{h},\ t - 24d\,\mathrm{h} + D]$.
+`CutLog` holds the wall-time periods `[start, end]` (`end` null while it lasts) when
+the heating unavailable entity was on, over `LOG_KEEP_S`, at most `LOG_MAX`; it is fed
+once per calculation by `LearningBlock.read` (also while off or during a guard cut)
+and saved as `heating_cut_log`; without the entity it stays empty. The pulses of the
+learning stage have no rule. Nothing else of the pulse logic changes.
 
 `LearningStart._auto_calibrate` (rules in `auto_calibration.py`) runs at each
 calculation in HEAT or COOL. `AutoCalibration.observe` records the wall time at
@@ -599,14 +609,15 @@ when `due` (seen for `AUTO_CALIBRATION_WAIT_S = 3 days`, fewer than
 `AUTO_CALIBRATION_ATTEMPTS = 3` attempts in the mode, the last one at least
 `AUTO_CALIBRATION_RETRY_S = 20 h` ago), the learning stage is over, the learning is
 not blocked, the thermostat is on, no calibration is in progress, the last one
-ended more than `CALIBRATION_MIN_INTERVAL_S` ago, the home position is known and
-the quiet window with `require_history` holds; an attempt counts when the request
+ended more than `CALIBRATION_MIN_INTERVAL_S` ago, the home position is known,
+the quiet window with `require_history` holds and no cut is expected; an attempt counts when the request
 starts. The state is saved as `auto_calibration` (`seen`, `attempts`, `last` per
 mode). `automatic_status` is published from it.
 
 Each calibration records the interruptions of its pulses (`MeasurePulse.interrupted`
 taken by `LearningStart._note_interruptions`; reasons `setpoint change`, `thermostat
-stopped`, `mode change`, `learning paused`), saved with the calibration with its
+stopped`, `mode change`, `learning paused`, `disturbance`, `heating unavailable`,
+`water temperature missing`), saved with the calibration with its
 `automatic` flag. `Calibration.finish` leaves a report (`take_report`, once; a
 learning reset leaves none). The handler calls `calibration_report.schedule_report`
 after its calculation; a task fires the `calibration_ended` event and creates, replaces
@@ -1181,9 +1192,11 @@ event detector; the dead-time detection is suspended but the
 temperature history is fed (anticipation, pulses); the room history and the room
 model receive the block as exclusion reason (an open window keeps its own reason)
 and the handler starts none of their computations; no measurement pulse is advanced
-and no kept value is handed over; a calibration request is refused. When the
-learning becomes blocked, a calibration in progress is cancelled, the pulse in
-progress ends and the readings in progress end without result; the response-model
+and no kept value is handed over. When the learning becomes blocked, the pulse in
+progress ends and the readings in progress end without result; the pause of the
+service refuses a calibration request and cancels a calibration in progress (also
+one waiting for another block, `set_paused`), an entity block lets a request start
+and a calibration in progress wait; the response-model
 reader records the block as an exclusion, so a regulation event overlapping it is
 refused. Each change of the block restarts the learning window and the dead-time
 detection, keeping the temperature history and the heating episode. The published

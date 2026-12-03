@@ -2,8 +2,10 @@
 
 A calibration is requested by the ``force_smartpi_calibration`` service, which never fails: a request that does not
 start a calibration is refused or ignored with a plain reason (``last_request``). It is refused during the learning
-stage (the start mode has its own measurements then), while the learning is paused (nothing would be measured), while
-the thermostat is off; it is ignored while one is in progress. A request has no minimum interval since the last
+stage (the start mode has its own measurements then), while the learning is paused by the service (nothing would be
+measured), while the thermostat is off; it is ignored while one is in progress. Under a block of the learning by an
+entity (heating unavailable, disturbance, water temperature missing) it starts and its pulses wait for the end of the
+block. A request has no minimum interval since the last
 calibration; the automatic calibration (smartpi/auto_calibration.py) waits ``CALIBRATION_MIN_INTERVAL_S`` after the end of
 the last one that was not cancelled. An open window, a guard cut or a power shedding does not refuse it:
 the pulses wait for the room to be ready.
@@ -12,7 +14,8 @@ A calibration drives the measurement pulses of the direct start (smartpi/measure
 with its own count (at most ``PULSE_MAX_COUNT`` pulses) and its own limits, sized from what the learning knows of the
 room (``pulse_limits``, from the response model of the mode, smartpi/response_model.py: effective dead time
 theta + tau_e / 2 and emitter lag theta + tau_e, both 0 without a model): a pulse may start from
-``CALIBRATION_START_OVER_C`` past the setpoint; the next one waits twice the anticipation horizon after the end of the
+``CALIBRATION_START_OVER_C`` past the setpoint, and not while a heating cut is expected during its window
+(smartpi/pulse_timing.py ``cut_expected``); the next one waits twice the anticipation horizon after the end of the
 previous one (one to six hours); the rest lasts the emitter lag plus ``CALIBRATION_REST_EXTRA_S`` (the free-running
 window the dead-time estimator needs after the emitter lag to measure the start), and ends earlier when the lowest point the room is heading
 to (the room plus its fall during the effective dead time) reaches ``PULSE_REST_UNDER_C`` on the demand side; the
@@ -62,9 +65,11 @@ learning takes no measure of the heating rate (its pulses and the recoveries aft
 coefficient, the dead time and the measurement events go on. After each calibration pulse the integral is held until
 the room reaches the setpoint. A pulse counts for its
 calibration once it reaches its heating step; one that ends before (a setpoint change during its rest, for example)
-does not count and the next one may start at once. A stop of the thermostat (off, window, shedding) ends the pulse in
-progress; the calibration goes on with its next pulse. A change of mode, a return of the learning stage, a learning
-reset or a pause of the learning cancels it. The calibration in progress, its pulses done and its start, the last
+does not count and the next one may start at once. A stop of the thermostat (off, window, shedding) or a block of the
+learning by an entity ends the pulse in progress and the readings in progress of the calibration; the calibration goes
+on with its next pulse once the room can be measured again (no pulse starts while the learning is blocked), and a pulse
+cut short that way, or whose reading ended that way, does not count. A change of mode, a return of the learning stage,
+a learning reset or a pause of the learning by the service cancels it. The calibration in progress, its pulses done and its start, the last
 corrections are saved; a pulse in progress at a restart ends (smartpi/measure_pulse.py).
 """
 from __future__ import annotations
@@ -286,6 +291,12 @@ class Calibration:
             self.begin(automatic)
         self.last_request = reason
         return reason
+
+    def give_back(self, lost: int) -> None:
+        """``lost`` pulses of the calibration in progress were cut short by a stop or a block of the learning, or their
+        readings ended without result: they do not count."""
+        if self.in_progress and lost > 0:
+            self.pulses = max(0, self.pulses - lost)
 
     def note_interruption(self, reason: str, wall: float) -> None:
         """A pulse of the calibration was interrupted (``reason`` in plain words)."""

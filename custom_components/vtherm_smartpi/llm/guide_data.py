@@ -339,7 +339,8 @@ _FINDINGS = (
      "Read calibration.last_request (learning stage, learning paused, thermostat off) and learning.enabled."),
     ("calibration_interrupted", "warning",
      "The calibration was cancelled or one of its pulses was interrupted.",
-     "Read calibration.result and interruptions (setpoint change, thermostat stopped, mode change, learning paused)."),
+     "Read calibration.result and interruptions (setpoint change, thermostat stopped, mode change, learning paused, "
+     "disturbance, heating unavailable, water temperature missing)."),
     ("calibration_time_limit", "warning",
      "The calibration ended at its 48 hour limit.",
      "Read calibration.pulses_done and interruptions; the user can request a new calibration."),

@@ -288,13 +288,17 @@ class EventReader:
 
     def _end_in_progress(
         self, reason: str, now: float | None = None, mode: str | None = None, calibration: bool | None = None,
-    ) -> None:
+    ) -> int:
+        """End the readings in progress that match; the number of calibration readings ended."""
+        ended = 0
         for r in self._readings:
             if (
                 r["state"] == STATE_WAITING and (mode is None or r["mode"] == mode)
                 and (calibration is None or bool(r.get("calibration")) == calibration)
             ):
                 self._end(r, reason, now)
+                ended += bool(r.get("calibration"))
+        return ended
 
     def scale_a(self, factor: float, mode: str) -> None:
         """The heating rates read in ``mode`` are expressed in a unit ``factor`` times larger: the kept values, the
@@ -312,17 +316,18 @@ class EventReader:
                 for fit in reading["fits"]:
                     fit["a_per_min"] *= factor
 
-    def interrupt(self, now: float, reason: str) -> None:
+    def interrupt(self, now: float, reason: str) -> int:
         """The thermostat stops (off, window, shedding): the readings in progress end without result, and so does the
-        reading of the event that was running."""
-        self._end_in_progress(reason, now)
+        reading of the event that was running. The number of calibration readings ended."""
+        ended = self._end_in_progress(reason, now)
         self._interrupted_at = now
         self._record.stop(now)
+        return ended
 
-    def block(self, now: float, reason: str) -> None:
+    def block(self, now: float, reason: str) -> int:
         """The learning is blocked (smartpi/learning_block.py): the readings in progress end without result; the record
-        goes on."""
-        self._end_in_progress(reason, now)
+        goes on. The number of calibration readings ended."""
+        return self._end_in_progress(reason, now)
 
     def restart(self, bridged: bool) -> None:
         """The restart decision: not bridged, the readings in progress end and the record is dropped."""

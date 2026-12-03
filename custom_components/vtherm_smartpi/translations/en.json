@@ -208,6 +208,18 @@
       "title": "learning paused",
       "description": "learning paused"
     },
+    "calibration_reason_heating_unavailable": {
+      "title": "heating unavailable",
+      "description": "heating unavailable"
+    },
+    "calibration_reason_disturbance": {
+      "title": "disturbance",
+      "description": "disturbance"
+    },
+    "calibration_reason_water_temperature_missing": {
+      "title": "water temperature missing",
+      "description": "water temperature missing"
+    },
     "calibration_none": {
       "title": "none",
       "description": "none"

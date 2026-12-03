@@ -20,9 +20,11 @@ While the learning is blocked: the a/b windows, the emitter lag, the measurement
 their readings (start values and response model) are not fed, and no fit runs; the dead-time detection is suspended
 but the temperature history that the anticipation and the pulses read is fed as usual; the records of the
 measurement events are fed so that they stay continuous; the room history and the room model record each tick with
-the block as exclusion reason; no measurement pulse starts and no starting value is handed to the estimator; a
-calibration request is refused. When the learning becomes blocked, a calibration in progress is cancelled, the pulse
-in progress ends and the readings in progress end without result. At each change of the block the learning window
+the block as exclusion reason; no measurement pulse starts and no starting value is handed to the estimator. When the
+learning becomes blocked, the pulse in progress ends and the readings in progress end without result. The pause of the
+service refuses a calibration request and cancels a calibration in progress; a block by an entity postpones it: a
+request starts it, a calibration in progress waits, and both go on with their pulses once the block ends
+(smartpi/calibration.py). At each change of the block the learning window
 and the dead-time detection in progress restart; the learning resumes with the waiting rules already in place.
 """
 from __future__ import annotations
@@ -118,9 +120,12 @@ class LearningBlock:
 
     # -- changes -------------------------------------------------------------------------------------------------
     def set_paused(self, paused: bool) -> None:
-        """The pause of the service (saved); applied at once."""
+        """The pause of the service (saved); applied at once. It cancels a calibration in progress, also one that
+        waits for the end of another block."""
         self.paused = bool(paused)
         self._apply(time.monotonic())
+        if self.paused:
+            self._owner._start.cancel_calibration()
 
     def read(self, now: float) -> None:
         """Start of a calculation: the states of the entities, then the effects of a change."""
@@ -128,6 +133,7 @@ class LearningBlock:
         self.disturbance = entity_on(self._hass, self._disturbance_entity)
         self.heating_unavailable = entity_on(self._hass, self._heating_unavailable_entity)
         self.water_missing = self._owner.water.missing
+        self._owner._start.cuts.note(time.time(), self.heating_unavailable)   # when calibration pulses may start
         self._apply(now)
         if was_unavailable and not self.heating_unavailable:
             self._heating_back(now)
@@ -139,7 +145,7 @@ class LearningBlock:
         self._applied = blocked
         owner = self._owner
         if blocked:
-            owner._start.block(now, self.exclusion)
+            owner._start.block(now, self.exclusion, cancel=self.paused)
         owner.learn_win.reset()
         owner.dt_est.reset_observation(owner._committed_on_percent, keep_history=True)
         _LOGGER.info("%s - SmartPI learning %s", getattr(owner, "_name", ""),

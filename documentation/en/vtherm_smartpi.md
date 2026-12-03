@@ -433,9 +433,9 @@ Each pulse gives the dead-time learning a start from full power, measured as in 
 
 A value in use within 30 % of the reading is left as it is: a calibration of a well-learned room changes nothing. The decision on the heating rate is published in `live.calibration.heating_rate_decision`. When a value is corrected, the change of the holding power is moved into the integral term, so the feed-forward and the integral term do not jump (the proportional term follows its new gain as usual), and the progress of the feed-forward ramp is kept. Corrected values are kept across a restart. While a calibration is in progress, the learning takes no measure of the heating rate (the pulses and the recoveries after them would bias it); the loss coefficient and the dead times go on being learned. After each pulse the integral term is held until the room is back at the setpoint, so that the recovery after the pulse does not build up an integral that would overheat the room afterwards.
 
-A calibration ends when two of its pulses agree, when its three pulses are done and read, or after 48 hours. When that end comes during a pulse, a pulse at rest hands back to the regulation at once, a pulse heating at full power goes to its stop step, and a pulse in its stop step goes on: the calibration ends, and applies its corrections, when that pulse ends. A pulse counts once it has started heating; one that ends during its rest (a setpoint change, for example) does not count. Switching the thermostat off (or a window, or power shedding) ends the pulse in progress; the calibration goes on with its next pulse. A change between heating and cooling, a learning reset or a pause of the learning cancels it at once, with its pulse. A restart keeps the calibration in progress and its pulse count; the pulse in progress ends.
+A calibration ends when two of its pulses agree, when its three pulses are done and read, or after 48 hours. When that end comes during a pulse, a pulse at rest hands back to the regulation at once, a pulse heating at full power goes to its stop step, and a pulse in its stop step goes on: the calibration ends, and applies its corrections, when that pulse ends. A pulse counts once it has started heating; one that ends during its rest (a setpoint change, for example) does not count. Switching the thermostat off (or a window, or power shedding), the disturbance entity, the heating unavailable entity or a missing water temperature end the pulse in progress; the calibration waits and goes on with its next pulse once the room can be measured again, within its 48 hours. A pulse cut short that way, or whose reading is cut short that way, does not count. A change between heating and cooling, a learning reset or a pause of the learning by the service cancels it at once, with its pulse. A restart keeps the calibration in progress and its pulse count; the pulse in progress ends.
 
-The service can be called by an automation: a request that cannot start a calibration is refused or ignored without error, and the reason is published in `live.calibration.last_request`. A request is refused while the first model is being learned, while learning is paused and while the thermostat is off; it is ignored while a calibration is running. A request has no minimum interval since the last calibration, and its pulses have no timing rule: they start as soon as the room is ready. An open window, power shedding or a cut of the heating after an overshoot does not refuse it: the pulses wait until the room can be measured. For example, a room whose setpoint rarely changes gives its learning few occasions to measure; a weekly automation can check its model:
+The service can be called by an automation: a request that cannot start a calibration is refused or ignored without error, and the reason is published in `live.calibration.last_request`. A request is refused while the first model is being learned, while learning is paused by the service and while the thermostat is off; it is ignored while a calibration is running. A request has no minimum interval since the last calibration, and its pulses start as soon as the room is ready, with one exception: with a heating unavailable entity, a pulse does not start while a heating cut is expected during it, that is when the heating was unavailable at some time in the same hours (the duration of the quiet window below) of one of the two previous days, as a boiler with fixed hours stops again at the same time. An open window, power shedding, a cut of the heating after an overshoot, the disturbance entity or the heating unavailable entity does not refuse it: the pulses wait until the room can be measured. For example, a room whose setpoint rarely changes gives its learning few occasions to measure; a weekly automation can check its model:
 
 ```yaml
 triggers:
@@ -460,7 +460,7 @@ A pulse holds the room away from its setpoint for hours, so the pulses of an aut
 - the setpoint and the mode (heating, cooling, off) have not changed for at least 1 hour,
 - when SmartPI has watched the setpoint for at least the two previous days, the setpoint did not change in the same hours of those two days, over the time a pulse needs: six emitter lags, between 3 and 6 hours (3 hours while the lag is unknown). A scheduled change repeats from one day to the next, so this foresees it. Without two days of observation, or without a known home position, no pulse of an automatic calibration starts.
 
-SmartPI keeps the times of the setpoint and mode changes of the last 72 hours (a small log saved with its state) for this. The rule applies to every pulse of an automatic calibration.
+SmartPI keeps the times of the setpoint and mode changes of the last 72 hours (a small log saved with its state) for this. The rule applies to every pulse of an automatic calibration. The periods when the heating unavailable entity was on are kept the same way, for the expected heating cuts that hold back the pulses of every calibration (see above).
 
 #### Automatic calibration after an upgrade
 
@@ -468,14 +468,14 @@ A thermostat upgraded from an earlier version starts with a response model taken
 
 - that state has lasted at least 3 days in the mode (the time it was first seen is saved),
 - the thermostat is not in the learning stage, learning is not paused or blocked (pause, disturbance, heating unavailable), the thermostat is on, no calibration is running, and the last one ended more than 24 hours ago,
-- the moment is a quiet window with two days of observation (see above),
+- the moment is a quiet window with two days of observation and no heating cut is expected (see above),
 - fewer than 3 automatic calibrations were started in the mode, and the last one started more than 20 hours ago.
 
 It uses the same path and the same refusals as the service. It stops for good once the mode has a measured event, and does nothing without a known home position. `live.calibration.automatic_status` tells where it stands.
 
 #### Report at the end of a calibration
 
-Every calibration, requested or automatic, records the pulses that were interrupted: a `setpoint change`, a `thermostat stopped` (off, window, power shedding), a `mode change` or a `learning paused` (pause, disturbance, heating unavailable), with the time. When the calibration ends, SmartPI fires the `vtherm_smartpi_event` bus event with `type: calibration_ended` and the `result`, `automatic` and the `interruptions` (reason and time). When the readings did not agree or at least one pulse was interrupted, it also creates one persistent notification per thermostat (replaced by the next one) that gives the result, the interruptions and this advice: a pulse lasts about the time of the quiet window above; keep the setpoint unchanged meanwhile, preferably at night, or request the calibration again later. A calibration whose readings agree without interruption dismisses that notification.
+Every calibration, requested or automatic, records the pulses that were interrupted: a `setpoint change`, a `thermostat stopped` (off, window, power shedding), a `mode change`, a `learning paused` (pause of the service), a `disturbance`, a `heating unavailable` or a `water temperature missing`, with the time. When the calibration ends, SmartPI fires the `vtherm_smartpi_event` bus event with `type: calibration_ended` and the `result`, `automatic` and the `interruptions` (reason and time). When the readings did not agree or at least one pulse was interrupted, it also creates one persistent notification per thermostat (replaced by the next one) that gives the result, the interruptions and this advice: a pulse lasts about the time of the quiet window above; keep the setpoint unchanged meanwhile, preferably at night, or request the calibration again later. A calibration whose readings agree without interruption dismisses that notification.
 
 ### Room model
 
@@ -663,7 +663,7 @@ Three causes pause every SmartPI learning, each on its own: the [`set_smartpi_le
 - SmartPI learns nothing: no `a`/`b` window, no dead time, no measurement reading for the start values or the response model, and the room history and the room model record the period as excluded. Their computations wait for the end of the pause;
 - the room temperature is still recorded, so the anticipation keeps working;
 - no measurement pulse of the direct start runs, and a pulse in progress ends;
-- a calibration request is refused, and a calibration in progress is cancelled.
+- the pause of the service refuses a calibration request and cancels a calibration in progress; the disturbance and heating unavailable entities postpone it: a request starts it, and a calibration in progress waits and goes on with its next pulse once the entity is off.
 
 Nothing learned is erased. When the pause ends, the measurements start again from fresh observations, with their usual waiting rules.
 
@@ -826,7 +826,7 @@ This service is useful when:
 - you want to check the heating rate, the loss coefficient and the emitter lag of the room against the learned model,
 - the setpoint of the room rarely changes (a weekly call from an automation).
 
-The call never fails on a SmartPI thermostat: the request is refused while SmartPI is still learning its first model, while learning is paused or while the thermostat is off, and ignored while a calibration is already running (`live.calibration.last_request` gives the reason). Pausing learning cancels a calibration in progress.
+The call never fails on a SmartPI thermostat: the request is refused while SmartPI is still learning its first model, while learning is paused by the service or while the thermostat is off, and ignored while a calibration is already running (`live.calibration.last_request` gives the reason). Pausing learning cancels a calibration in progress.
 
 ### `reset_smartpi_integral`
 
