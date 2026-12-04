@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.1]
+
 ### Regulation
 
 - Deadband: new option **Proportional term in the deadband**, off by default. When on, the proportional branch acts inside the deadband on the square root of the integral speed set there (half of it at the default 25 %), continuous with the full proportional branch at the edge. With the integral alone, a settled room can swing slowly from one edge of the deadband to the other over hours; the proportional share damps that swing, at the cost of more valve moves. Off, the regulation is unchanged. New published field `analysis.control.deadband_proportional`; new values of `feedforward.deadband_p_mode`: `deadband_reduced`, `deadzone_reduced`.

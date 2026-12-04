@@ -1,6 +1,6 @@
 # Branch status: workstreams, open questions, next steps
 
-BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.0). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
+BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.0; 1.0.1 in pre-release). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
 
 ## Released
 
@@ -10,7 +10,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.
 
 - **Known at the 1.0**: a saved `None` estimator value makes the load fail (strict xfail, as in 0.6.7); a 0.6.7 bootstrap on/off output is not resumed at the upgrade.
 - **Calibration by pulses**: the code with the owner's fixes is unit-tested; its bench is pending. The automatic calibration after an upgrade and the calibration report are not yet run in the field or benched.
-- **Pulses until something is kept** (branch `start_pulses`): learning pulses beyond three (until values are kept and the response model is published; 20 h apart, quiet window), the service as a learning pulse in the direct start's stage, automatic calibration after a stage without kept values; unit-tested, its bench is pending (direct-start cold runs where the readings fail today).
+- **Pulses until something is kept** (shipped in 1.0.1): learning pulses beyond three, service pulse in the direct start's stage, automatic calibration after a stage without kept values, restart wait and unheated pulses not counted; unit-tested. Next: direct-start cold bench where the readings fail today, field follow-up of a tester stuck in the learning stage.
 - **Hot-water option on a fixed-temperature supply**: the docs offer the option with a water sensor for any supply whose temperature varies (boiler or tank whose water can drop); not benched yet. Next: harness cells with a fixed supply and its drops (boiler off, hot-water priority, tank shedding), switch and valve, option off / sensor / sensor with the heating-unavailable entity.
 - **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled; owner: attribute the command jumps of a field history before touching the fade ramp, where P reacts at twice Kp between c and 2c; per-tick attribution on four rooms: no fade-ramp jump; settled-room chatter is P on 0.01 C steps through the deadband-edge P option (kp/100 points per step, c = 0, integral frozen); large swings are anticipation and P in equal parts on real moves), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
 

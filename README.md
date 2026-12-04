@@ -26,10 +26,11 @@ SmartPI is an advanced PI-based thermal control algorithm built around a first-o
 - **Model-Based Feed-Forward**: Estimates the steady-state power needed to hold the setpoint, ramped in progressively while the model is being learned
 - **Anticipation (heating and cooling)**: Reads the temperature the room is about to reach, from its slope and the time between a command and its effect, to lower the command early and limit the overshoot of slow emitters
 - **Safety-First Governance**: A regime-based matrix freezes or unlocks learning and gain adaptation depending on the current operating context
-- **Choice of the learning start**: bootstrap (hysteresis cycles at full power until the model is learned) or direct start (PI regulation from the first minute with light measurement pulses)
+- **Choice of the learning start**: bootstrap (hysteresis cycles at full power until the model is learned) or direct start (PI regulation from the first minute with light measurement pulses, repeated until the first measurements are kept)
 - **Pausing the learning**: by service, by a disturbance entity (guests, fireplace, sun) or by a heating unavailable entity (boiler off, defrost); the regulation goes on with the model already learned
 - **Heating and cooling**: each mode keeps its own learned heating or cooling rate, dead time and emitter lag
-- **Calibration on request**: a few measurement pulses near the setpoint measure the room again and correct the learned model when it is clearly off; safe to call from an automation
+- **Calibration**: a few measurement pulses near the setpoint measure the room again and correct the learned model when it is clearly off; on request (safe to call from an automation) or by itself on a quiet night when the model was never measured
+- **Settling at the setpoint**: inside the deadband the integral keeps running at a reduced speed, and an option adds a share of the proportional term to damp slow swings around the setpoint
 - **Valve Curve Linearization**: Translates SmartPI demand into a valve position adapted to the non-linear behavior of radiator TRVs
 - **Hot-water heating**: For hot-water radiators or a heated floor, regulates in power at a reference water temperature: with a water-temperature sensor whenever the supply water temperature varies (heating curve, or a boiler or tank whose water can drop), without a sensor for a heating curve only (Home Assistant 2026.11 or later)
 - **Rich Diagnostics**: Publishes detailed learning status, model state, and regulation data — viewable via a dedicated Home Assistant Markdown card or the [Equinox](https://github.com/KipK/equinox) Regulation panel
