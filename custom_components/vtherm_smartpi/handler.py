@@ -26,6 +26,7 @@ from .const import (
     CONF_SMART_PI_HYSTERESIS_ON,
     CONF_SMART_PI_HYSTERESIS_OFF,
     CONF_SMART_PI_DEADBAND_INTEGRAL,
+    CONF_SMART_PI_DEADBAND_PROPORTIONAL,
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
     CONF_SMART_PI_LEARNING_START, CONF_SMART_PI_MIN_VALVE, CONF_SMART_PI_KNEE_VALVE, CONF_SMART_PI_MAX_VALVE,
@@ -107,6 +108,7 @@ class SmartPIHandler:
         hyst_on = entry[CONF_SMART_PI_HYSTERESIS_ON]
         hyst_off = entry[CONF_SMART_PI_HYSTERESIS_OFF]
         deadband_integral_ratio = float(entry[CONF_SMART_PI_DEADBAND_INTEGRAL]) / 100.0
+        deadband_proportional = bool(entry[CONF_SMART_PI_DEADBAND_PROPORTIONAL])
         self._allow_pwm_cycle_force = entry[CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE]
         self._valve_linearization_configured = entry[CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION]
         valve_mode_enabled = bool(getattr(t.cycle_scheduler, "is_valve_mode", False))
@@ -138,6 +140,7 @@ class SmartPIHandler:
             hysteresis_on=hyst_on,
             hysteresis_off=hyst_off,
             deadband_integral_ratio=deadband_integral_ratio,
+            deadband_proportional=deadband_proportional,
             enable_valve_linearization=valve_linearization_enabled,
             valve_curve_params=self._valve_curve_params,
             room_model=True,

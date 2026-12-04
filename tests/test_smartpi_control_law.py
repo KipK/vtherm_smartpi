@@ -6,7 +6,6 @@ A test here feeds chosen inputs and checks the value the formula gives, not the 
 
 from __future__ import annotations
 
-import math
 import time as real_time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -23,7 +22,6 @@ from custom_components.vtherm_smartpi.smartpi.anticipation import (
 )
 from custom_components.vtherm_smartpi.smartpi.const import (
     DEFAULT_DEADBAND_C,
-    DEFAULT_DEADBAND_INTEGRAL_RATIO,
     KI_MAX,
     KI_MIN,
     KP_MAX,
@@ -549,13 +547,6 @@ def _smartpi(horizon_s: float | None) -> SmartPI:
     return smartpi
 
 
-def _deadband_p(eps: float) -> float:
-    """P error of the law: its deadband share of the error inside the dead zone, plus the excess outside."""
-    share = math.sqrt(DEFAULT_DEADBAND_INTEGRAL_RATIO)
-    excess = 0.0 if abs(eps) <= DB else (abs(eps) - DB) * (1.0 if eps > 0 else -1.0)
-    return excess + share * clamp(eps, -DB, DB)
-
-
 def _drive(smartpi: SmartPI, clk: _Clock, temps, target: float) -> list[dict]:
     clk.now = 10_000.0
     rows = []
@@ -592,7 +583,7 @@ def test_calculate_tick_equals_the_law_with_anticipation(clock: _Clock) -> None:
         if k > 0:
             assert row["mode"] == "I:RUN"
             assert row["integral"] == pytest.approx(prev_i + eps * 1.0, abs=1e-6), k
-        eps_p = _deadband_p(eps)
+        eps_p = 0.0 if abs(eps) <= DB else (abs(eps) - DB) * (1.0 if eps > 0 else -1.0)
         assert row["u_cmd"] == pytest.approx(clamp(row["u_ff"] + row["kp"] * eps_p + row["ki"] * row["integral"], 0.0, 1.0),
                                              abs=1e-6)
         seen_ramp = seen_ramp or (c_tilde and c_tilde <= e <= 2 * c_tilde)
@@ -601,7 +592,7 @@ def test_calculate_tick_equals_the_law_with_anticipation(clock: _Clock) -> None:
 
 
 def test_calculate_tick_with_anticipation_off_is_the_plain_pi(clock: _Clock) -> None:
-    """No horizon: epsilon = e, I += e dt, u = clamp(u_ff + Kp (e - (1 - s) db) + Ki I), s the deadband P share."""
+    """No horizon: epsilon = e, I += e dt, u = clamp(u_ff + Kp (e - db) + Ki I)."""
     temps = [round(19.0 + 0.01 * i, 4) for i in range(40)]
     target = 19.9
     rows = _drive(_smartpi(None), clock, temps, target)
@@ -613,5 +604,5 @@ def test_calculate_tick_with_anticipation_off_is_the_plain_pi(clock: _Clock) -> 
         if k > 0:
             assert row["integral"] == pytest.approx(prev_i + e, abs=1e-9)
         assert row["u_cmd"] == pytest.approx(
-            clamp(row["u_ff"] + row["kp"] * _deadband_p(e) + row["ki"] * row["integral"], 0.0, 1.0), abs=1e-9)
+            clamp(row["u_ff"] + row["kp"] * (e - DB) + row["ki"] * row["integral"], 0.0, 1.0), abs=1e-9)
         prev_i = row["integral"]

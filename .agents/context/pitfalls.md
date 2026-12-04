@@ -113,6 +113,8 @@ unless they start with `tests/`. Format: symptom/trap -> why -> what to do.
 - Disturbance-rejection comparisons under PWM: subtract a phase-matched undisturbed trajectory and sample several settled start cycles. A rule written against one BASE (e.g. "integral below BASE") must be re-derived when BASE already has a mechanism of that kind.
 - Offline replays with numpy in a process pool: set `OMP_NUM_THREADS=1`/`OPENBLAS_NUM_THREADS=1` or workers oversubscribe and stall; `ProcessPoolExecutor(max_tasks_per_child=...)` deadlocked, use one process per run. Count finished runs from result files, not from a log appended by several processes.
 - Job waiting: run long jobs in the background and wait for the completion notification. Never poll, never loop on `pgrep -f <pattern>` (it matches its own command line); if waiting by script, wait on a PID or a log marker with a hard timeout. One bench at a time (CPU). zsh does not word-split `$var`: use `sh` scripts for job lists. WSL/NTFS makes the full suite slow.
+- Bench rules for a deadband or settling change need a low-frequency swing metric (std of a 30 min mean of the air error in settled windows, slow crossings per hour): the RMS hides a swing (RMS^2 = mean^2 + std^2) and sensor noise masks it.
+- The final |rel b| of one run is a noisy statistic: the b windows of one evening cooling are correlated and the weighted median gives full weight to about two evenings; a two-seed floor can be near 0 by chance. Judge learning on a time-averaged error with a floor from more than two seeds.
 - Harness published values must follow the declared sensor quantum (round to the quantum, not to 1 decimal), otherwise any quantum below 0.1 C is silently 0.1 C; outdoor is rounded separately.
 
 ## Sensors

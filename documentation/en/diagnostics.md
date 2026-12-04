@@ -114,6 +114,7 @@ The fields most useful to read at a glance:
 | `temperature.integral_mode` | State of the integral at the last calculation (for example `I:RUN`, `I:RUN(deadband)`, `I:HOLD`, `I:FREEZE(deadband)`) |
 | `temperature.integral_hold_mode` | `none`, or the hold that follows a resume: `window_resume`, `power_shedding_resume`, `heating_unavailable_resume` |
 | `analysis.control.deadband_integral_percent` | Speed of the integral inside the deadband, in % of its normal speed (setting **Integral speed in the deadband**; 0 = frozen) |
+| `analysis.control.deadband_proportional` | `true` when the proportional branch acts inside the deadband on its share of the error (setting **Proportional term in the deadband**) |
 | `analysis.control.near_band_source` | How the near band is sized: `auto_model_aware` (from the response model and the A/B model) or the configured thresholds (`no response model`, `fallback_no_ext`, `fallback_slope_low`, `fallback_model`) |
 
 The other fields are advanced diagnostics, described in the technical documentation and shown by the supplied cards.

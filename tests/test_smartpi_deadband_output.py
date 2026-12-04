@@ -72,7 +72,7 @@ DT = 10.0
 DB = 0.05
 
 
-def _tick(ctl, error, *, ratio, in_deadband=True, core=True, hold=False):
+def _tick(ctl, error, *, ratio, in_deadband=True, core=True, hold=False, proportional=False):
     return ctl.compute_pwm(
         error=error,
         error_p=error,
@@ -85,6 +85,7 @@ def _tick(ctl, error, *, ratio, in_deadband=True, core=True, hold=False):
         deadband_c=DB,
         core_deadband=core,
         deadband_integral_ratio=ratio,
+        deadband_proportional=proportional,
     )
 
 
@@ -114,9 +115,21 @@ def test_core_integral_runs_at_the_ratio_in_both_directions(error):
 
     assert ctl.integral == pytest.approx(-5.0 + 0.25 * error * DT)
     assert ctl.last_i_mode == "I:RUN(deadband)"
+    assert ctl.last_error_p_db == 0.0
+    assert ctl.deadband_p_mode == "deadband_frozen"
+    assert ctl.deadband_power_source == "none"
+    assert u == pytest.approx(U_FF + KI * ctl.integral)
+
+
+@pytest.mark.parametrize("error", [-0.03, 0.03])
+def test_core_p_acts_on_its_deadband_share_with_the_option(error):
+    ctl = _ctl()
+
+    u = _tick(ctl, error, ratio=0.25, proportional=True)
+
+    assert ctl.integral == pytest.approx(-5.0 + 0.25 * error * DT)
     assert ctl.last_error_p_db == pytest.approx(0.5 * error)
     assert ctl.deadband_p_mode == "deadband_reduced"
-    assert ctl.deadband_power_source == "none"
     assert u == pytest.approx(U_FF + KP * 0.5 * error + KI * ctl.integral)
 
 
@@ -129,21 +142,30 @@ def test_full_ratio_integrates_at_the_normal_speed():
     assert ctl.last_i_mode == "I:RUN(deadband)"
 
 
-def test_shell_integral_runs_at_the_ratio_with_p_on_the_excess_and_the_deadband_share():
+def test_shell_integral_runs_at_the_ratio_with_p_on_the_excess():
     ctl = _ctl()
 
     u = _tick(ctl, -0.06, ratio=0.25, in_deadband=True, core=False)
 
     assert ctl.integral == pytest.approx(-5.0 + 0.25 * -0.06 * DT)
     assert ctl.last_i_mode == "I:RUN(deadband)"
+    assert ctl.last_error_p_db == pytest.approx(-0.01)
+    assert u == pytest.approx(U_FF + KP * -0.01 + KI * ctl.integral)
+
+
+def test_shell_p_adds_its_deadband_share_with_the_option():
+    ctl = _ctl()
+
+    u = _tick(ctl, -0.06, ratio=0.25, in_deadband=True, core=False, proportional=True)
+
     assert ctl.last_error_p_db == pytest.approx(-0.01 - 0.5 * DB)
     assert u == pytest.approx(U_FF + KP * (-0.01 - 0.5 * DB) + KI * ctl.integral)
 
 
-def test_ratio_zero_keeps_p_at_zero_in_the_core():
+def test_ratio_zero_keeps_p_at_zero_in_the_core_with_the_option():
     ctl = _ctl()
 
-    _tick(ctl, -0.03, ratio=0.0)
+    _tick(ctl, -0.03, ratio=0.0, proportional=True)
 
     assert ctl.last_error_p_db == 0.0
     assert ctl.deadband_p_mode == "deadband_frozen"

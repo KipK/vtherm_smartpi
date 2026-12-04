@@ -13,7 +13,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.
 - **Hot-water option on a fixed-temperature supply**: the docs offer the option with a water sensor for any supply whose temperature varies (boiler or tank whose water can drop); not benched yet. Next: harness cells with a fixed supply and its drops (boiler off, hot-water priority, tank shedding), switch and valve, option off / sensor / sensor with the heating-unavailable entity.
 - **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled; owner: attribute the command jumps of a field history before touching the fade ramp, where P reacts at twice Kp between c and 2c; per-tick attribution on four rooms: no fade-ramp jump; settled-room chatter is P on 0.01 C steps through the deadband-edge P option (kp/100 points per step, c = 0, integral frozen); large swings are anticipation and P in equal parts on real moves), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
 
-- **Deadband slow integral**: in the code (setting 0-100 %, default 25 %; the damped-P option removed), from a frozen bench (`decisions.md`). Next: field check on a valve room with coarse steps (slow swing across the deadband expected instead of the offset at the edge).
+- **Deadband slow integral**: in the code (setting 0-100 %, default 25 %; the damped-P option removed), from a frozen bench (`decisions.md`). The integral-only loop in the band swings slowly on a settled room; the opt-in option **Proportional term in the deadband** damps it (`decisions.md`). Next: field check of the option on a switch room and on a valve (valve moves).
 
 ## Next steps (owner's order)
 

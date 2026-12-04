@@ -17,6 +17,7 @@ from .const import (
     CONF_MINIMAL_DEACTIVATION_DELAY,
     CONF_SMART_PI_DEADBAND,
     CONF_SMART_PI_DEADBAND_INTEGRAL,
+    CONF_SMART_PI_DEADBAND_PROPORTIONAL,
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
     CONF_SMART_PI_DEBUG,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
@@ -131,6 +132,10 @@ def build_main_options_schema(
                 unit_of_measurement="%",
             )
         ),
+        vol.Optional(
+            CONF_SMART_PI_DEADBAND_PROPORTIONAL,
+            default=defaults[CONF_SMART_PI_DEADBAND_PROPORTIONAL],
+        ): bool,
         vol.Optional(
             CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
             default=defaults[CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE],
