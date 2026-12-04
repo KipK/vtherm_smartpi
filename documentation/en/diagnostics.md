@@ -156,7 +156,7 @@ the model is in; the bootstrap start shows `0` pulses and no pulse in progress.
 | Field | Meaning |
 |---|---|
 | `mode` | Start of the learning in progress: `bootstrap` or `direct`. A thermostat that has already learned keeps the start its learning began with, whatever the option says |
-| `pulses_done` | Measurement pulses started since the learning began, in the current mode (more than three while the learning stage lasts, until values are kept and the response model is published); the pulses of a calibration are not counted |
+| `pulses_done` | Measurement pulses that heated since the learning began, in the current mode (a pulse that ended before its heating step is not counted) (more than three while the learning stage lasts, until values are kept and the response model is published); the pulses of a calibration are not counted |
 | `pulse` | The pulse in progress: `none`, `rest` (no heating, waiting for the room to drop), `full power` or `stop` (waiting for the temperature peak); a pulse of a calibration shows `none` here |
 | `values_kept` | `true` when two agreeing readings gave values for the current mode |
 | `values_kept_at` | Local time at which the values were kept (ISO 8601), `null` when none are kept or the time is unknown |

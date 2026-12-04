@@ -390,7 +390,10 @@ valeur dans le mode ou que son modèle de réponse n'est pas publié : `PULSE_MA
 la fenêtre calme sans l'historique (`LearningStart._start_allowed`). Une demande de l'utilisateur
 (`MeasurePulse.force`, depuis `LearningStart._request_pulse`) démarre une impulsion dès que la pièce est entre
 `CALIBRATION_START_OVER_C` au-delà de la consigne et `PULSE_START_UNDER_C` du côté de la demande, sans écart, et
-s'éteint au changement de mode ou à la fin de l'étape d'apprentissage ; l'impulsion compte. Une impulsion démarre lorsque la pièce est à la consigne ou au plus
+s'éteint au changement de mode ou à la fin de l'étape d'apprentissage ; l'impulsion compte. Aucune impulsion de l'étape
+d'apprentissage ne démarre pendant `PULSE_RESTART_WAIT_S = 10 min` après le premier calcul qui suit le chargement d'un
+état sauvegardé (`LearningStart._restart_waiting` ; un démarrage à blanc n'attend pas, les impulsions d'une calibration
+non plus). Une impulsion démarre lorsque la pièce est à la consigne ou au plus
 `PULSE_START_UNDER_C = 0,3 °C` du côté de la demande, que la commande précédente est inférieure à
 `PULSE_START_MAX_COMMAND = 0,8` et que `PULSE_MIN_GAP_S = 6 h` se sont écoulées depuis l'impulsion
 précédente. Elle se repose (au plus `PULSE_REST_MAX_S = 45 min`, ou jusqu'à ce que la pièce soit à
@@ -402,8 +405,13 @@ dernière condition seulement tant que l'étape a duré moins de `PULSE_HEAT_EXT
 s'arrête jusqu'à la fermeture de l'événement de mesure de l'impulsion : coupure vue et recherche de pic terminée (au plus `PULSE_STOP_MAX_S = 4 h` ; le PI reprend la
 main lorsque la pièce est à `PULSE_TAKEOVER_C = 0,5 °C` du côté de la demande et plus basse d'un pas de la
 sonde qu'au début de l'arrêt, et dans tous les cas à `PULSE_TAKEOVER_CAP_C = 0,8 °C`). Une impulsion interrompue
-par un redémarrage, un arrêt, un changement de consigne ou de mode n'est pas reprise et
-compte. Les lectures des événements que provoquent les impulsions donnent les valeurs retenues. Tant que
+par un redémarrage, un arrêt, un changement de consigne ou de mode n'est pas reprise ; elle compte une fois qu'elle a
+chauffé. Une impulsion qui se termine avant son étape de chauffe ne compte pas (`MeasurePulse._uncount`) : ni dans
+`count` ni dans le compte de son mode (`PULSE_MAX_COUNT`, `learning.start.pulses_done`), et `_last_end_s` n'est pas
+mis à jour, donc aucun écart ne la suit (règle d'une impulsion de calibration terminée avant sa chauffe). Outre
+l'interruption du repos, une impulsion de l'étape d'apprentissage dont le repos se termine (limite de temps) alors que
+la pièce est à au moins `PULSE_HEAT_OVER_C` de l'autre côté de la consigne se termine tout de suite, sans chauffer
+(`end_reason` `room over the setpoint`). L'état sauvegardé garde le compte sans l'impulsion en repos. Les lectures des événements que provoquent les impulsions donnent les valeurs retenues. Tant que
 l'apprentissage n'a pas publié son propre modèle, elles en tiennent lieu : `pre_model_gains` donne les
 gains à partir du `a` retenu et du temps mort actif après un démarrage (4.1 ; la règle IMC/SIMC d'une pièce lente, aucun gain
 au-dessus de sa valeur de repli), le retard de l'émetteur retenu est l'horizon de l'anticipation (source

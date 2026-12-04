@@ -13,8 +13,9 @@ separate. The learning keeps its stage and everything keyed on it. ``learning_st
   replace the PI command for a short sequence that gives the learning a dead time after a start and a measurement
   event, and the readings of those events (smartpi/event_reading.py) keep a heating rate, a loss coefficient and an
   emitter lag that stand in for the first model. After the first three pulses of a mode, one more starts 20 hours at
-  most after the end of the previous one. The integral term of the regulator starts from zero at the calculation at
-  which the learning stage ends.
+  most after the end of the previous one. No pulse of the learning stage starts in the first ten minutes after a
+  restart (the first calculations can carry a room temperature that is not the real one yet). The integral term of the
+  regulator starts from zero at the calculation at which the learning stage ends.
 
 The values kept from the readings are given to the a/b estimator as starting values (smartpi/starting_values.py),
 once per mode: with the direct start at the keep, which ends the stage; with the bootstrap start at the later of the
@@ -61,7 +62,7 @@ from .const import AB_MIN_SAMPLES_A, AB_MIN_SAMPLES_B, SmartPIPhase
 from .event_reading import EventReader, ModelReader
 from .feedforward import compute_ff_gain
 from .measure_event import MODE_COOL, SOURCE_BOOTSTRAP, SOURCE_CALIBRATION, SOURCE_PULSE, SOURCE_REGULATION, MeasureRecord
-from .measure_pulse import PULSE_MAX_COUNT, STATE_HEAT, STATE_REST, MeasurePulse
+from .measure_pulse import PULSE_MAX_COUNT, PULSE_RESTART_WAIT_S, STATE_HEAT, STATE_REST, MeasurePulse
 from .pulse_timing import CutLog, SetpointLog, cut_expected, pulse_window_s, quiet_window
 from .response_model import ResponseModel, seed_from_saved
 from .timestamp_utils import monotonic_to_wall_ts
@@ -118,6 +119,8 @@ class LearningStart:
         self._integral_zeroed = False    # the integral term was set to zero for this blank start
         self.recovering = False          # after a calibration pulse, until the room reaches the setpoint
         self._calibration_pulse_seen = False
+        self._restart_pending = False    # a saved state was loaded: the first calculation anchors the restart wait
+        self._restart_s: float | None = None   # time of the first calculation after the load of a saved state
         if owner is not None:
             events = owner.learn_win.events
             events.source = self.event_source
@@ -258,6 +261,8 @@ class LearningStart:
         owner = self._owner
         learning_stage = self.learning_stage
         cal = self.calibration
+        if self._restart_pending:
+            self._restart_pending, self._restart_s = False, now
         self._auto_calibrate(hvac_mode, learning_stage)
         if cal.in_progress:
             self._follow_calibration(now, hvac_mode, learning_stage, temp)
@@ -275,7 +280,8 @@ class LearningStart:
                 previous_command=previous_command,
                 readings_pending=self.reading.wants_pulses(hvac_mode),
                 calibration=calibrating,
-                start_allowed=self._start_allowed(hvac_mode, learning_stage, calibrating),
+                start_allowed=(calibrating or not self._restart_waiting(now))
+                and self._start_allowed(hvac_mode, learning_stage, calibrating),
                 calibration_pulses_left=cal.pulses < PULSE_MAX_COUNT,
                 event_stage=owner.learn_win.events.phase_stage(str(hvac_mode)),
                 limits=pulse_limits(
@@ -302,6 +308,12 @@ class LearningStart:
     def _lag_s(self, hvac_mode: object) -> float | None:
         """Emitter lag in force in ``hvac_mode``: the anticipation horizon (0 when unknown)."""
         return self._owner.anticipation_horizon(hvac_mode).seconds
+
+    def _restart_waiting(self, now: float) -> bool:
+        """True during ``PULSE_RESTART_WAIT_S`` after the first calculation that follows the load of a saved state. The
+        first calculations after a restart can carry a room temperature that is not the real one yet, and a pulse
+        must not start on it. A blank start (no saved state) has no wait. The pulses of a calibration do not wait."""
+        return self._restart_s is not None and now - self._restart_s < PULSE_RESTART_WAIT_S
 
     def _start_allowed(self, hvac_mode: object, learning_stage: bool, calibrating: bool) -> bool:
         """Whether a pulse may start now (smartpi/pulse_timing.py): the pulses of every calibration wait while a heating
@@ -602,6 +614,7 @@ class LearningStart:
             self._use(saved if saved in LEARNING_STARTS else LEARNING_START_BOOTSTRAP)
         self._pi_stage_seen = False
         self._integral_zeroed = False
+        self._restart_pending, self._restart_s = True, None
         self.pulse.load(state.get("measure_pulse"))
         self.calibration.load(state.get("calibration"), state.get("cal_state"))
         self.setpoints.load(state.get("setpoint_log"))

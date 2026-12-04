@@ -189,7 +189,7 @@ Other enums:
 | `learning.bootstrap_status` | `step1 - waiting response model`; `step2 - collecting emeas: A:n/5 B:n/5` |
 | `learning.stage` | `bootstrap`, `measurement pulses` (direct start before the first model), `learning` (<31 a or b samples), `monitoring` (full + tau reliable), `degraded` (full, tau unreliable) |
 | `learning.start.mode` | `bootstrap`, `direct` (the start the learning in progress began with; not the option when the thermostat had already learned) |
-| `learning.start.pulse` | `none`, `rest`, `full power`, `stop` (the measurement pulse in progress); `pulses_done` counts the pulses of the current mode |
+| `learning.start.pulse` | `none`, `rest`, `full power`, `stop` (the measurement pulse in progress); `pulses_done` counts the pulses of the current mode that heated |
 | `learning.start.{values_kept,values_kept_at,kept_a,kept_b,kept_lag_s}` | values kept from two agreeing readings for the current mode (`a` C/min, `b` 1/min, emitter lag s); `null` when none; ISO local time for `values_kept_at` |
 | `governance.regime` | `warmup`, `excited_stable`, `near_band`, `dead_band`, `hold`, `perturbed`, `degraded` (no outdoor temp), `saturated` (command <=0.1 % or >=99.9 %) |
 | `thermal_update_decision` | `adapt_on`, `freeze`, `hard_freeze` (dead_band, hold, perturbed, degraded), `soft_freeze_down` (gains only, in hold). Gains: warmup and saturation freeze; thermal learning stays on in saturation |

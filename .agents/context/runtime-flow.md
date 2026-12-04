@@ -129,7 +129,7 @@ Pipeline inside `calculate`, in execution order:
 3. With target and indoor known: `resolve_restart` if pending, `restart.note_tick`; `_take_hysteresis_restore`.
 4. `_validate_and_handle_off`: missing sensor (output 0, or held command while a restart is pending), HVAC OFF
    (`_force_off_output`), power shedding; each returns early. OFF and shedding call `_start.interrupt`: the
-   measurement pulse in progress (of the start or of a calibration) ends and counts; a calibration goes on.
+   measurement pulse in progress (of the start or of a calibration) ends and counts only if it had heated; a calibration goes on.
 5. Guard cut active: observe the room, unwind integral, `_set_linear_output(0)`, return.
 6. `_refresh_active_timestamp_and_expire_controller_memory` (96 h purge), `tint_filter.update`,
    `_update_time_tracking` (dt capped to one cycle, 600 s after a bridged restart).

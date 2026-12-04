@@ -450,7 +450,9 @@ the home position is known, in the quiet window without the history
 `LearningStart._request_pulse`) starts one pulse as soon as the room is between
 `CALIBRATION_START_OVER_C` past the setpoint and `PULSE_START_UNDER_C` on the
 demand side, with no gap, and lapses at a mode change or the end of the learning
-stage; the pulse counts. A pulse
+stage; the pulse counts. No pulse of the learning stage starts during
+`PULSE_RESTART_WAIT_S = 10 min` after the first calculation that follows the load of a saved
+state (`LearningStart._restart_waiting`; a blank start has no wait, a calibration's pulses do not wait). A pulse
 starts when the room is at the setpoint or at most `PULSE_START_UNDER_C = 0.3 °C`
 on the demand side, the previous command is under `PULSE_START_MAX_COMMAND = 0.8`
 and `PULSE_MIN_GAP_S = 6 h` have passed since the previous pulse. It rests (at
@@ -466,7 +468,13 @@ ended (at most
 `PULSE_STOP_MAX_S = 4 h`; the PI takes over when the room is `PULSE_TAKEOVER_C =
 0.5 °C` on the demand side and one sensor step lower than at the start of the stop,
 and in any case at `PULSE_TAKEOVER_CAP_C = 0.8 °C`). A pulse interrupted by a restart, a stop, a change
-of setpoint or of mode is not resumed and counts. The readings of
+of setpoint or of mode is not resumed; it counts once it has heated. A pulse that ends before its
+heating step does not count (`MeasurePulse._uncount`): not in `count` nor in the count of its mode
+(`PULSE_MAX_COUNT`, `learning.start.pulses_done`), and `_last_end_s` is not set, so no gap follows it (the rule of a
+calibration pulse ended before its heating step). Besides an interruption of the rest, a pulse of the learning
+stage whose rest ends (time limit) with the room at least `PULSE_HEAT_OVER_C` on the other side of the setpoint ends
+at once, with no heating (`end_reason` `room over the setpoint`). The saved state keeps the count without the pulse in
+its rest. The readings of
 the events the pulses cause give the kept values. Until the learning publishes
 its own model they stand for it: `pre_model_gains` gives the gains from the kept
 `a` and the active dead time after a start (4.1; the IMC/SIMC rule of a slow room, neither gain

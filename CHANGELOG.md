@@ -16,6 +16,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Direct start: no measurement pulse starts in the first 10 minutes after a restart of Home Assistant or a reload of the integration. The first temperatures after a restart can be out of date, and a pulse started on them used to rest for 45 minutes with the room already over the setpoint.
+- Direct start: a measurement pulse that ends before it has heated (cut short during its rest by a restart, a stop, a setpoint or mode change, or ending with the room already 0.3 °C or more over the setpoint) no longer counts as one of the three pulses of its mode, is not counted in `learning.start.pulses_done`, and the next pulse may start at once instead of waiting for the gap.
 - Diagnostics: during the bootstrap hysteresis or a measurement pulse, `temperature.integral_mode` no longer keeps `I:FREEZE(missing_sensor)` (or the mode of an earlier stop) once the indoor temperature is back, and `diagnose` no longer reports the indoor temperature as missing. The command was not affected.
 
 ## [1.0.0]

@@ -28,7 +28,10 @@ from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SO
 from custom_components.vtherm_smartpi.smartpi.measure_pulse import (
     PULSE_EXTRA_GAP_S,
     PULSE_MAX_COUNT,
+    PULSE_HEAT_OVER_C,
     PULSE_MIN_GAP_S,
+    PULSE_REST_MAX_S,
+    PULSE_RESTART_WAIT_S,
     PULSE_START_UNDER_C,
     MeasurePulse,
 )
@@ -50,12 +53,18 @@ def _look(algo: SmartPI, now: float, temp: float = TARGET - 0.1, mode=VThermHvac
     algo._start.advance(now, TARGET, temp, mode, 0.0)
 
 
+def _end(pulse: MeasurePulse, now: float) -> None:
+    """End the pulse in progress after it has heated (a pulse that never heated does not count)."""
+    pulse._enter_heat(now, "test", TARGET)
+    pulse.interrupt(now, "test")
+
+
 def _three_pulses(algo: SmartPI, now: float) -> float:
     """The first three pulses, each ended at once; the time of the end of the last."""
     for _ in range(PULSE_MAX_COUNT):
         _look(algo, now)
         assert algo._start.pulse.active
-        algo._start.pulse.interrupt(now, "test")
+        _end(algo._start.pulse, now)
         now += PULSE_MIN_GAP_S + 1.0
     return now - PULSE_MIN_GAP_S - 1.0
 
@@ -65,7 +74,7 @@ def test_the_first_three_pulses_keep_the_six_hour_gap(clock):
     algo = _direct()
     start = algo._start
     _look(algo, 1000.0)
-    start.pulse.interrupt(1000.0, "test")
+    _end(start.pulse, 1000.0)
     _look(algo, 1000.0 + PULSE_MIN_GAP_S - 1.0)
     assert not start.pulse.active
     _look(algo, 1000.0 + PULSE_MIN_GAP_S)
@@ -84,7 +93,7 @@ def test_the_fourth_pulse_waits_twenty_hours_after_the_end_of_the_third(clock):
     assert not start.pulse.active
     _look(algo, end + PULSE_EXTRA_GAP_S)
     assert start.pulse.active and start.pulse.count_for("heat") == PULSE_MAX_COUNT + 1
-    start.pulse.interrupt(end + PULSE_EXTRA_GAP_S, "test")
+    _end(start.pulse, end + PULSE_EXTRA_GAP_S)
     _look(algo, end + 2 * PULSE_EXTRA_GAP_S - 1.0)
     assert not start.pulse.active                        # one per 20 hours, counted from the end of the previous one
     _look(algo, end + 2 * PULSE_EXTRA_GAP_S)
@@ -118,7 +127,7 @@ def test_the_pulses_beyond_three_go_on_while_values_are_kept_but_the_model_is_no
     pulse, dt = _extra_pulse()
     _update_extra(pulse, dt, readings_pending=False, model_known=False)
     assert pulse.active and pulse.count_for("heat") == 4
-    pulse.interrupt(PULSE_EXTRA_GAP_S + 1.0, "test")
+    _end(pulse, PULSE_EXTRA_GAP_S + 1.0)
     end = PULSE_EXTRA_GAP_S + 1.0
     _update_extra(pulse, dt, end + PULSE_EXTRA_GAP_S - 1.0, readings_pending=False)
     assert not pulse.active                              # the 20 hours gap holds
@@ -186,6 +195,137 @@ def test_the_pulse_counts_and_the_last_end_survive_a_restart():
     other = MeasurePulse()
     other.load(json.loads(json.dumps(pulse.save(200.0))))
     assert other.count_for("heat") == 5 and other.count == 5 and other._last_end_s == pytest.approx(100.0, abs=5.0)
+
+
+# -- no pulse right after a restart ----------------------------------------------------------------------------------
+def _restarted() -> SmartPI:
+    """A direct start whose saved state holds one pulse that heated long ago, loaded in a new session."""
+    algo = _direct()
+    state = json.loads(json.dumps(algo.save_state()))
+    state["learning_start"] = "direct"
+    state["measure_pulse"] = {"count": 1, "mode_counts": {"heat": 1}, "last_end_wall": None}
+    other = _direct()
+    other.load_state(state)
+    return other
+
+
+def test_no_pulse_starts_in_the_ten_minutes_after_a_restart(clock):
+    algo = _restarted()
+    assert algo._start.pulse.count_for("heat") == 1
+    _look(algo, 1000.0, temp=TARGET - 0.2)               # the first calculation after the load
+    _look(algo, 1000.0 + PULSE_RESTART_WAIT_S - 1.0)
+    assert not algo._start.pulse.active and algo._start.pulse.count_for("heat") == 1
+    _look(algo, 1000.0 + PULSE_RESTART_WAIT_S)
+    assert algo._start.pulse.active and algo._start.pulse.count_for("heat") == 2
+
+
+def test_the_pulse_asked_for_by_the_service_waits_for_the_end_of_the_restart_wait_too(clock):
+    algo = _restarted()
+    _look(algo, 1000.0)
+    assert algo.force_calibration() is True
+    _look(algo, 1000.0 + PULSE_RESTART_WAIT_S - 1.0)
+    assert not algo._start.pulse.active and algo._start.pulse.forced
+    _look(algo, 1000.0 + PULSE_RESTART_WAIT_S)
+    assert algo._start.pulse.active and not algo._start.pulse.forced
+
+
+def test_a_blank_start_has_no_restart_wait(clock):
+    algo = _direct()
+    algo.load_state({})                                  # no saved state: a blank first start
+    _look(algo, 1000.0)
+    assert algo._start.pulse.active and algo._start.pulse.count_for("heat") == 1
+
+
+# -- a pulse that never heated does not count ------------------------------------------------------------------------
+def test_a_pulse_interrupted_in_its_rest_does_not_count_and_leaves_no_gap(clock):
+    algo = _direct()
+    start = algo._start
+    _look(algo, 1000.0)
+    assert start.pulse.active and start.public()["pulses_done"] == 1
+    start.interrupt(1010.0, "thermostat stopped")
+    assert not start.pulse.active
+    assert start.pulse.count == 0 and start.pulse.count_for("heat") == 0 and start.public()["pulses_done"] == 0
+    assert start.pulse.history[-1]["heat_start_s"] is None and start.pulse.save(1010.0) is None
+    _look(algo, 1020.0)
+    assert start.pulse.active and start.pulse.count_for("heat") == 1        # no 6 h gap after it
+    assert start.pulse.history[-1]["index"] == 1 and start.pulse.current["index"] == 2
+
+
+def test_a_pulse_that_heated_counts_and_keeps_its_gap(clock):
+    algo = _direct()
+    start = algo._start
+    _look(algo, 1000.0)
+    _end(start.pulse, 1010.0)
+    assert start.pulse.count == 1 and start.pulse.count_for("heat") == 1
+    _look(algo, 1010.0 + PULSE_MIN_GAP_S - 1.0)
+    assert not start.pulse.active
+    _look(algo, 1010.0 + PULSE_MIN_GAP_S)
+    assert start.pulse.active
+
+
+def test_the_pulses_that_never_heated_do_not_use_up_the_first_three(clock):
+    algo = _direct()
+    start = algo._start
+    for k in range(PULSE_MAX_COUNT + 2):
+        _look(algo, 1000.0 + k)
+        assert start.pulse.active
+        start.pulse.interrupt(1000.0 + k, "test")
+    assert start.pulse.count_for("heat") == 0
+
+
+def test_a_pulse_whose_rest_ends_with_the_room_over_the_setpoint_ends_without_heating():
+    pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
+    args = dict(cooling=False, heat_or_cool=True, learning_stage=True, model_known=False, dt_est=dt)
+    pulse.update(0.0, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, **args)
+    assert pulse.active and pulse.count_for("heat") == 1
+    pulse.update(PULSE_REST_MAX_S - 1.0, TARGET, TARGET + PULSE_HEAT_OVER_C + 0.2, VThermHvacMode_HEAT, **args)
+    assert pulse.active                                  # still resting: the limit has not come
+    pulse.update(PULSE_REST_MAX_S, TARGET, TARGET + PULSE_HEAT_OVER_C, VThermHvacMode_HEAT, **args)
+    last = pulse.history[-1]
+    assert not pulse.active and last["end_reason"] == "room over the setpoint" and last["heat_start_s"] is None
+    assert pulse.count == 0 and pulse.count_for("heat") == 0 and pulse._last_end_s is None
+    now = PULSE_REST_MAX_S + 1.0
+    pulse.update(now, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, **args)      # the room is back: no gap to wait
+    assert pulse.active and pulse.count_for("heat") == 1
+
+
+def test_a_rest_that_ends_with_the_room_just_under_the_over_limit_still_heats():
+    pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
+    args = dict(cooling=False, heat_or_cool=True, learning_stage=True, model_known=False, dt_est=dt)
+    pulse.update(0.0, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, **args)
+    pulse.update(PULSE_REST_MAX_S, TARGET, TARGET + PULSE_HEAT_OVER_C - 0.05, VThermHvacMode_HEAT, **args)
+    assert pulse.state == "heat" and pulse.count_for("heat") == 1
+
+
+def test_the_cooling_pulse_mirrors_the_room_over_the_setpoint_rule():
+    pulse, dt = MeasurePulse(), MagicMock(state="x", cool_start_time=None, last_outcome={})
+    args = dict(cooling=True, heat_or_cool=True, learning_stage=True, model_known=False, dt_est=dt)
+    pulse.update(0.0, TARGET, TARGET + 0.1, VThermHvacMode_COOL, **args)
+    assert pulse.active
+    pulse.update(PULSE_REST_MAX_S, TARGET, TARGET - PULSE_HEAT_OVER_C, VThermHvacMode_COOL, **args)
+    assert not pulse.active and pulse.count_for("cool") == 0 and pulse.history[-1]["heat_start_s"] is None
+
+
+def test_a_pulse_in_its_rest_at_a_restart_is_saved_without_counting():
+    pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
+    pulse._count, pulse._mode_counts, pulse._last_end_s = 2, {"heat": 2}, 100.0
+    pulse.update(PULSE_EXTRA_GAP_S + 200.0, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, cooling=False, heat_or_cool=True,
+                 learning_stage=True, model_known=False, dt_est=dt)
+    assert pulse.active and pulse.count == 3
+    other = MeasurePulse()
+    other.load(json.loads(json.dumps(pulse.save(PULSE_EXTRA_GAP_S + 300.0))))
+    assert other.count == 2 and other.count_for("heat") == 2
+    pulse._enter_heat(PULSE_EXTRA_GAP_S + 400.0, "test", TARGET)                # a pulse that heated counts
+    other.load(json.loads(json.dumps(pulse.save(PULSE_EXTRA_GAP_S + 500.0))))
+    assert other.count == 3 and other.count_for("heat") == 3
+
+
+def test_a_state_saved_before_the_rule_loads_as_it_was():
+    pulse = MeasurePulse()
+    pulse.load({"count": 4, "mode_counts": {"heat": 3, "cool": 1}, "last_end_wall": None})
+    assert pulse.count == 4 and pulse.count_for("heat") == 3 and pulse.count_for("cool") == 1
+    pulse.load({"count": 2})                                                    # no per-mode counts, no end time
+    assert pulse.count == 2 and pulse.count_for("heat") == 0 and pulse._last_end_s is None
 
 
 # -- the service during the learning stage ---------------------------------------------------------------------------
@@ -271,7 +411,7 @@ def test_a_forced_pulse_that_started_leaves_the_following_ones_to_the_usual_rule
     algo.force_calibration()
     _look(algo, 1000.0)
     assert start.pulse.active
-    start.pulse.interrupt(1000.0, "test")
+    _end(start.pulse, 1000.0)
     _look(algo, 1000.0 + PULSE_MIN_GAP_S - 1.0)
     assert not start.pulse.active                        # the usual 6 h gap holds after it
 

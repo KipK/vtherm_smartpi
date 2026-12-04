@@ -159,7 +159,7 @@ amorçage affiche `0` impulsion et aucune impulsion en cours.
 | Champ | Signification |
 |---|---|
 | `mode` | Démarrage de l'apprentissage en cours : `bootstrap` ou `direct`. Un thermostat qui a déjà appris garde le démarrage avec lequel son apprentissage a commencé, quelle que soit l'option |
-| `pulses_done` | Impulsions de mesure démarrées depuis le début de l'apprentissage, dans le mode courant (davantage que trois tant que l'étape d'apprentissage dure, jusqu'à ce que des valeurs soient conservées et que le modèle de réponse soit publié) ; les impulsions d'une calibration ne sont pas comptées |
+| `pulses_done` | Impulsions de mesure qui ont chauffé depuis le début de l'apprentissage, dans le mode courant (une impulsion terminée avant son étape de chauffe n'est pas comptée) (davantage que trois tant que l'étape d'apprentissage dure, jusqu'à ce que des valeurs soient conservées et que le modèle de réponse soit publié) ; les impulsions d'une calibration ne sont pas comptées |
 | `pulse` | L'impulsion en cours : `none`, `rest` (sans chauffage, en attendant que la pièce descende), `full power` ou `stop` (attente du pic de température) ; une impulsion de calibration affiche `none` ici |
 | `values_kept` | `true` lorsque deux lectures concordantes ont donné des valeurs pour le mode courant |
 | `values_kept_at` | Heure locale à laquelle les valeurs ont été conservées (ISO 8601), `null` si aucune n'est conservée ou si l'heure est inconnue |

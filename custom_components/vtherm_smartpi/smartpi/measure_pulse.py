@@ -32,11 +32,15 @@ stage (``force``) starts one pulse as soon as the room is within the start windo
 like the others. A calibration
 (smartpi/calibration.py) starts pulses in either start mode, with its own count and its own limits (``limits``, given
 by the calibration: start window, gap, rest, heating step and stop); those pulses do not count for the learning stage.
-A pulse interrupted by a restart, a stop of the thermostat, a change of the
-setpoint, a change of mode or the cancellation of its calibration is not resumed and counts (when its calibration
-ends, a pulse in its rest ends at once and a pulse in its heating step goes to its stop step), except a calibration pulse
-ended before its heating step: it does not count for its calibration and the next one may start at once (a calibration
-pulse cut short by a stop or a block of the learning is given back to its calibration, smartpi/calibration.py). A pulse whose heating step cannot
+A pulse that ends before its heating step does not count, for the learning stage or for its calibration: neither in the
+count of its mode (``PULSE_MAX_COUNT``, the published ``pulses_done``) nor for the gap, so the next one may start at once.
+It is a pulse interrupted in its rest by a restart, a stop of the thermostat, a change of the setpoint or of mode, the end
+of the learning stage or the cancellation of its calibration (not resumed), and a pulse of the learning stage whose rest
+ends with the room ``PULSE_HEAT_OVER_C`` or more on the other side of the setpoint: it ends at once, with no heating
+(the room is already past the setpoint, a start would only be stopped at the next calculation). A pulse interrupted in
+its heating or stop step counts (when its calibration ends, a pulse in its rest ends at once and a pulse in its heating
+step goes to its stop step). A calibration pulse cut short by a stop or a block of the learning is given back to its
+calibration (smartpi/calibration.py). A pulse whose heating step cannot
 be followed by the dead-time estimator (it did not arm its detection on that start) ends at once and counts.
 The sequence is the same in COOL, mirrored.
 
@@ -67,6 +71,7 @@ PULSE_START_MAX_COMMAND = 0.8   # nor while the command of the previous calculat
 PULSE_HEAT_OVER_C = 0.3     # the heating step ends when the room is this far on the other side of the setpoint
 PULSE_MIN_GAP_S = 6.0 * 3600.0
 PULSE_MAX_COUNT = 3
+PULSE_RESTART_WAIT_S = 600.0   # no pulse of the learning stage starts this long after the first calculation of a restart
 PULSE_EXTRA_GAP_S = AUTO_CALIBRATION_RETRY_S   # gap after the end of the previous pulse, beyond the first PULSE_MAX_COUNT
 
 # Endings of a calibration pulse that the calibration report names (plain words); a pulse ended by the calibration
@@ -100,8 +105,9 @@ class MeasurePulse:
         self._cur: dict[str, Any] | None = None
         self._history: list[dict[str, Any]] = []
         self._temps: Any = ()                # raw room temperature samples of the calculation in progress
-        self._count = 0                      # pulses started, all modes (index of the pulse)
-        self._mode_counts: dict[str, int] = {}   # pulses started by mode
+        self._count = 0                      # pulses counted, all modes (a pulse that never heated does not count)
+        self._serial = 0                     # pulses started since the load (index of the pulse in the history)
+        self._mode_counts: dict[str, int] = {}   # pulses of the learning stage counted by mode
         self._forced: str | None = None      # mode of a request of the user waiting for its pulse (runtime)
         self._last_end_s: float | None = None
         self._calls = 0
@@ -134,11 +140,11 @@ class MeasurePulse:
 
     @property
     def count(self) -> int:
-        """Pulses started since the blank start, all modes (an interrupted pulse counts)."""
+        """Pulses counted since the blank start, all modes (a pulse ended before its heating step does not count)."""
         return self._count
 
     def count_for(self, hvac_mode: object) -> int:
-        """Pulses started since the blank start in ``hvac_mode``."""
+        """Pulses of the learning stage counted since the blank start in ``hvac_mode``."""
         return self._mode_counts.get(str(hvac_mode), 0)
 
     @property
@@ -194,7 +200,8 @@ class MeasurePulse:
         (``MeasureEventDetector.phase_stage``), which ends the stop step. ``limits``: the limits of the calibration pulses
         (``smartpi.calibration.PulseLimits``), read while a calibration is in progress. ``history``: the raw room
         temperature samples (smartpi/temperature_history.py). ``start_allowed``: a pulse may start now (the quiet
-        window of smartpi/pulse_timing.py)."""
+        window of smartpi/pulse_timing.py, and for the pulses of the learning stage the wait after a restart,
+        smartpi/learning_start.py)."""
         self._temps = () if history is None else history
         self._calls += 1
         sign = -1.0 if cooling else 1.0
@@ -254,6 +261,10 @@ class MeasurePulse:
             elif now - cur["rest_start_s"] >= PULSE_REST_MAX_S:
                 reason = "time limit"
             if reason is not None:
+                if own is None and demand <= -PULSE_HEAT_OVER_C + 1e-9:
+                    # the room is already past the setpoint: no start, and the pulse does not count
+                    self._finish(now, "room over the setpoint")
+                    return
                 self._enter_heat(now, reason, temp)
             return
         if self._state == STATE_HEAT:
@@ -269,12 +280,13 @@ class MeasurePulse:
         self, now: float, mode: str, cooling: bool, temp: float, target: float, calibration: bool, limits: Any = None,
     ) -> None:
         self._count += 1
+        self._serial = max(self._serial, self._count - 1) + 1
         if not calibration:
             self._mode_counts[mode] = self._mode_counts.get(mode, 0) + 1
             self._forced = None
         self._state = STATE_REST
         self._cur = {
-            "index": self._count, "mode": mode, "cooling": bool(cooling), "calibration": bool(calibration),
+            "index": self._serial, "mode": mode, "cooling": bool(cooling), "calibration": bool(calibration),
             "start_s": now, "rest_start_s": now,
             "rest_end_s": None, "rest_end_reason": None,
             "heat_start_s": None, "heat_end_s": None, "heat_end_reason": None, "heat_s": None,
@@ -377,9 +389,19 @@ class MeasurePulse:
         if cur["heat_start_s"] is not None and cur["heat_end_s"] is None:
             cur["heat_end_s"], cur["heat_end_reason"] = now, reason
             cur["heat_s"] = now - cur["heat_start_s"]
-        if not (cur["calibration"] and cur["heat_start_s"] is None):
-            self._last_end_s = now      # a calibration pulse ended before heating measured nothing: no gap after it
+        if cur["heat_start_s"] is None:
+            self._uncount(cur)          # ended before heating: measured nothing, does not count and leaves no gap
+        else:
+            self._last_end_s = now
         self._history.append({k: v for k, v in cur.items() if not k.startswith("_")})
+
+    def _uncount(self, cur: dict[str, Any]) -> None:
+        """A pulse that never heated does not count: neither in the count of its mode nor for the gap. A calibration
+        pulse is counted by its calibration (smartpi/learning_start.py), at its heating step."""
+        self._count = max(self._count - 1, 0)
+        if not cur["calibration"]:
+            mode = cur["mode"]
+            self._mode_counts[mode] = max(self._mode_counts.get(mode, 0) - 1, 0)
 
     def interrupt(self, now: float, reason: str, plain: str | None = None) -> bool:
         """The thermostat stops (off, window, shedding), the learning is blocked or the mode changes: the pulse in
@@ -400,15 +422,22 @@ class MeasurePulse:
 
     # -- persistence -------------------------------------------------------------------------------------------
     def save(self, now: float | None = None) -> dict | None:
-        """A pulse in progress is saved as ended by the restart and counts; it is never resumed."""
-        if self._count == 0:
+        """A pulse in progress is saved as ended by the restart and never resumed: it counts once it has heated, else not
+        (as when it ends at once)."""
+        count, by_mode, last = self._count, dict(self._mode_counts), self._last_end_s
+        cur = self._cur
+        if cur is not None:
+            if cur["heat_start_s"] is None:
+                count = max(count - 1, 0)
+                if not cur["calibration"]:
+                    by_mode[cur["mode"]] = max(by_mode.get(cur["mode"], 0) - 1, 0)
+            else:
+                last = now if now is not None else cur.get("rest_start_s")
+        if count == 0:
             return None
-        last = self._last_end_s
-        if self._cur is not None:
-            last = now if now is not None else self._cur.get("rest_start_s")
         return {
-            "count": self._count,
-            "mode_counts": dict(self._mode_counts),
+            "count": count,
+            "mode_counts": by_mode,
             "last_end_wall": None if last is None else monotonic_to_wall_ts(last),
         }
 
