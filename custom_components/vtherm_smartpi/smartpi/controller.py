@@ -15,6 +15,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # Integral modes in which the PI drives the actuator, so its integral tracks output limits.
 _TRACKED_I_MODES = ("I:RUN", "I:SKIP", "I:CLAMP")
+# Integral modes of a calculation that stopped before the PI (missing sensor, off,
+# power shedding, heating cut): they describe that calculation only.
+_SKIPPED_CALCULATION_I_MODES = ("I:FREEZE(missing_sensor)", "I:FREEZE(hvac_off)", "I:RESET", "I:OVERRIDE")
 
 
 class SmartPIController:
@@ -75,6 +78,11 @@ class SmartPIController:
         self.last_integral_hold_source = "none"
         self.last_aw_du = 0.0
         self.hysteresis_state = "off"
+
+    def forget_skipped_calculation(self) -> None:
+        """An on/off command does not run the integral: drop the mode of an earlier skipped calculation."""
+        if self.last_i_mode.startswith(_SKIPPED_CALCULATION_I_MODES):
+            self.last_i_mode = "init"
 
     @property
     def integral_hold_active(self) -> bool:

@@ -1967,6 +1967,7 @@ class SmartPI:
 
         # --- 5. Hysteresis command (or a measurement pulse, of the start or of a calibration) ---
         if self.command_is_on_off:
+            self.ctl.forget_skipped_calculation()
             out = self._start.output
             if out is None:
                 out = self.ctl.calculate_hysteresis(target_temp, current_temp, hvac_mode, self._hyst_off, self._hyst_on)

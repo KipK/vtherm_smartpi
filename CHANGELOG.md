@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixes
+
+- Diagnostics: during the bootstrap hysteresis or a measurement pulse, `temperature.integral_mode` no longer keeps `I:FREEZE(missing_sensor)` (or the mode of an earlier stop) once the indoor temperature is back, and `diagnose` no longer reports the indoor temperature as missing. The command was not affected.
+
 ## [1.0.0]
 
 Changes since 0.6.7. Configurations and states saved by 0.6.x load as they are: the learned heating rate, loss coefficient and dead time are kept.
