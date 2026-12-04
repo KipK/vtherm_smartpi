@@ -8,12 +8,13 @@ separate. The learning keeps its stage and everything keyed on it. ``learning_st
   values once the stage has ended. The lag of those readings is kept and published, not used: the anticipation horizon
   does not read it;
 - ``"direct"``: the PI is the command from the first calculation, on the fallback gains until a heating rate is kept.
-  Its model readers see no published model during the stage, so the feed-forward is zero. Up to three measurement
-  pulses (smartpi/measure_pulse.py) replace the PI command for a short sequence that gives the learning a dead time
-  after a start and a measurement event, and the readings of those events (smartpi/event_reading.py) keep a heating
-  rate, a loss coefficient and an emitter lag that stand in for the first model. The pulses go on while no values are
-  kept in the mode or its response model is not published. The integral term of the regulator starts from zero
-  at the calculation at which the learning stage ends.
+  Its model readers see no published model during the stage, so the feed-forward is zero. Measurement pulses
+  (smartpi/measure_pulse.py; three at first, more while no values are kept) replace the PI command for a short
+  sequence that gives the learning a dead time after a start and a measurement event, and the readings of those events
+  (smartpi/event_reading.py) keep a heating rate, a loss coefficient and an emitter lag that stand in for the first
+  model. The first three pulses go on while no values are kept in the mode or its response model is not published;
+  later ones only while no values are kept. The integral term of the regulator starts from zero at the calculation at
+  which the learning stage ends.
 
 The values kept from the readings are given to the a/b estimator as starting values (smartpi/starting_values.py),
 once per mode: with the direct start at the keep, which ends the stage; with the bootstrap start at the later of the
@@ -43,6 +44,7 @@ from ..hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT
 from .calibration import (
     DECISION_MOVING,
     DECISION_STANDS,
+    REQUEST_PULSE_STARTED,
     REQUEST_STARTED,
     REQUEST_TAKEN_OVER,
     RESULT_AGREED,
@@ -304,23 +306,34 @@ class LearningStart:
     def _start_allowed(self, hvac_mode: object, learning_stage: bool, calibrating: bool) -> bool:
         """Whether a pulse may start now (smartpi/pulse_timing.py): the pulses of every calibration wait while a heating
         cut is expected during their window, those of an automatic calibration also wait for the quiet window with the
-        two-day history; the pulses of the learning stage have no timing rule."""
-        if self.pulse.active or not calibrating:
+        two-day history. The first ``PULSE_MAX_COUNT`` pulses of the learning stage of a mode have no timing rule, nor
+        has the one the user asked for; the later ones wait while a heating cut is expected and for the quiet window
+        (without the history) when the home position is known."""
+        if self.pulse.active:
             return True
         wall, lag = time.time(), self._lag_s(hvac_mode)
+        if not calibrating:
+            position = self.model_reading.position
+            if self.pulse.forced or self.pulse.count_for(hvac_mode) < PULSE_MAX_COUNT:
+                return True
+            if cut_expected(wall, self.cuts, lag):
+                return False
+            return position is None or quiet_window(wall, position, self.setpoints, lag)
         if cut_expected(wall, self.cuts, lag):
             return False
         return not self.calibration.automatic or quiet_window(
             wall, self.model_reading.position, self.setpoints, lag, require_history=True)
 
     def _auto_calibrate(self, hvac_mode: object, learning_stage: bool) -> None:
-        """Ask for the calibration of the mode when only the values carried over by an upgrade stand (smartpi/
-        auto_calibration.py): the same request, with the same refusals, as the service; the quiet window, with the
-        two-day history, and no heating cut expected decide the moment. Nothing without a known home position."""
+        """Ask for the calibration of the mode when only the values carried over by an upgrade stand, or when its learning
+        stage ended with no values kept by the start readings (smartpi/auto_calibration.py): the same request, with the
+        same refusals, as the service; the quiet window, with the two-day history, and no heating cut expected decide the
+        moment. Nothing without a known home position."""
         if hvac_mode not in (VThermHvacMode_HEAT, VThermHvacMode_COOL):
             return
         mode, wall, cal = str(hvac_mode), time.time(), self.calibration
         self.auto.observe(wall, mode, self.model.carried(mode))
+        self.auto.observe_stage(wall, mode, learning_stage, self.reading.kept_for(hvac_mode) is not None)
         position = self.model_reading.position
         if (learning_stage or position is None or self._blocked() or cal.in_progress or cal.too_soon()
                 or getattr(self._owner, "_last_restart_reason", None) == "off" or not self.auto.due(wall, mode)):
@@ -390,6 +403,8 @@ class LearningStart:
         the thermostat is off when its last calculation saw it off by the user, not by a window). True when a
         calibration starts."""
         off = getattr(self._owner, "_last_restart_reason", None) == "off"
+        if phase == SmartPIPhase.HYSTERESIS and self.direct:
+            return self._request_pulse(learning_enabled, off)
         reason = self.calibration.request(phase == SmartPIPhase.HYSTERESIS, learning_enabled, off, automatic)
         if reason != REQUEST_STARTED:
             _LOGGER.info("%s - Calibration request %s", self._name, reason)
@@ -397,6 +412,19 @@ class LearningStart:
         self.reading.start_calibration(time.monotonic())
         self.model.start_calibration()
         _LOGGER.info("%s - Calibration started%s", self._name, " automatically" if automatic else "")
+        return True
+
+    def _request_pulse(self, learning_enabled: bool, off: bool) -> bool:
+        """A request during the learning stage of the direct start: one measurement pulse of the learning stage, counted
+        with the others, starts as soon as the room is in the start window of a calibration pulse. True when asked."""
+        mode = self._owner.est.model_hvac_mode
+        reason = self.calibration.request_pulse(
+            learning_enabled, off, self.pulse.active or self.pulse.forced, self.reading.kept_for(mode) is not None)
+        if reason != REQUEST_PULSE_STARTED:
+            _LOGGER.info("%s - Calibration request %s", self._name, reason)
+            return False
+        self.pulse.force(mode)
+        _LOGGER.info("%s - Measurement pulse asked for", self._name)
         return True
 
     def follow_calibration(self, now: float, hvac_mode: object, temp: float | None = None) -> None:
@@ -437,6 +465,7 @@ class LearningStart:
         self._note_interruptions()
         self.reading.end_calibration(now)
         if result == RESULT_AGREED:
+            self.auto.agreed(cal.mode)
             self._correct(self.reading.calibration_reading(cal.mode), cal.mode)
         cal.finish(result)
         _LOGGER.info("%s - Calibration ended: %s (corrected: %s)", self._name, result, ", ".join(cal.corrected) or "none")

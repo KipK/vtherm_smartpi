@@ -225,7 +225,8 @@ Pipeline inside `calculate`, in execution order:
   `_process_learning` starts no learning computation while blocked (stores still saved).
 - Hot-water heating curve: per-thermostat keys `smart_pi_water_curve`, `smart_pi_water_emitter`, `smart_pi_water_use_sensor`, `smart_pi_water_sensor` (second config/options step, thermostat entries only; a cleared sensor is stored as `None`). `init_algorithm` calls `water.configure(hass, entry)`; the sensor is read from `hass.states` at each `SmartPI.calculate` by `water.read` (no listener), then `water_transition.activate` and `learning_block.read` (a missing value blocks the learning, reason `water temperature missing`). The mode (`off`, `with sensor`, `without sensor`) is fixed by the configuration; the option is inert in COOL.
   - `force_smartpi_calibration`: `force_calibration` (`LearningStart.request_calibration` -> `Calibration.request`:
-    refused in the learning stage, learning paused, thermostat off (`_last_restart_reason == "off"`), < 24 h after the
+    refused in the learning stage of the bootstrap start (the direct start gets `LearningStart._request_pulse`: one learning
+    pulse, `MeasurePulse.force`, answer `started: measurement pulse`), learning paused, thermostat off (`_last_restart_reason == "off"`), < 24 h after the
     last end; ignored while one runs; never raises; answer in `calibration.last_request`), type `force_calibration`, forced tick, `save_now`.
   - `reset_smartpi_integral`: integral to 0, integral hold cleared, type `integral_reset`, `save_now`.
 - Climate extra state: `handler.py::update_attributes` (VT calls it in `update_custom_attributes`) writes

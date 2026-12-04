@@ -46,7 +46,7 @@ Command chain (power.*, percent):
 
 Learning:
 - Bootstrap: on/off heating around the setpoint while the model is learned (phase Hysteresis). Direct start: normal
-  regulation from the first minute with at most three measurement pulses.
+  regulation from the first minute with measurement pulses (three at first, more while no values are kept).
 - Calibration: a few pulses near the setpoint that measure the room again and correct the model when it is off by
   more than 30 %.
 - Governance (governance.regime): decides whether `a`, `b` and the gains may adapt now.
@@ -129,7 +129,10 @@ calibration
   agreement, nothing corrected), `time limit` (48 hours), `cancelled` (mode change, learning stage back, learning reset
   or paused).
 - `last_request`: `started`, `refused: learning stage`, `refused: learning paused`, `refused: thermostat off`,
-  `ignored: in progress`, `started: automatic one taken over` (a request during an automatic calibration).
+  `ignored: in progress` (also for a request while a measurement pulse runs or is awaited), `started: automatic one taken over`
+  (a request during an automatic calibration), `started: measurement pulse` (a request during the learning stage of the
+  direct start: one measurement pulse of the learning, not a calibration; the bootstrap start, or a direct start whose
+  readings already kept values, is `refused: learning stage`).
 - `heating_rate_decision` (after two agreeing pulses):
   `kept: close to the reading` (within 30 %);
   `corrected: no learned value yet` (the reading stands until the learning publishes its own);
@@ -138,8 +141,9 @@ calibration
   `corrected` lists what was corrected: `heating rate`, `loss coefficient`.
 - `interruptions`: list of {reason, at}, reason `setpoint change`, `thermostat stopped`, `mode change`, `learning
   paused`. `automatic`: started by SmartPI after an update.
-- `automatic_status`: `not needed`, `waiting: 3 days after the update`, `waiting: quiet night`, `in progress`,
-  `attempts used` (three automatic calibrations started), `home position unknown`.
+- `automatic_status`: `not needed`, `waiting: 3 days after the update`, `waiting: quiet night`,
+  `waiting: quiet night (first model not measured)` (the learning stage ended with no values kept by the start
+  readings), `in progress`, `attempts used` (three automatic calibrations started), `home position unknown`.
 
 model
 - `response_confidence`: `measured` (two events agree within 20 %), `provisional` (one event or values carried over),
@@ -272,7 +276,7 @@ get_history and explain_command for what happened over time. Never present a cha
 17. Calibration never starts or ends early.
  Read: calibration (state, pulses_done, result, last_request, interruptions, automatic_status), learning.enabled,
  control.phase, temperature.error, power.command_percent.
- Causes: last_request gives the refusal (learning stage, learning paused, thermostat off); an automatic one waits for
+ Causes: last_request gives the refusal (learning stage with the bootstrap start, learning paused, thermostat off); an automatic one waits for
  automatic_status; a pulse waits while the room is not between 0.2 degC over and 0.3 degC under the setpoint or the command
  is 80 % or more; `time limit` after 48 hours; `cancelled` on a mode change, learning reset or pause; a stop ends the
  pulse and the calibration continues. learning.stage `degraded` is unrelated.

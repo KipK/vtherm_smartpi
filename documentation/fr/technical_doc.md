@@ -382,10 +382,15 @@ conservé lorsqu'elle est relâchée ; une transmission ultérieure de l'autre m
 Avec le démarrage par amorçage, le retard de l'émetteur des lectures est publié avec les valeurs ; il ne
 fixe pas l'horizon de l'anticipation.
 
-**Démarrage direct.** Le PI commande dès le premier calcul, sur les gains de repli. Jusqu'à
-`PULSE_MAX_COUNT = 3` impulsions de mesure par mode (`measure_pulse.py`) remplacent la commande du PI
+**Démarrage direct.** Le PI commande dès le premier calcul, sur les gains de repli. Des
+impulsions de mesure par mode (`measure_pulse.py`) remplacent la commande du PI
 pour une courte séquence, tant que l'étape d'apprentissage dure et que les lectures n'ont retenu aucune
-valeur dans le mode. Une impulsion démarre lorsque la pièce est à la consigne ou au plus
+valeur dans le mode : `PULSE_MAX_COUNT = 3` d'abord, puis, tant qu'aucune valeur n'est conservée, une par
+`PULSE_EXTRA_GAP_S = 20 h` après la fin de la précédente et, lorsque la position du domicile est connue, dans
+la fenêtre calme sans l'historique (`LearningStart._start_allowed`). Une demande de l'utilisateur
+(`MeasurePulse.force`, depuis `LearningStart._request_pulse`) démarre une impulsion dès que la pièce est entre
+`CALIBRATION_START_OVER_C` au-delà de la consigne et `PULSE_START_UNDER_C` du côté de la demande, sans écart, et
+s'éteint au changement de mode ou à la fin de l'étape d'apprentissage ; l'impulsion compte. Une impulsion démarre lorsque la pièce est à la consigne ou au plus
 `PULSE_START_UNDER_C = 0,3 °C` du côté de la demande, que la commande précédente est inférieure à
 `PULSE_START_MAX_COMMAND = 0,8` et que `PULSE_MIN_GAP_S = 6 h` se sont écoulées depuis l'impulsion
 précédente. Elle se repose (au plus `PULSE_REST_MAX_S = 45 min`, ou jusqu'à ce que la pièce soit à
@@ -517,19 +522,22 @@ importable ; sans elle elles ne démarrent jamais) ; les impulsions de toute cal
 $[t - 24d\,\mathrm{h},\ t - 24d\,\mathrm{h} + D]$. `CutLog` garde les périodes `[start, end]` (temps mural, `end` nul
 tant qu'elle dure) où l'entité de chauffage indisponible était à on, sur `LOG_KEEP_S`, au plus `LOG_MAX` ; il est alimenté
 à chaque calcul par `LearningBlock.read` (aussi à l'arrêt ou pendant une coupure de garde) et sauvegardé sous
-`heating_cut_log` ; sans l'entité il reste vide. Les impulsions de l'étape d'apprentissage n'ont aucune règle. Rien
+`heating_cut_log` ; sans l'entité il reste vide. Les `PULSE_MAX_COUNT` premières impulsions de l'étape d'apprentissage n'ont aucune règle, pas plus que l'impulsion
+demandée par l'utilisateur. Rien
 d'autre de la logique des impulsions ne change.
 
 `LearningStart._auto_calibrate` (règles dans `auto_calibration.py`) s'exécute à chaque calcul en HEAT ou COOL.
 `AutoCalibration.observe` enregistre l'instant (temps mural) où le modèle de réponse du mode a été vu repris pour la
 première fois (source `previous version`, `ResponseModel.carried`) et l'oublie dès que deux événements du mode concordent. Il demande une
 calibration (`request_calibration(automatic=True)`, les refus du service) lorsque `due` (vu depuis
-`AUTO_CALIBRATION_WAIT_S = 3 jours`, moins de `AUTO_CALIBRATION_ATTEMPTS = 3` tentatives dans le mode, la dernière il y a
+`AUTO_CALIBRATION_WAIT_S = 3 jours`, ou, pour un mode dont l'étape d'apprentissage s'est terminée sans valeurs conservées par les
+lectures du démarrage (`AutoCalibration.observe_stage` : `staged` pendant l'étape, `lost` à sa fin, effacé par des valeurs
+conservées ou par `agreed`, une calibration du mode terminée sur des lectures concordantes), tout de suite, moins de `AUTO_CALIBRATION_ATTEMPTS = 3` tentatives dans le mode, la dernière il y a
 au moins `AUTO_CALIBRATION_RETRY_S = 20 h`), que l'étape d'apprentissage est terminée, que l'apprentissage n'est pas
 bloqué, que le thermostat est allumé, qu'aucune calibration n'est en cours, que la dernière s'est terminée il y a plus de
 `CALIBRATION_MIN_INTERVAL_S`, que la position du domicile est connue, que la fenêtre calme avec `require_history`
 est vraie et qu'aucune coupure n'est attendue ; une tentative compte quand la demande démarre. L'état est sauvegardé sous `auto_calibration` (`seen`,
-`attempts`, `last` par mode). `automatic_status` en est publié.
+`attempts`, `last`, `staged`, `lost` par mode, `done`). `automatic_status` en est publié.
 
 Chaque calibration enregistre les interruptions de ses impulsions (`MeasurePulse.interrupted` repris par
 `LearningStart._note_interruptions` ; raisons `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`,

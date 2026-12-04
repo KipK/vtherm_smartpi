@@ -440,9 +440,16 @@ With the bootstrap start, the emitter lag of the readings is published with the
 values and does not set the horizon of the anticipation.
 
 **Direct start.** The PI is the command from the first calculation, on the
-fallback gains. Up to `PULSE_MAX_COUNT = 3` measurement pulses per mode
-(`measure_pulse.py`) replace the PI command for a short sequence, while the
-learning stage lasts and the readings have kept no values in the mode. A pulse
+fallback gains. Measurement pulses per mode (`measure_pulse.py`) replace the PI
+command for a short sequence, while the learning stage lasts and the readings have
+kept no values in the mode: `PULSE_MAX_COUNT = 3` of them, then, while no values are
+kept, one per `PULSE_EXTRA_GAP_S = 20 h` after the end of the previous one and, when
+the home position is known, in the quiet window without the history
+(`LearningStart._start_allowed`). A request of the user (`MeasurePulse.force`, from
+`LearningStart._request_pulse`) starts one pulse as soon as the room is between
+`CALIBRATION_START_OVER_C` past the setpoint and `PULSE_START_UNDER_C` on the
+demand side, with no gap, and lapses at a mode change or the end of the learning
+stage; the pulse counts. A pulse
 starts when the room is at the setpoint or at most `PULSE_START_UNDER_C = 0.3 °C`
 on the demand side, the previous command is under `PULSE_START_MAX_COMMAND = 0.8`
 and `PULSE_MIN_GAP_S = 6 h` have passed since the previous pulse. It rests (at
@@ -601,8 +608,9 @@ $d = 1, 2$ a period of `CutLog` overlaps $[t - 24d\,\mathrm{h},\ t - 24d\,\mathr
 `CutLog` holds the wall-time periods `[start, end]` (`end` null while it lasts) when
 the heating unavailable entity was on, over `LOG_KEEP_S`, at most `LOG_MAX`; it is fed
 once per calculation by `LearningBlock.read` (also while off or during a guard cut)
-and saved as `heating_cut_log`; without the entity it stays empty. The pulses of the
-learning stage have no rule. Nothing else of the pulse logic changes.
+and saved as `heating_cut_log`; without the entity it stays empty. The first
+`PULSE_MAX_COUNT` pulses of the learning stage have no rule, nor has the pulse asked
+for by the user. Nothing else of the pulse logic changes.
 
 `LearningStart._auto_calibrate` (rules in `auto_calibration.py`) runs at each
 calculation in HEAT or COOL. `AutoCalibration.observe` records the wall time at
@@ -610,14 +618,17 @@ which the response model of the mode was first seen carried over (source
 `previous version`, `ResponseModel.carried`) and forgets it when two events of the
 mode agree. It asks for a
 calibration (`request_calibration(automatic=True)`, the refusals of the service)
-when `due` (seen for `AUTO_CALIBRATION_WAIT_S = 3 days`, fewer than
+when `due` (seen for `AUTO_CALIBRATION_WAIT_S = 3 days`, or, for a mode whose learning
+stage ended with no values kept by the start readings (`AutoCalibration.observe_stage`:
+`staged` while the stage runs, `lost` when it ends, cleared by kept values or by
+`agreed`, a calibration of the mode that ended on agreeing readings), at once, fewer than
 `AUTO_CALIBRATION_ATTEMPTS = 3` attempts in the mode, the last one at least
 `AUTO_CALIBRATION_RETRY_S = 20 h` ago), the learning stage is over, the learning is
 not blocked, the thermostat is on, no calibration is in progress, the last one
 ended more than `CALIBRATION_MIN_INTERVAL_S` ago, the home position is known,
 the quiet window with `require_history` holds and no cut is expected; an attempt counts when the request
-starts. The state is saved as `auto_calibration` (`seen`, `attempts`, `last` per
-mode). `automatic_status` is published from it.
+starts. The state is saved as `auto_calibration` (`seen`, `attempts`, `last`,
+`staged`, `lost` per mode, `done`). `automatic_status` is published from it.
 
 Each calibration records the interruptions of its pulses (`MeasurePulse.interrupted`
 taken by `LearningStart._note_interruptions`; reasons `setpoint change`, `thermostat

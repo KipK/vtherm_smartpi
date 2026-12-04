@@ -1,0 +1,355 @@
+"""Measurement pulses until something is kept (the direct start), the service during the learning stage and the automatic
+calibration of a mode whose learning stage ended with no values kept by the start readings."""
+
+from __future__ import annotations
+
+import json
+from unittest.mock import MagicMock
+
+import pytest
+
+from custom_components.vtherm_smartpi.algo import SmartPI
+from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT
+from custom_components.vtherm_smartpi.smartpi.auto_calibration import (
+    AUTO_CALIBRATION_ATTEMPTS,
+    AUTO_CALIBRATION_RETRY_S,
+    AutoCalibration,
+)
+from custom_components.vtherm_smartpi.smartpi.calibration import (
+    CALIBRATION_START_OVER_C,
+    REQUEST_IN_PROGRESS,
+    REQUEST_LEARNING_STAGE,
+    REQUEST_OFF,
+    REQUEST_PAUSED,
+    REQUEST_PULSE_STARTED,
+    RESULT_AGREED,
+)
+from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SOURCE_PULSE
+from custom_components.vtherm_smartpi.smartpi.measure_pulse import (
+    PULSE_EXTRA_GAP_S,
+    PULSE_MAX_COUNT,
+    PULSE_MIN_GAP_S,
+    PULSE_START_UNDER_C,
+    MeasurePulse,
+)
+
+from .test_pulse_timing import DAY_S, NIGHT, NOON, POSITION, H, _auto, _prime
+from .test_smartpi_calibration import TARGET, _calibration, _learned, clock  # noqa: F401
+
+KEPT = {"mode": "heat", "a_per_min": 0.08, "lag_s": 300.0, "b_per_min": 0.0004, "pulses": [1, 2], "at_s": 0.0}
+
+
+def _direct() -> SmartPI:
+    algo = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0, name="SP",
+                   learning_start="direct")
+    algo.est.ensure_hvac_mode(VThermHvacMode_HEAT)
+    return algo
+
+
+def _look(algo: SmartPI, now: float, temp: float = TARGET - 0.1, mode=VThermHvacMode_HEAT) -> None:
+    algo._start.advance(now, TARGET, temp, mode, 0.0)
+
+
+def _three_pulses(algo: SmartPI, now: float) -> float:
+    """The first three pulses, each ended at once; the time of the end of the last."""
+    for _ in range(PULSE_MAX_COUNT):
+        _look(algo, now)
+        assert algo._start.pulse.active
+        algo._start.pulse.interrupt(now, "test")
+        now += PULSE_MIN_GAP_S + 1.0
+    return now - PULSE_MIN_GAP_S - 1.0
+
+
+# -- the pulses beyond the first three ------------------------------------------------------------------------------
+def test_the_first_three_pulses_keep_the_six_hour_gap(clock):
+    algo = _direct()
+    start = algo._start
+    _look(algo, 1000.0)
+    start.pulse.interrupt(1000.0, "test")
+    _look(algo, 1000.0 + PULSE_MIN_GAP_S - 1.0)
+    assert not start.pulse.active
+    _look(algo, 1000.0 + PULSE_MIN_GAP_S)
+    assert start.pulse.active and start.pulse.count_for("heat") == 2
+
+
+def test_the_fourth_pulse_waits_twenty_hours_after_the_end_of_the_third(clock):
+    algo = _direct()
+    start = algo._start
+    end = _three_pulses(algo, 1000.0)
+    assert start.pulse.count_for("heat") == PULSE_MAX_COUNT
+    assert PULSE_EXTRA_GAP_S == AUTO_CALIBRATION_RETRY_S > PULSE_MIN_GAP_S
+    _look(algo, end + PULSE_MIN_GAP_S + 1.0)
+    assert not start.pulse.active
+    _look(algo, end + PULSE_EXTRA_GAP_S - 1.0)
+    assert not start.pulse.active
+    _look(algo, end + PULSE_EXTRA_GAP_S)
+    assert start.pulse.active and start.pulse.count_for("heat") == PULSE_MAX_COUNT + 1
+    start.pulse.interrupt(end + PULSE_EXTRA_GAP_S, "test")
+    _look(algo, end + 2 * PULSE_EXTRA_GAP_S - 1.0)
+    assert not start.pulse.active                        # one per 20 hours, counted from the end of the previous one
+    _look(algo, end + 2 * PULSE_EXTRA_GAP_S)
+    assert start.pulse.active and start.pulse.count_for("heat") == PULSE_MAX_COUNT + 2
+
+
+def test_an_extra_pulse_needs_no_kept_values_and_the_learning_stage():
+    pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
+    pulse._count, pulse._mode_counts, pulse._last_end_s = 3, {"heat": 3}, 0.0
+    now = PULSE_EXTRA_GAP_S + 1.0
+
+    def update(**kwargs) -> None:
+        args = dict(cooling=False, heat_or_cool=True, learning_stage=True, model_known=False, dt_est=dt)
+        pulse.update(now, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, **{**args, **kwargs})
+
+    update(readings_pending=False)                       # values are kept: the model not being published is no reason
+    assert not pulse.active
+    update(readings_pending=True, learning_stage=False)  # the stage ended
+    assert not pulse.active
+    update(readings_pending=True, start_allowed=False)   # the caller's timing rule
+    assert not pulse.active
+    update(readings_pending=True)
+    assert pulse.active and pulse.count_for("heat") == 4
+
+
+def test_the_first_three_pulses_go_on_while_the_model_is_not_published_even_with_values_kept():
+    pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
+    pulse.update(0.0, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, False, True, True, False, dt, readings_pending=False)
+    assert pulse.active                                  # today's rule for the first three
+
+
+def test_the_pulses_beyond_the_first_three_wait_for_the_quiet_window_when_the_position_is_known(clock):
+    algo = _direct()
+    start = algo._start
+    end = _three_pulses(algo, 1000.0)
+    start.model_reading.position = POSITION
+    now = end + PULSE_EXTRA_GAP_S
+    clock.wall = NOON
+    start.setpoints.load({"since": NOON - 0.1 * DAY_S, "changes": [], "target": TARGET, "mode": "heat", "seen": NOON})
+    _look(algo, now)
+    assert not start.pulse.active                        # daylight
+    clock.wall = NIGHT
+    start.setpoints.load({"since": NIGHT - 0.1 * DAY_S, "changes": [NIGHT - 0.5 * H], "target": TARGET, "mode": "heat",
+                          "seen": NIGHT})
+    _look(algo, now)
+    assert not start.pulse.active                        # the setpoint just moved
+    start.setpoints.changes = []
+    _look(algo, now)
+    assert start.pulse.active                            # dark, stable, and no two-day history needed
+
+
+def test_without_a_home_position_the_extra_pulses_start_at_any_hour(clock):
+    algo = _direct()
+    end = _three_pulses(algo, 1000.0)
+    clock.wall = NOON
+    _look(algo, end + PULSE_EXTRA_GAP_S)
+    assert algo._start.pulse.active
+
+
+def test_the_extra_pulses_wait_while_a_heating_cut_is_expected(clock):
+    algo = _direct()
+    end = _three_pulses(algo, 1000.0)
+    clock.wall = NOON
+    algo._start.cuts.cuts = [[clock.wall - DAY_S + H, clock.wall - DAY_S + 2 * H]]
+    _look(algo, end + PULSE_EXTRA_GAP_S)
+    assert not algo._start.pulse.active                  # the heating was unavailable in the same hours yesterday
+    algo._start.cuts.cuts = []
+    _look(algo, end + PULSE_EXTRA_GAP_S + 1.0)
+    assert algo._start.pulse.active
+
+
+def test_the_pulse_counts_and_the_last_end_survive_a_restart():
+    pulse = MeasurePulse()
+    pulse._count, pulse._mode_counts, pulse._last_end_s = 5, {"heat": 5}, 100.0
+    other = MeasurePulse()
+    other.load(json.loads(json.dumps(pulse.save(200.0))))
+    assert other.count_for("heat") == 5 and other.count == 5 and other._last_end_s == pytest.approx(100.0, abs=5.0)
+
+
+# -- the service during the learning stage ---------------------------------------------------------------------------
+def test_the_service_in_the_learning_stage_of_the_direct_start_starts_a_pulse_with_no_gap_in_the_wider_window(clock):
+    algo = _direct()
+    start = algo._start
+    start.pulse._count, start.pulse._mode_counts, start.pulse._last_end_s = 1, {"heat": 1}, 990.0
+    over = TARGET + CALIBRATION_START_OVER_C - 0.01
+    _look(algo, 1000.0, temp=over)
+    assert not start.pulse.active                        # the ordinary rules: 6 h gap, room not over the setpoint
+    assert algo.force_calibration() is True
+    assert _calibration(algo)["last_request"] == REQUEST_PULSE_STARTED == "started: measurement pulse"
+    assert start.pulse.forced and not start.calibration.in_progress
+    _look(algo, 1010.0, temp=TARGET + CALIBRATION_START_OVER_C + 0.05)
+    assert not start.pulse.active                        # too far over: it waits
+    _look(algo, 1020.0, temp=TARGET - PULSE_START_UNDER_C - 0.05)
+    assert not start.pulse.active                        # too far under
+    _look(algo, 1030.0, temp=over)
+    assert start.pulse.active and not start.pulse.for_calibration and not start.pulse.forced
+    assert start.pulse.count_for("heat") == 2            # it counts as a pulse of the learning stage
+    assert start.event_source() == SOURCE_PULSE          # its event is read with the start readings
+    assert algo.get_published_diagnostics()["learning"]["start"]["pulses_done"] == 2
+    assert algo.get_published_diagnostics()["calibration"]["state"] == "idle"
+
+
+def test_a_request_while_a_pulse_runs_or_is_awaited_is_ignored_and_the_other_refusals_stand(clock):
+    algo = _direct()
+    assert algo.force_calibration() is True
+    assert algo.force_calibration() is False and _calibration(algo)["last_request"] == REQUEST_IN_PROGRESS
+    _look(algo, 1000.0)
+    assert algo._start.pulse.active
+    assert algo.force_calibration() is False and _calibration(algo)["last_request"] == REQUEST_IN_PROGRESS
+    other = _direct()
+    other.set_learning_enabled(False)
+    assert other.force_calibration() is False and _calibration(other)["last_request"] == REQUEST_PAUSED
+    other.set_learning_enabled(True)
+    other._last_restart_reason = "off"
+    assert other.force_calibration() is False and _calibration(other)["last_request"] == REQUEST_OFF
+    assert not other._start.pulse.forced
+
+
+def test_the_service_is_refused_once_the_start_readings_kept_values():
+    """The stage then waits for the learning itself: a pulse would measure nothing that is used."""
+    algo = _direct()
+    algo._start.reading._kept["heat"] = dict(KEPT)
+    assert algo.force_calibration() is False
+    assert _calibration(algo)["last_request"] == REQUEST_LEARNING_STAGE and not algo._start.pulse.forced
+
+
+def test_the_service_during_the_learning_stage_of_the_bootstrap_start_is_refused():
+    algo = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0, name="B")
+    assert algo.force_calibration() is False
+    assert _calibration(algo)["last_request"] == REQUEST_LEARNING_STAGE and not algo._start.pulse.forced
+
+
+def test_a_request_for_a_pulse_lapses_with_the_stage_or_the_mode_and_is_not_saved():
+    pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
+    pulse.force(VThermHvacMode_HEAT)
+    pulse.update(0.0, TARGET, TARGET - 0.5, VThermHvacMode_COOL, True, True, True, False, dt)
+    assert not pulse.forced
+    pulse.force(VThermHvacMode_HEAT)
+    pulse.update(0.0, TARGET, TARGET - 0.5, VThermHvacMode_HEAT, False, True, False, False, dt)
+    assert not pulse.forced and not pulse.active
+    pulse.force(VThermHvacMode_HEAT)
+    assert pulse.save(0.0) is None
+    pulse.reset()
+    assert not pulse.forced
+
+
+def test_a_forced_pulse_that_started_leaves_the_following_ones_to_the_usual_rules(clock):
+    algo = _direct()
+    start = algo._start
+    algo.force_calibration()
+    _look(algo, 1000.0)
+    assert start.pulse.active
+    start.pulse.interrupt(1000.0, "test")
+    _look(algo, 1000.0 + PULSE_MIN_GAP_S - 1.0)
+    assert not start.pulse.active                        # the usual 6 h gap holds after it
+
+
+# -- the automatic calibration after a learning stage without kept values ---------------------------------------------
+def _measured(algo: SmartPI) -> None:
+    """The response model of the mode holds two events that agree: nothing is carried over."""
+    fit = {"theta_s": 60.0, "tau_e_s": 440.0, "s_s": 500.0, "split_ok": True, "rms_c": 0.01, "reject": None}
+    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, fit, 0.0)
+    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, dict(fit, tau_e_s=460.0, s_s=520.0), 1.0)
+    assert not algo._start.model.carried(MODE_HEAT)
+
+
+def _after_a_stage(clock, wall: float = NIGHT, **prime) -> SmartPI:
+    """A thermostat whose learning stage was seen in heat with no values kept and has just ended."""
+    algo = _learned()
+    _measured(algo)
+    _prime(algo, clock, wall, seen_days=None, **prime)
+    algo._start._auto_calibrate(VThermHvacMode_HEAT, True)
+    assert algo._start.auto.staged == {"heat": wall} and algo._start.auto.lost == {}
+    return algo
+
+
+def test_a_mode_that_leaves_the_stage_without_kept_values_gets_a_calibration_at_the_first_quiet_night(clock):
+    algo = _after_a_stage(clock)
+    assert _calibration(algo)["automatic_status"] == "not needed"          # during the stage nothing is asked
+    assert _auto(algo) is True                                             # no 3 days wait
+    cal = _calibration(algo)
+    assert cal["automatic"] is True and cal["automatic_status"] == "in progress"
+    assert algo._start.auto.attempts == {"heat": 1} and algo._start.auto.staged == {}
+
+
+def test_the_calibration_after_the_stage_waits_for_the_quiet_window_with_two_days_of_history_and_a_position(clock):
+    algo = _after_a_stage(clock, NOON)
+    assert _auto(algo) is False
+    assert _calibration(algo)["automatic_status"] == "waiting: quiet night (first model not measured)"
+    _prime(algo, clock, NIGHT, since_days=1.5, seen_days=None)
+    assert _auto(algo) is False
+    _prime(algo, clock, NIGHT, seen_days=None)
+    algo._start.model_reading.position = None
+    assert _auto(algo) is False and _calibration(algo)["automatic_status"] == "home position unknown"
+    algo._start.model_reading.position = POSITION
+    assert _auto(algo) is True
+
+
+def test_no_calibration_after_the_stage_when_values_are_kept(clock):
+    algo = _after_a_stage(clock)
+    algo._start.reading._kept = {"heat": dict(KEPT)}
+    assert _auto(algo) is False
+    assert algo._start.auto.lost == {} and algo._start.auto.staged == {}
+    assert _calibration(algo)["automatic_status"] == "not needed"
+    # values kept during the stage leave nothing to ask for either
+    other = _learned()
+    _measured(other)
+    _prime(other, clock, NIGHT, seen_days=None)
+    other._start.reading._kept = {"heat": dict(KEPT)}
+    other._start._auto_calibrate(VThermHvacMode_HEAT, True)
+    assert other._start.auto.staged == {}
+
+
+def test_a_state_that_never_saw_the_stage_asks_for_nothing(clock):
+    algo = _learned()
+    _measured(algo)
+    _prime(algo, clock, NIGHT, seen_days=None)
+    assert _auto(algo) is False and _calibration(algo)["automatic_status"] == "not needed"
+
+
+def test_the_calibration_after_the_stage_stops_when_one_agreed_or_the_attempts_are_used(clock):
+    algo = _after_a_stage(clock)
+    assert _auto(algo) is True
+    start = algo._start
+    start.follow_calibration(clock.mono, VThermHvacMode_HEAT, TARGET)     # the first look gives it its mode
+    start.reading._cal_kept = {"heat": {"mode": "heat", "a_per_min": 0.05, "lag_s": 480.0, "b_per_min": 0.002,
+                                        "pulses": [1, 2], "at_s": clock.mono}}
+    start.follow_calibration(clock.mono, VThermHvacMode_HEAT, TARGET)
+    assert start.calibration.result == RESULT_AGREED
+    assert start.auto.done == {"heat"} and start.auto.lost == {}
+    clock.advance(3 * DAY_S)
+    _prime(algo, clock, NIGHT + 3 * DAY_S, seen_days=None)
+    start._auto_calibrate(VThermHvacMode_HEAT, True)         # the stage back in the mode: nothing more is asked
+    assert start.auto.staged == {} and _auto(algo) is False
+    # attempts used
+    used = _after_a_stage(clock)
+    used._start.auto.attempts, used._start.auto.last = {"heat": AUTO_CALIBRATION_ATTEMPTS}, {"heat": NIGHT - DAY_S}
+    used._start._auto_calibrate(VThermHvacMode_HEAT, False)
+    assert _auto(used) is False and _calibration(used)["automatic_status"] == "attempts used"
+
+
+def test_the_upgrade_case_is_unchanged_and_wins_over_the_stage(clock):
+    algo = _learned()                                        # the seeded model is carried over
+    _prime(algo, clock, NIGHT, seen_days=2.0)
+    algo._start.auto.lost["heat"] = NIGHT - 5 * DAY_S
+    assert _auto(algo) is False and _calibration(algo)["automatic_status"] == "waiting: 3 days after the update"
+    _prime(algo, clock, NIGHT, seen_days=3.0)
+    assert _auto(algo) is True
+
+
+def test_the_stage_state_survives_a_restart_and_loads_tolerantly(clock):
+    algo = _after_a_stage(clock)
+    algo._start._auto_calibrate(VThermHvacMode_HEAT, False)    # the stage ends: lost
+    assert algo._start.auto.lost == {"heat": NIGHT}
+    algo._start.auto.done.add("cool")
+    saved = json.loads(json.dumps(algo.save_state()))
+    other = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0, name="R")
+    other.load_state(saved)
+    auto = other._start.auto
+    assert auto.lost == {"heat": NIGHT} and auto.done == {"cool"} and auto.staged == {}
+    staged = AutoCalibration()
+    staged.observe_stage(50.0, "heat", True, False)
+    again = AutoCalibration()
+    again.load(json.loads(json.dumps(staged.save())))
+    assert again.staged == {"heat": 50.0}
+    for bad in (None, 3, {"staged": 3, "lost": [], "done": "x"}, {"lost": {"heat": "x"}, "done": [3, None]}):
+        again.load(bad)
+        assert again.staged == {} and again.lost == {} and again.done == set()

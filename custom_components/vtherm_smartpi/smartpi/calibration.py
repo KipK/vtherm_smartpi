@@ -1,10 +1,12 @@
 """Calibration: measurement pulses on request once the first model is published, and the correction they may bring.
 
 A calibration is requested by the ``force_smartpi_calibration`` service, which never fails: a request that does not
-start a calibration is refused or ignored with a plain reason (``last_request``). It is refused during the learning
-stage (the start mode has its own measurements then), while the learning is paused by the service (nothing would be
-measured), while the thermostat is off; it is ignored while one is in progress, except during an automatic
-calibration: the request takes it over (``REQUEST_TAKEN_OVER``), keeping its pulses and readings and dropping its
+start a calibration is refused or ignored with a plain reason (``last_request``). During the learning stage it is
+refused with the bootstrap start (its hysteresis heating phases are the measurements); with the direct start it asks for
+one measurement pulse of the learning stage instead (``request_pulse``, ``REQUEST_PULSE_STARTED``; it is ignored while
+a pulse is in progress or already asked for), not a calibration. It is refused while the learning is paused by the
+service (nothing would be measured), while the thermostat is off; it is ignored while one is in progress, except during
+an automatic calibration: the request takes it over (``REQUEST_TAKEN_OVER``), keeping its pulses and readings and dropping its
 quiet-window wait. Under a block of the learning by an entity (heating unavailable, disturbance, water temperature
 missing) it starts and its pulses wait for the end of the block. A request has no minimum interval since the last
 calibration; the automatic calibration (smartpi/auto_calibration.py) waits ``CALIBRATION_MIN_INTERVAL_S`` after the end of
@@ -97,7 +99,9 @@ REQUEST_PAUSED = "refused: learning paused"
 REQUEST_OFF = "refused: thermostat off"
 REQUEST_IN_PROGRESS = "ignored: in progress"
 REQUEST_TAKEN_OVER = "started: automatic one taken over"
-_REQUESTS = (REQUEST_STARTED, REQUEST_LEARNING_STAGE, REQUEST_PAUSED, REQUEST_OFF, REQUEST_IN_PROGRESS, REQUEST_TAKEN_OVER)
+REQUEST_PULSE_STARTED = "started: measurement pulse"
+_REQUESTS = (REQUEST_STARTED, REQUEST_LEARNING_STAGE, REQUEST_PAUSED, REQUEST_OFF, REQUEST_IN_PROGRESS, REQUEST_TAKEN_OVER,
+             REQUEST_PULSE_STARTED)
 
 CALIBRATION_MIN_INTERVAL_S = 24.0 * 3600.0   # the automatic calibration waits this long after the end of the last calibration
 
@@ -295,6 +299,23 @@ class Calibration:
         else:
             reason = REQUEST_STARTED
             self.begin(automatic)
+        self.last_request = reason
+        return reason
+
+    def request_pulse(self, learning_enabled: bool, off: bool, busy: bool, kept: bool = False) -> str:
+        """A request during the learning stage of the direct start: one measurement pulse of the learning stage
+        (``busy``: one is in progress or already asked for; ``kept``: the readings have kept values in the mode, the
+        stage waits for the learning itself, a pulse would measure nothing that is used)."""
+        if kept:
+            reason = REQUEST_LEARNING_STAGE
+        elif not learning_enabled:
+            reason = REQUEST_PAUSED
+        elif busy:
+            reason = REQUEST_IN_PROGRESS
+        elif off:
+            reason = REQUEST_OFF
+        else:
+            reason = REQUEST_PULSE_STARTED
         self.last_request = reason
         return reason
 

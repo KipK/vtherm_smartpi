@@ -308,7 +308,7 @@ SmartPI also fits a response model on whole measurement events (pulses, bootstra
 SmartPI starts in a learning phase that lasts until it has published a first thermal model. The **Start of the learning** option chooses how this phase runs:
 
 - **Bootstrap** (default): hysteresis cycles at full power, then the regulation once the model is learned (a few hours to two days). It is described below.
-- **Direct start**: PI regulation from the first minute with at most three light measurement pulses near the setpoint (see [Direct start](#direct-start)).
+- **Direct start**: PI regulation from the first minute with light measurement pulses near the setpoint: three at first, more while no values are kept (see [Direct start](#direct-start)).
 
 The choice applies when the learning starts from a blank state: a new thermostat, or a thermostat whose learning was reset with `reset_smartpi_learning`. A thermostat that has already learned keeps its model and the start its learning began with; changing the option takes effect at its next learning reset.
 
@@ -377,13 +377,15 @@ What to expect during bootstrap:
 
 #### Direct start
 
-With the direct start there are no hysteresis cycles: SmartPI regulates with its PI from the first minute, on safe default gains, and the room stays close to the setpoint. To get the measurements the bootstrap would give, it makes at most three light measurement pulses per mode (heating or cooling). A pulse starts when the room is at the setpoint or at most 0.3 °C under it (mirrored in cooling), and has three steps:
+With the direct start there are no hysteresis cycles: SmartPI regulates with its PI from the first minute, on safe default gains, and the room stays close to the setpoint. To get the measurements the bootstrap would give, it makes light measurement pulses per mode (heating or cooling): three at first, more while nothing is kept (see below). A pulse starts when the room is at the setpoint or at most 0.3 °C under it (mirrored in cooling), and has three steps:
 
 1. a rest without heating, for 45 minutes at most or until the room is 0.5 °C under the setpoint,
 2. heating at full power until the room has clearly responded and is back at the setpoint (at most 0.1 °C under it); once the step has lasted 30 minutes it ends as soon as the room has clearly responded; it lasts 2 hours at most and ends when the room is 0.3 °C over the setpoint,
 3. a stop until the measurement event of the pulse is closed, that is until the temperature peak that follows is confirmed (about 30 minutes after it), for 4 hours at most; the regulation takes back control during this stop once the room is 0.5 °C under the setpoint and lower than at the start of the stop, and in any case at 0.8 °C under it.
 
-Two pulses are at least 6 hours apart. Pulses go on, within these limits, while the response model of the mode is not published or no two pulses agree yet.
+Two of the first three pulses are at least 6 hours apart. Pulses go on, within these limits, while the response model of the mode is not published or no two pulses agree yet.
+
+When three pulses of a mode are done and no values are kept in it while the learning stage lasts, further pulses may start: one per 20 hours at most, counted from the end of the previous pulse, not while a heating cut is expected (as for a calibration pulse, see below), and, when the home position is known, only in the quiet window (see [When a pulse starts](#when-a-pulse-starts); the two days of observation are not required). They stop as soon as values are kept or the learning stage ends. Calling the [`force_smartpi_calibration`](#force_smartpi_calibration) service during the learning stage asks for one pulse at once (see the service): it starts without the 6 hours gap, when the room is between 0.2 °C over the setpoint and 0.3 °C under it (mirrored in cooling), counts with the others and its reading joins theirs. A learning stage that ends with no values kept is followed by an automatic calibration (see [Automatic calibration after a learning stage without kept values](#automatic-calibration-after-a-learning-stage-without-kept-values)).
 
 During the learning stage, the measures of the heating rate `a` and of the loss rate `b` start once the first pulse has given a response model, with the same waits after a start or a stop as in the bootstrap (see [Step 3](#step-3--learning-heating-gain-a)).
 
@@ -412,7 +414,7 @@ SmartPI anticipates the temperature, in HEAT and in COOL: the proportional and i
 
 ### Calibration
 
-A calibration runs on request, with the [`force_smartpi_calibration`](#force_smartpi_calibration) service, or by itself after an upgrade (see [Automatic calibration after an upgrade](#automatic-calibration-after-an-upgrade)), once the first model is published, whatever the start of the learning was. It measures the room again with at most three measurement pulses near the setpoint and corrects the learned model when the measure shows that it is clearly off and, when the learning has measures of its own, they confirm it.
+A calibration runs on request, with the [`force_smartpi_calibration`](#force_smartpi_calibration) service, or by itself after an upgrade or after a learning stage without kept values (see [Automatic calibration after an upgrade](#automatic-calibration-after-an-upgrade) and [after a learning stage without kept values](#automatic-calibration-after-a-learning-stage-without-kept-values)), once the first model is published, whatever the start of the learning was. It measures the room again with at most three measurement pulses near the setpoint and corrects the learned model when the measure shows that it is clearly off and, when the learning has measures of its own, they confirm it.
 
 The pulses are sized from what SmartPI already knows of the room (its response model and the horizon of the anticipation; without a model their times count zero):
 
@@ -435,7 +437,7 @@ A value in use within 30 % of the reading is left as it is: a calibration of a w
 
 A calibration ends when two of its pulses agree, when its three pulses are done and read, or after 48 hours. A pulse may also agree with a pulse of an earlier calibration that found no partner: a new calibration keeps the last two such readings of the mode, if they are less than 7 days old (a calibration whose pulses agreed leaves none). With heating available only a few hours a day, two calibrations requested on two days can then complete each other. When that end comes during a pulse, a pulse at rest hands back to the regulation at once, a pulse heating at full power goes to its stop step, and a pulse in its stop step goes on: the calibration ends, and applies its corrections, when that pulse ends. A pulse counts once it has started heating; one that ends during its rest (a setpoint change, for example) does not count. Switching the thermostat off (or a window, or power shedding), the disturbance entity, the heating unavailable entity or a missing water temperature end the pulse in progress; the calibration waits and goes on with its next pulse once the room can be measured again, within its 48 hours. A pulse cut short that way, or whose reading is cut short that way, does not count. A change between heating and cooling, a learning reset or a pause of the learning by the service cancels it at once, with its pulse. A restart keeps the calibration in progress and its pulse count; the pulse in progress ends.
 
-The service can be called by an automation: a request that cannot start a calibration is refused or ignored without error, and the reason is published in `live.calibration.last_request`. A request is refused while the first model is being learned, while learning is paused by the service and while the thermostat is off; it is ignored while a calibration is running, except during an automatic calibration: the request takes it over, keeps its pulses and readings, and its next pulses no longer wait for a quiet night. A request has no minimum interval since the last calibration, and its pulses start as soon as the room is ready, with one exception: with a heating unavailable entity, a pulse does not start while a heating cut is expected during it, that is when the heating was unavailable at some time in the same hours (the duration of the quiet window below) of one of the two previous days, as a boiler with fixed hours stops again at the same time. An open window, power shedding, a cut of the heating after an overshoot, the disturbance entity or the heating unavailable entity does not refuse it: the pulses wait until the room can be measured. For example, a room whose setpoint rarely changes gives its learning few occasions to measure; a weekly automation can check its model:
+The service can be called by an automation: a request that cannot start a calibration is refused or ignored without error, and the reason is published in `live.calibration.last_request`. A request is refused while the first model is being learned with the bootstrap start (with the direct start it asks for one measurement pulse of the learning stage instead, see [Direct start](#direct-start)), while learning is paused by the service and while the thermostat is off; it is ignored while a calibration is running, except during an automatic calibration: the request takes it over, keeps its pulses and readings, and its next pulses no longer wait for a quiet night. A request has no minimum interval since the last calibration, and its pulses start as soon as the room is ready, with one exception: with a heating unavailable entity, a pulse does not start while a heating cut is expected during it, that is when the heating was unavailable at some time in the same hours (the duration of the quiet window below) of one of the two previous days, as a boiler with fixed hours stops again at the same time. An open window, power shedding, a cut of the heating after an overshoot, the disturbance entity or the heating unavailable entity does not refuse it: the pulses wait until the room can be measured. For example, a room whose setpoint rarely changes gives its learning few occasions to measure; a weekly automation can check its model:
 
 ```yaml
 triggers:
@@ -454,7 +456,7 @@ The calibration is summarised in `live.calibration` (see [Diagnostics](diagnosti
 
 #### When a pulse starts
 
-A pulse holds the room away from its setpoint for hours, so the pulses of an automatic calibration (see below) start only in a quiet window. The pulses of the direct start's learning stage and those of a calibration you request have no timing rule. At the moment of the start of an automatic calibration pulse:
+A pulse holds the room away from its setpoint for hours, so the pulses of an automatic calibration (see below) start only in a quiet window, and so do the pulses of the direct start's learning stage beyond the first three of a mode when the home position is known (without the two days of observation below). The first three pulses of the direct start's learning stage, the pulse you ask for during it and those of a calibration you request have no timing rule. At the moment of the start of a pulse of an automatic calibration:
 
 - it is dark at the home position (the position of Home Assistant; the sun is computed, no sensor is needed),
 - the setpoint and the mode (heating, cooling, off) have not changed for at least 1 hour,
@@ -472,6 +474,10 @@ A thermostat upgraded from an earlier version starts with a response model taken
 - fewer than 3 automatic calibrations were started in the mode, and the last one started more than 20 hours ago.
 
 It uses the same path and the same refusals as the service. It stops for good once the mode has a measured event, and does nothing without a known home position. `live.calibration.automatic_status` tells where it stands.
+
+#### Automatic calibration after a learning stage without kept values
+
+The measurement pulses of the learning stage (or the heating phases of the bootstrap) may end the learning stage of a mode without two agreeing readings: the first model is then published by the ordinary learning windows alone, with no measured values behind it. For the current mode, SmartPI asks for one calibration by itself, with either start of the learning, when the learning stage of the mode has ended with no values kept by those readings and the conditions of the upgrade case above hold, except the 3 days wait: the moment is the first quiet window with two days of observation and no heating cut expected, the same limit of 3 automatic calibrations 20 hours apart applies, and nothing happens without a known home position. It stops for good once a calibration of the mode has ended on two agreeing readings, or when its attempts are used. `live.calibration.automatic_status` tells where it stands.
 
 #### Report at the end of a calibration
 
@@ -635,7 +641,7 @@ These values come from simulations of each installation type. A cycle within one
 The option chooses how SmartPI learns the room when it starts from a blank state:
 
 - **Bootstrap** (default): hysteresis cycles at full power until the model is learned, a few hours to two days, then the regulation. The temperature swings between the two hysteresis thresholds meanwhile.
-- **Direct start**: PI regulation from the first minute, with at most three light measurement pulses near the setpoint (a pulse starts when the room is at the setpoint or at most 0.3 °C under it). The first model is published in about 8 to 24 hours in simulation. It needs scheduled setpoint changes every day to keep learning, and works best with a precise 0.01 °C sensor.
+- **Direct start**: PI regulation from the first minute, with light measurement pulses near the setpoint: three at first, more while no values are kept (a pulse starts when the room is at the setpoint or at most 0.3 °C under it). The first model is published in about 8 to 24 hours in simulation. It needs scheduled setpoint changes every day to keep learning, and works best with a precise 0.01 °C sensor.
 
 The option applies to a new thermostat and after `reset_smartpi_learning`. A thermostat that has already learned keeps its model and the start its learning began with; a changed value takes effect at its next learning reset. The hysteresis thresholds only apply to the bootstrap.
 
@@ -826,7 +832,7 @@ This service is useful when:
 - you want to check the heating rate, the loss coefficient and the emitter lag of the room against the learned model,
 - the setpoint of the room rarely changes (a weekly call from an automation).
 
-The call never fails on a SmartPI thermostat: the request is refused while SmartPI is still learning its first model, while learning is paused by the service or while the thermostat is off, and ignored while a calibration is already running (`live.calibration.last_request` gives the reason). Pausing learning cancels a calibration in progress.
+The call never fails on a SmartPI thermostat: the request is refused while SmartPI is still learning its first model with the bootstrap start, while learning is paused by the service or while the thermostat is off, and ignored while a calibration or a measurement pulse is already running (`live.calibration.last_request` gives the reason). During the learning stage of the direct start the request is not a calibration: it asks for one measurement pulse of the learning (`started: measurement pulse`), which starts when the room is between 0.2 °C over the setpoint and 0.3 °C under it, without the 6 hours gap, counts as a pulse of the learning stage and whose reading joins the readings of the start. Once the readings of the start have kept values, the stage waits for the learning itself and the request is refused (`refused: learning stage`). Pausing learning cancels a calibration in progress.
 
 ### `reset_smartpi_integral`
 

@@ -24,7 +24,12 @@ A pulse starts at the first calculation where the room is at or on the demand si
 regulates), at most
 ``PULSE_MAX_COUNT`` times per mode and blank start and ``PULSE_MIN_GAP_S`` after the end of the previous one, while the
 learning stage lasts and the readings have kept no values in the mode or the response model of the mode
-(smartpi/response_model.py) is not published. A calibration
+(smartpi/response_model.py) is not published. Once ``PULSE_MAX_COUNT`` pulses of a mode are done and while the learning
+stage lasts with no values kept in the mode, further pulses may start, ``PULSE_EXTRA_GAP_S`` after the end of the
+previous one (the caller adds its own timing rule through ``start_allowed``). A request of the user during the learning
+stage (``force``) starts one pulse as soon as the room is within the start window of a calibration pulse
+(``CALIBRATION_START_OVER_C`` past the setpoint to ``PULSE_START_UNDER_C`` on the demand side), with no gap; it counts
+like the others. A calibration
 (smartpi/calibration.py) starts pulses in either start mode, with its own count and its own limits (``limits``, given
 by the calibration: start window, gap, rest, heating step and stop); those pulses do not count for the learning stage.
 A pulse interrupted by a restart, a stop of the thermostat, a change of the
@@ -44,6 +49,8 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from .auto_calibration import AUTO_CALIBRATION_RETRY_S
+from .calibration import CALIBRATION_START_OVER_C
 from .sensor_step import sensor_step
 from .timestamp_utils import monotonic_to_wall_ts, wall_to_monotonic_ts
 
@@ -60,6 +67,7 @@ PULSE_START_MAX_COMMAND = 0.8   # nor while the command of the previous calculat
 PULSE_HEAT_OVER_C = 0.3     # the heating step ends when the room is this far on the other side of the setpoint
 PULSE_MIN_GAP_S = 6.0 * 3600.0
 PULSE_MAX_COUNT = 3
+PULSE_EXTRA_GAP_S = AUTO_CALIBRATION_RETRY_S   # gap after the end of the previous pulse, beyond the first PULSE_MAX_COUNT
 
 # Endings of a calibration pulse that the calibration report names (plain words); a pulse ended by the calibration
 # itself or by its own limits is not an interruption.
@@ -94,6 +102,7 @@ class MeasurePulse:
         self._temps: Any = ()                # raw room temperature samples of the calculation in progress
         self._count = 0                      # pulses started, all modes (index of the pulse)
         self._mode_counts: dict[str, int] = {}   # pulses started by mode
+        self._forced: str | None = None      # mode of a request of the user waiting for its pulse (runtime)
         self._last_end_s: float | None = None
         self._calls = 0
         self.interrupted: list[tuple[str, float]] = []   # (plain reason, wall time) of calibration pulses interrupted
@@ -131,6 +140,15 @@ class MeasurePulse:
     def count_for(self, hvac_mode: object) -> int:
         """Pulses started since the blank start in ``hvac_mode``."""
         return self._mode_counts.get(str(hvac_mode), 0)
+
+    @property
+    def forced(self) -> bool:
+        """True while a request of the user waits for its pulse to start."""
+        return self._forced is not None
+
+    def force(self, hvac_mode: object) -> None:
+        """The user asks for a pulse of the learning stage in ``hvac_mode``: it starts as soon as the room allows."""
+        self._forced = str(hvac_mode)
 
     @property
     def history(self) -> list[dict[str, Any]]:
@@ -182,13 +200,24 @@ class MeasurePulse:
         demand = sign * (target - temp)           # > 0: the room is on the demand side of the setpoint
         cur = self._cur
         if cur is None:
-            wanted = calibration_pulses_left if calibration else (
-                learning_stage
-                and self.count_for(hvac_mode) < PULSE_MAX_COUNT
-                and (readings_pending or not model_known)
-            )
+            if self._forced is not None and (not learning_stage or self._forced != str(hvac_mode)):
+                self._forced = None             # the learning stage ended or the mode changed: the request lapses
+            forced = self._forced is not None and not calibration
+            count = self.count_for(hvac_mode)
+            if calibration:
+                wanted = calibration_pulses_left
+            else:
+                wanted = forced or (
+                    learning_stage
+                    and (readings_pending if count >= PULSE_MAX_COUNT else (readings_pending or not model_known))
+                )
             own = limits if calibration else None
-            low, gap = (0.0, PULSE_MIN_GAP_S) if own is None else (-own.start_over_c - 1e-9, own.gap_s)
+            if own is not None:
+                low, gap = -own.start_over_c - 1e-9, own.gap_s
+            elif forced:
+                low, gap = -CALIBRATION_START_OVER_C - 1e-9, 0.0
+            else:
+                low, gap = 0.0, PULSE_MIN_GAP_S if count < PULSE_MAX_COUNT else PULSE_EXTRA_GAP_S
             if (
                 heat_or_cool
                 and wanted
@@ -244,6 +273,7 @@ class MeasurePulse:
         self._count += 1
         if not calibration:
             self._mode_counts[mode] = self._mode_counts.get(mode, 0) + 1
+            self._forced = None
         self._state = STATE_REST
         self._cur = {
             "index": self._count, "mode": mode, "cooling": bool(cooling), "calibration": bool(calibration),
@@ -394,5 +424,5 @@ class MeasurePulse:
         by_mode = saved.get("mode_counts")
         for mode, n in (by_mode.items() if isinstance(by_mode, dict) else ()):
             if isinstance(mode, str) and isinstance(n, int) and not isinstance(n, bool) and n >= 0:
-                self._mode_counts[mode] = min(n, PULSE_MAX_COUNT)
+                self._mode_counts[mode] = n
         self._last_end_s = wall_to_monotonic_ts(saved.get("last_end_wall"))

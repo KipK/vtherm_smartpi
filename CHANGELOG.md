@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Learning
+
+- Direct start: once three measurement pulses of a mode are done and no values are kept in it, further pulses may follow while the learning stage lasts, one per 20 hours at most and, when the home position is known, in the quiet window (the two days of observation are not required). They stop when values are kept or the learning stage ends.
+- Calibration service during the learning stage of the direct start: instead of being refused, the request starts one measurement pulse of the learning (`live.calibration.last_request`: `started: measurement pulse`), without the 6 hours gap, in the start window of a calibration pulse; it counts as a pulse of the learning stage and its reading joins the readings of the start. With the bootstrap start the request is still refused. A request while a pulse is in progress is ignored.
+- Automatic calibration: a mode whose learning stage ended with no values kept by the start readings, with either start, asks for a calibration at the first quiet window with two days of observation (no 3 days wait; at most 3 attempts 20 hours apart, none without a home position), until a calibration of the mode ends on two agreeing readings. New `live.calibration.automatic_status` value `waiting: quiet night (first model not measured)`.
+
 ### Fixes
 
 - Diagnostics: during the bootstrap hysteresis or a measurement pulse, `temperature.integral_mode` no longer keeps `I:FREEZE(missing_sensor)` (or the mode of an earlier stop) once the indoor temperature is back, and `diagnose` no longer reports the indoor temperature as missing. The command was not affected.
