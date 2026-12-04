@@ -196,7 +196,7 @@ def test_the_guide_is_plain_english_and_compact() -> None:
 def test_the_explain_command_topic_states_its_known_limits() -> None:
     guide = text("explain_command")
     assert "Anticipation is off once the room settles in the deadband" in guide
-    assert "P is 0 in the core deadband" in guide
+    assert "In the deadband P acts on a share of the error only" in guide
     assert "records written before an update lack p and i" in guide
 
 

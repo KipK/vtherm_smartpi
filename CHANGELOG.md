@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Regulation
+
+- Deadband: the proportional branch acts inside the deadband on the square root of the integral speed set there (50 % of it at the default 25 %, none at 0 %), continuous with the full proportional branch at the edge. With the integral alone, a settled room swung slowly from one edge of the deadband to the other over hours; the proportional share damps that swing. 0 % keeps the frozen integral and the zero proportional branch bit for bit. New values of `feedforward.deadband_p_mode`: `deadband_reduced`, `deadzone_reduced`.
+
 ### Fixes
 
 - Diagnostics: during the bootstrap hysteresis or a measurement pulse, `temperature.integral_mode` no longer keeps `I:FREEZE(missing_sensor)` (or the mode of an earlier stop) once the indoor temperature is back, and `diagnose` no longer reports the indoor temperature as missing. The command was not affected.
