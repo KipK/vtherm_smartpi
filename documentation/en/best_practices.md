@@ -15,7 +15,7 @@ SmartPI learns your room on its own: how fast it heats up, how much heat it lose
 
 | | Bootstrap (default) | Direct start |
 | --- | --- | --- |
-| How it works | Heats on/off around the setpoint until the model is learned | Normal regulation from the first minute, with light measurement pulses (three at first, more while nothing is kept) |
+| How it works | Heats on/off around the setpoint until the model is learned | Normal regulation from the first minute, with light measurement pulses (three at first, more until values are kept and the response model is published) |
 | Duration | From a few hours to two days | First model in about 8 to 24 hours |
 | Comfort while learning | The temperature swings between the two thresholds | The room stays close to the setpoint |
 | Sensor | Any sensor, with suitable thresholds | A precise sensor, preferably 0.01 °C |

@@ -24,9 +24,9 @@ A pulse starts at the first calculation where the room is at or on the demand si
 regulates), at most
 ``PULSE_MAX_COUNT`` times per mode and blank start and ``PULSE_MIN_GAP_S`` after the end of the previous one, while the
 learning stage lasts and the readings have kept no values in the mode or the response model of the mode
-(smartpi/response_model.py) is not published. Once ``PULSE_MAX_COUNT`` pulses of a mode are done and while the learning
-stage lasts with no values kept in the mode, further pulses may start, ``PULSE_EXTRA_GAP_S`` after the end of the
-previous one (the caller adds its own timing rule through ``start_allowed``). A request of the user during the learning
+(smartpi/response_model.py) is not published. Once ``PULSE_MAX_COUNT`` pulses of a mode are done, further pulses may
+start under the same condition, ``PULSE_EXTRA_GAP_S`` after the end of the previous one (the caller adds its own timing
+rule through ``start_allowed``). A request of the user during the learning
 stage (``force``) starts one pulse as soon as the room is within the start window of a calibration pulse
 (``CALIBRATION_START_OVER_C`` past the setpoint to ``PULSE_START_UNDER_C`` on the demand side), with no gap; it counts
 like the others. A calibration
@@ -187,7 +187,8 @@ class MeasurePulse:
 
         ``model_known``: the response model of the mode is published. ``dt_est``: the dead-time estimator, whose
         detection of the response to the start ends the heating step. ``readings_pending``: the readings of the events
-        (smartpi/event_reading.py) have not kept values yet, so the pulses go on even when the model is known.
+        (smartpi/event_reading.py) have not kept values yet, so the pulses go on even when the model is known; they also go on
+        while the model is not known, even when values are kept.
         ``calibration``: a calibration is in progress; its pulses
         start while ``calibration_pulses_left``. ``event_stage``: stage of the measurement event in progress
         (``MeasureEventDetector.phase_stage``), which ends the stop step. ``limits``: the limits of the calibration pulses
@@ -207,10 +208,7 @@ class MeasurePulse:
             if calibration:
                 wanted = calibration_pulses_left
             else:
-                wanted = forced or (
-                    learning_stage
-                    and (readings_pending if count >= PULSE_MAX_COUNT else (readings_pending or not model_known))
-                )
+                wanted = forced or (learning_stage and (readings_pending or not model_known))
             own = limits if calibration else None
             if own is not None:
                 low, gap = -own.start_over_c - 1e-9, own.gap_s

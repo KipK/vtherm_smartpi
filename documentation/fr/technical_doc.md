@@ -385,7 +385,7 @@ fixe pas l'horizon de l'anticipation.
 **Démarrage direct.** Le PI commande dès le premier calcul, sur les gains de repli. Des
 impulsions de mesure par mode (`measure_pulse.py`) remplacent la commande du PI
 pour une courte séquence, tant que l'étape d'apprentissage dure et que les lectures n'ont retenu aucune
-valeur dans le mode : `PULSE_MAX_COUNT = 3` d'abord, puis, tant qu'aucune valeur n'est conservée, une par
+valeur dans le mode ou que son modèle de réponse n'est pas publié : `PULSE_MAX_COUNT = 3` d'abord, puis, sous la même condition, une par
 `PULSE_EXTRA_GAP_S = 20 h` après la fin de la précédente et, lorsque la position du domicile est connue, dans
 la fenêtre calme sans l'historique (`LearningStart._start_allowed`). Une demande de l'utilisateur
 (`MeasurePulse.force`, depuis `LearningStart._request_pulse`) démarre une impulsion dès que la pièce est entre

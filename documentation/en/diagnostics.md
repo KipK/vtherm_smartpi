@@ -155,7 +155,7 @@ the model is in; the bootstrap start shows `0` pulses and no pulse in progress.
 | Field | Meaning |
 |---|---|
 | `mode` | Start of the learning in progress: `bootstrap` or `direct`. A thermostat that has already learned keeps the start its learning began with, whatever the option says |
-| `pulses_done` | Measurement pulses started since the learning began, in the current mode (more than three when the learning stage lasts with no values kept); the pulses of a calibration are not counted |
+| `pulses_done` | Measurement pulses started since the learning began, in the current mode (more than three while the learning stage lasts, until values are kept and the response model is published); the pulses of a calibration are not counted |
 | `pulse` | The pulse in progress: `none`, `rest` (no heating, waiting for the room to drop), `full power` or `stop` (waiting for the temperature peak); a pulse of a calibration shows `none` here |
 | `values_kept` | `true` when two agreeing readings gave values for the current mode |
 | `values_kept_at` | Local time at which the values were kept (ISO 8601), `null` when none are kept or the time is unknown |
@@ -173,7 +173,7 @@ last one until the next request.
 | `state` | `idle` (no calibration in progress), `waiting` (between pulses, the regulation runs), or the step of its pulse in progress: `rest`, `full power`, `stop` |
 | `pulses_done` | Pulses started by the calibration (three at most; an interrupted pulse counts) |
 | `result` | `null` before any calibration, `in progress`, `readings agree` (two pulses agree), `pulses done` (three pulses read without agreement), `time limit` (48 hours) or `cancelled` (change between heating and cooling, return of the learning stage, learning reset, learning paused by the service) |
-| `last_request` | Answer to the last request, `null` before any: `started`, `refused: learning stage` (first model being learned with the bootstrap start), `refused: learning paused` (by the service), `refused: thermostat off`, `ignored: in progress` (a calibration or a measurement pulse is running), `started: automatic one taken over` (a request during an automatic calibration), `started: measurement pulse` (a request during the learning stage of the direct start: one measurement pulse of the learning, not a calibration) |
+| `last_request` | Answer to the last request, `null` before any: `started`, `refused: learning stage` (first model being learned with the bootstrap start, or with the direct start once values are kept and the response model is published), `refused: learning paused` (by the service), `refused: thermostat off`, `ignored: in progress` (a calibration or a measurement pulse is running), `started: automatic one taken over` (a request during an automatic calibration), `started: measurement pulse` (a request during the learning stage of the direct start: one measurement pulse of the learning, not a calibration) |
 | `last_time` | Local time at which the last calibration that was not cancelled ended (ISO 8601), `null` before |
 | `deadtime_start_s` | Last dead time after a start measured during a pulse of the calibration, in seconds, `null` when none |
 | `reading_a` | Heating rate of the two agreeing pulses in °C/min at full power (5 decimals), `null` until two pulses agree |

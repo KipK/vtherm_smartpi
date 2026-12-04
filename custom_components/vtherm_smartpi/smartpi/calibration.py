@@ -302,11 +302,12 @@ class Calibration:
         self.last_request = reason
         return reason
 
-    def request_pulse(self, learning_enabled: bool, off: bool, busy: bool, kept: bool = False) -> str:
+    def request_pulse(self, learning_enabled: bool, off: bool, busy: bool, nothing_left: bool = False) -> str:
         """A request during the learning stage of the direct start: one measurement pulse of the learning stage
-        (``busy``: one is in progress or already asked for; ``kept``: the readings have kept values in the mode, the
-        stage waits for the learning itself, a pulse would measure nothing that is used)."""
-        if kept:
+        (``busy``: one is in progress or already asked for; ``nothing_left``: the readings have kept values in the mode
+        and its response model is published, the stage waits for the learning itself, a pulse would measure nothing that
+        is used)."""
+        if nothing_left:
             reason = REQUEST_LEARNING_STAGE
         elif not learning_enabled:
             reason = REQUEST_PAUSED

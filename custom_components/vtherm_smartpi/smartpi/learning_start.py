@@ -9,11 +9,11 @@ separate. The learning keeps its stage and everything keyed on it. ``learning_st
   does not read it;
 - ``"direct"``: the PI is the command from the first calculation, on the fallback gains until a heating rate is kept.
   Its model readers see no published model during the stage, so the feed-forward is zero. Measurement pulses
-  (smartpi/measure_pulse.py; three at first, more while no values are kept) replace the PI command for a short
-  sequence that gives the learning a dead time after a start and a measurement event, and the readings of those events
-  (smartpi/event_reading.py) keep a heating rate, a loss coefficient and an emitter lag that stand in for the first
-  model. The first three pulses go on while no values are kept in the mode or its response model is not published;
-  later ones only while no values are kept. The integral term of the regulator starts from zero at the calculation at
+  (smartpi/measure_pulse.py; three at first, more while no values are kept or the response model is not published)
+  replace the PI command for a short sequence that gives the learning a dead time after a start and a measurement
+  event, and the readings of those events (smartpi/event_reading.py) keep a heating rate, a loss coefficient and an
+  emitter lag that stand in for the first model. After the first three pulses of a mode, one more starts 20 hours at
+  most after the end of the previous one. The integral term of the regulator starts from zero at the calculation at
   which the learning stage ends.
 
 The values kept from the readings are given to the a/b estimator as starting values (smartpi/starting_values.py),
@@ -416,10 +416,13 @@ class LearningStart:
 
     def _request_pulse(self, learning_enabled: bool, off: bool) -> bool:
         """A request during the learning stage of the direct start: one measurement pulse of the learning stage, counted
-        with the others, starts as soon as the room is in the start window of a calibration pulse. True when asked."""
+        with the others, starts as soon as the room is in the start window of a calibration pulse. It is refused once the
+        readings have kept values in the mode and its response model is published: the learning has nothing left to
+        measure. True when asked."""
         mode = self._owner.est.model_hvac_mode
+        nothing_left = self.reading.kept_for(mode) is not None and self._owner.learn_win.model(mode) is not None
         reason = self.calibration.request_pulse(
-            learning_enabled, off, self.pulse.active or self.pulse.forced, self.reading.kept_for(mode) is not None)
+            learning_enabled, off, self.pulse.active or self.pulse.forced, nothing_left)
         if reason != REQUEST_PULSE_STARTED:
             _LOGGER.info("%s - Calibration request %s", self._name, reason)
             return False

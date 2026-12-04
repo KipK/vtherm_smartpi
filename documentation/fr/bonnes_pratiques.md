@@ -15,7 +15,7 @@ SmartPI apprend votre pièce tout seul : sa vitesse de chauffe, ses pertes et le
 
 | | Amorçage (par défaut) | Démarrage direct |
 | --- | --- | --- |
-| Comment | Chauffe tout ou rien autour de la consigne jusqu'à ce que le modèle soit appris | Régulation normale dès la première minute, avec des impulsions de mesure légères (trois au début, davantage tant que rien n'est conservé)s |
+| Comment | Chauffe tout ou rien autour de la consigne jusqu'à ce que le modèle soit appris | Régulation normale dès la première minute, avec des impulsions de mesure légères (trois au début, davantage jusqu'à ce que des valeurs soient conservées et que le modèle de réponse soit publié) |
 | Durée | De quelques heures à deux jours | Premier modèle en 8 à 24 heures environ |
 | Confort pendant l'apprentissage | La température oscille entre les deux seuils | La pièce reste proche de la consigne |
 | Sonde | Toutes, avec des seuils adaptés | Sonde précise au 0,01 °C de préférence |

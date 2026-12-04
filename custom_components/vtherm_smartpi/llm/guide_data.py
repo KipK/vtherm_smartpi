@@ -46,7 +46,8 @@ Command chain (power.*, percent):
 
 Learning:
 - Bootstrap: on/off heating around the setpoint while the model is learned (phase Hysteresis). Direct start: normal
-  regulation from the first minute with measurement pulses (three at first, more while no values are kept).
+  regulation from the first minute with measurement pulses (three at first, more until values are kept and the response
+  model is published).
 - Calibration: a few pulses near the setpoint that measure the room again and correct the model when it is off by
   more than 30 %.
 - Governance (governance.regime): decides whether `a`, `b` and the gains may adapt now.
@@ -132,7 +133,7 @@ calibration
   `ignored: in progress` (also for a request while a measurement pulse runs or is awaited), `started: automatic one taken over`
   (a request during an automatic calibration), `started: measurement pulse` (a request during the learning stage of the
   direct start: one measurement pulse of the learning, not a calibration; the bootstrap start, or a direct start whose
-  readings already kept values, is `refused: learning stage`).
+  readings already kept values and whose response model is published, is `refused: learning stage`).
 - `heating_rate_decision` (after two agreeing pulses):
   `kept: close to the reading` (within 30 %);
   `corrected: no learned value yet` (the reading stands until the learning publishes its own);

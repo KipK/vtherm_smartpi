@@ -442,8 +442,9 @@ values and does not set the horizon of the anticipation.
 **Direct start.** The PI is the command from the first calculation, on the
 fallback gains. Measurement pulses per mode (`measure_pulse.py`) replace the PI
 command for a short sequence, while the learning stage lasts and the readings have
-kept no values in the mode: `PULSE_MAX_COUNT = 3` of them, then, while no values are
-kept, one per `PULSE_EXTRA_GAP_S = 20 h` after the end of the previous one and, when
+kept no values in the mode or its response model is not published:
+`PULSE_MAX_COUNT = 3` of them, then, under the same condition, one per
+`PULSE_EXTRA_GAP_S = 20 h` after the end of the previous one and, when
 the home position is known, in the quiet window without the history
 (`LearningStart._start_allowed`). A request of the user (`MeasurePulse.force`, from
 `LearningStart._request_pulse`) starts one pulse as soon as the room is between

@@ -91,29 +91,53 @@ def test_the_fourth_pulse_waits_twenty_hours_after_the_end_of_the_third(clock):
     assert start.pulse.active and start.pulse.count_for("heat") == PULSE_MAX_COUNT + 2
 
 
-def test_an_extra_pulse_needs_no_kept_values_and_the_learning_stage():
+def _extra_pulse() -> tuple[MeasurePulse, MagicMock]:
     pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
     pulse._count, pulse._mode_counts, pulse._last_end_s = 3, {"heat": 3}, 0.0
-    now = PULSE_EXTRA_GAP_S + 1.0
+    return pulse, dt
 
-    def update(**kwargs) -> None:
-        args = dict(cooling=False, heat_or_cool=True, learning_stage=True, model_known=False, dt_est=dt)
-        pulse.update(now, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, **{**args, **kwargs})
 
-    update(readings_pending=False)                       # values are kept: the model not being published is no reason
+def _update_extra(pulse: MeasurePulse, dt: MagicMock, now: float = PULSE_EXTRA_GAP_S + 1.0, **kwargs) -> None:
+    args = dict(cooling=False, heat_or_cool=True, learning_stage=True, model_known=False, dt_est=dt)
+    pulse.update(now, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, **{**args, **kwargs})
+
+
+def test_an_extra_pulse_needs_the_learning_stage_and_the_timing_rule():
+    pulse, dt = _extra_pulse()
+    _update_extra(pulse, dt, readings_pending=True, learning_stage=False)   # the stage ended
     assert not pulse.active
-    update(readings_pending=True, learning_stage=False)  # the stage ended
+    _update_extra(pulse, dt, readings_pending=True, start_allowed=False)    # the caller's timing rule
     assert not pulse.active
-    update(readings_pending=True, start_allowed=False)   # the caller's timing rule
+    _update_extra(pulse, dt, readings_pending=True, now=PULSE_EXTRA_GAP_S - 1.0)   # 20 h after the end of the previous one
     assert not pulse.active
-    update(readings_pending=True)
+    _update_extra(pulse, dt, readings_pending=True)
     assert pulse.active and pulse.count_for("heat") == 4
+
+
+def test_the_pulses_beyond_three_go_on_while_values_are_kept_but_the_model_is_not_published():
+    pulse, dt = _extra_pulse()
+    _update_extra(pulse, dt, readings_pending=False, model_known=False)
+    assert pulse.active and pulse.count_for("heat") == 4
+    pulse.interrupt(PULSE_EXTRA_GAP_S + 1.0, "test")
+    end = PULSE_EXTRA_GAP_S + 1.0
+    _update_extra(pulse, dt, end + PULSE_EXTRA_GAP_S - 1.0, readings_pending=False)
+    assert not pulse.active                              # the 20 hours gap holds
+    _update_extra(pulse, dt, end + PULSE_EXTRA_GAP_S, readings_pending=False)
+    assert pulse.active and pulse.count_for("heat") == 5
+
+
+def test_the_pulses_beyond_three_stop_when_values_are_kept_and_the_model_is_published():
+    pulse, dt = _extra_pulse()
+    _update_extra(pulse, dt, readings_pending=False, model_known=True)
+    assert not pulse.active
+    _update_extra(pulse, dt, readings_pending=True, model_known=True)   # no values kept yet: they go on
+    assert pulse.active
 
 
 def test_the_first_three_pulses_go_on_while_the_model_is_not_published_even_with_values_kept():
     pulse, dt = MeasurePulse(), MagicMock(state="x", heat_start_time=None, last_outcome={})
     pulse.update(0.0, TARGET, TARGET - 0.1, VThermHvacMode_HEAT, False, True, True, False, dt, readings_pending=False)
-    assert pulse.active                                  # today's rule for the first three
+    assert pulse.active                                  # the same rule as the later ones
 
 
 def test_the_pulses_beyond_the_first_three_wait_for_the_quiet_window_when_the_position_is_known(clock):
@@ -203,12 +227,22 @@ def test_a_request_while_a_pulse_runs_or_is_awaited_is_ignored_and_the_other_ref
     assert not other._start.pulse.forced
 
 
-def test_the_service_is_refused_once_the_start_readings_kept_values():
+def test_the_service_starts_a_pulse_when_values_are_kept_but_the_model_is_not_published():
+    algo = _direct()
+    algo._start.reading._kept["heat"] = dict(KEPT)
+    assert algo.learn_win.model(VThermHvacMode_HEAT) is None
+    assert algo.force_calibration() is True
+    assert _calibration(algo)["last_request"] == REQUEST_PULSE_STARTED and algo._start.pulse.forced
+
+
+def test_the_service_is_refused_once_values_are_kept_and_the_model_is_published():
     """The stage then waits for the learning itself: a pulse would measure nothing that is used."""
     algo = _direct()
     algo._start.reading._kept["heat"] = dict(KEPT)
+    algo.learn_win.model = lambda mode: {"a": 1.0}      # a stub: only its presence is read here
     assert algo.force_calibration() is False
-    assert _calibration(algo)["last_request"] == REQUEST_LEARNING_STAGE and not algo._start.pulse.forced
+    assert algo._start.calibration.last_request == REQUEST_LEARNING_STAGE == "refused: learning stage"
+    assert not algo._start.pulse.forced
 
 
 def test_the_service_during_the_learning_stage_of_the_bootstrap_start_is_refused():

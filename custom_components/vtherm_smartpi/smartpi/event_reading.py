@@ -181,7 +181,7 @@ class EventReader:
         self._end_in_progress("calibration ended", now, calibration=True)
 
     def wants_pulses(self, hvac_mode: object) -> bool:
-        """True while no values are kept in ``hvac_mode``: the pulses go on (three at most per mode, six hours apart)."""
+        """True while no values are kept in ``hvac_mode``: the pulses go on."""
         return self.kept_for(hvac_mode) is None
 
     @property
