@@ -38,8 +38,9 @@ Command chain (power.*, percent):
   maximum on-percent, minimum on/off times and the valve curve.
 - Anticipation (analysis.control.anticipation_c): degrees added to the measured temperature for the P and I errors,
   from the slope over a horizon (anticipation_horizon_s); 0 when off. temperature.anticipated is indoor plus it.
-- Deadband (control.in_deadband): tolerance zone around the setpoint where P is 0 and the integral runs at the
-  speed set by analysis.control.deadband_integral_percent (0 = frozen; 25 by default). Near band
+- Deadband (control.in_deadband): tolerance zone around the setpoint where the integral runs at the speed set by
+  analysis.control.deadband_integral_percent (0 = frozen; 25 by default) and P is 0, or with
+  analysis.control.deadband_proportional acts on the square root of that share of the error (50 % of P at 25 %). Near band
   (control.in_near_band): zone near the setpoint where the regulation takes extra care; past the band above the
   setpoint the heating is cut.
 - Integral (temperature.integral_error, integral_mode): accumulated error in degC*min; ki times it is its share.
@@ -100,8 +101,10 @@ temperature.integral_mode (state of the integral at the last calculation)
 feedforward
 - `source`: always `learned model`. `deadband_power_source`: `none`, `ff_plus_pi` (holding power in the core deadband).
 - `deadband_p_mode` (what the proportional term does around the deadband): `init` (before the first calculation),
-  `deadband_frozen` (core deadband, P is 0), `off` (outside the core deadband, error inside the proportional dead
-  zone, P is 0), `deadzone_edge` (outside the core deadband, error beyond the dead zone, P acts on the excess).
+  `deadband_frozen` (core deadband, P is 0), `deadband_reduced` (core deadband, deadband_proportional on, P acts on its
+  deadband share of the error), `off` (outside the core deadband, error inside the proportional dead zone, P is 0),
+  `deadzone_reduced` (the same with P on its deadband share), `deadzone_edge` (error beyond the dead zone, P acts on the
+  excess, plus its deadband share of the dead zone when deadband_proportional is on).
 
 learning
 - `stage`: `bootstrap`; `measurement pulses` (direct start, before the first model); `learning` (fewer than 31 samples
@@ -203,7 +206,9 @@ get_history and explain_command for what happened over time. Never present a cha
  for the emitter; guard cut toggling; 0.1 degC sensor quantisation; bootstrap swings of about 0.8 degC are expected;
  a slow swing of about the deadband width over hours with `I:RUN(deadband)`, on a valve whose one-percent step is a
  large share of the holding power: the needed power lies between two valve steps and the deadband integral alternates
- them (a lower analysis.control.deadband_integral_percent, or 0, trades it for a steady offset inside the deadband).
+ them (a lower analysis.control.deadband_integral_percent, or 0, trades it for a steady offset inside the deadband);
+ with P at 0 in the deadband, a slow swing across it with `I:RUN(deadband)` on any emitter (turning
+ analysis.control.deadband_proportional on damps it, at the cost of more valve moves).
 
 5. Learning does not progress, a and b not published.
  Read: learning.enabled, block_reason, stage, last_reason, governance.regime, window_outcomes_24h.
@@ -312,7 +317,8 @@ Known limits:
 - Rows are recorded changes, not regular samples; a slow drift below min_change_percent gives no event.
 - Anticipation is off once the room settles in the deadband (its correction dies out, then stays 0): a P change at that
   moment can be the anticipation fading, not a new disturbance.
-- P is 0 in the core deadband: a jump when the room leaves it shows as `deadband`.
+- In the deadband P is 0, or acts on a share of the error only (analysis.control.deadband_proportional): a jump when
+  the room leaves it shows as `deadband`.
 - The history keeps what was recorded: retention, Recorder exclusions and gaps limit it. Never invent missing samples.
 - Pass the period with the same bounds when paging; times are in the Home Assistant time zone.
 """

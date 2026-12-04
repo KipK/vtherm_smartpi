@@ -615,6 +615,7 @@ Ces valeurs viennent de simulations de chaque type d'installation. Un cycle à u
 | **Délai minimal de désactivation**   | Durée minimale pendant laquelle le chauffage reste éteint une fois désactivé. Sorties switch uniquement, ignoré pour les vannes.                          | `0 s`             |
 | **Bande morte**                      | Zone de tolérance autour de la consigne.                                                               | `0.05°C`          |
 | **Vitesse de l'intégrale dans la bande morte** | Vitesse de l'intégrale dans la bande morte, en part de sa vitesse normale : 0, 25, 50, 75 ou 100 %. Voir [Vitesse de l'intégrale dans la bande morte](#vitesse-de-lintégrale-dans-la-bande-morte). | `25%` |
+| **Terme proportionnel dans la bande morte** | La branche proportionnelle agit dans la bande morte sur une part de l'erreur, ce qui amortit une oscillation lente à travers elle ; une vanne bouge plus souvent. Voir [Terme proportionnel dans la bande morte](#terme-proportionnel-dans-la-bande-morte). | `désactivé` |
 | **Autoriser le redémarrage PWM aux transitions de bande** | Permet à SmartPI de redémarrer le cycle PWM courant lors d'une entrée ou sortie de deadband ou de near-band. | `désactivé` |
 | **Démarrage de l'apprentissage**     | Comment l'apprentissage démarre depuis un état vierge : `Amorçage` (cycles d'hystérésis à pleine puissance jusqu'à ce que le modèle soit appris) ou `Démarrage direct` (régulation PI dès la première minute avec des impulsions de mesure légères). Voir [Démarrage de l'apprentissage](#démarrage-de-lapprentissage). | `Amorçage`        |
 | **Hystérésis marche**                | Seuil de redémarrage pendant le bootstrap : le chauffage redémarre à consigne − seuil en HEAT, le refroidissement redémarre à consigne + seuil en COOL. Démarrage par amorçage uniquement. | `0.3°C`           |
@@ -639,13 +640,19 @@ L'option s'applique à un nouveau thermostat et après `reset_smartpi_learning`.
 
 ### Vitesse de l'intégrale dans la bande morte
 
-Dans la bande morte, la branche proportionnelle est nulle et l'intégrale avance à cette part de sa vitesse normale, dans les deux sens. Elle corrige lentement le petit excès ou manque de puissance de maintien qui, sinon, laisse la pièce avec un écart fixe dans la bande morte, d'un seul côté de la consigne. Les autres maintiens de l'intégrale (temps mort après un démarrage, température extérieure absente, retour à la consigne après une impulsion de calibration, chauffage indisponible, sécurité de Versatile Thermostat) restent prioritaires.
+Dans la bande morte, la branche proportionnelle est nulle (sauf si [le terme proportionnel dans la bande morte](#terme-proportionnel-dans-la-bande-morte) est activé) et l'intégrale avance à cette part de sa vitesse normale, dans les deux sens. Elle corrige lentement le petit excès ou manque de puissance de maintien qui, sinon, laisse la pièce avec un écart fixe dans la bande morte, d'un seul côté de la consigne. Les autres maintiens de l'intégrale (temps mort après un démarrage, température extérieure absente, retour à la consigne après une impulsion de calibration, chauffage indisponible, sécurité de Versatile Thermostat) restent prioritaires.
 
 - **0 %** : l'intégrale est figée dans la bande morte. La température est stable, avec un écart jusqu'à la largeur de la bande morte.
-- **25 %** (par défaut) : l'écart est corrigé en une heure environ. En simulation, l'écart moyen d'une pièce stabilisée est divisé par deux et une vanne bouge moins souvent, sans changer le dépassement, la montée ni l'apprentissage.
-- **100 %** : l'intégrale avance à sa vitesse normale. Elle corrige l'écart le plus vite, avec une oscillation plus large sur une vanne à gros pas.
+- **25 %** (par défaut) : l'écart est corrigé en une heure environ.
+- **100 %** : l'intégrale avance à sa vitesse normale. Elle corrige l'écart le plus vite, avec une oscillation plus large.
 
-Sur une vanne dont un pas d'un pour cent est une grande part de la puissance de maintien (faibles ouvertures, sans linéarisation), la puissance dont la pièce a besoin tombe souvent entre deux pas de vanne. Avec une vitesse au-dessus de 0, l'intégrale alterne alors lentement les deux pas, et la pièce oscille lentement dans la bande morte, d'environ sa largeur, au lieu de rester avec un écart. Choisir 0 % pour garder plutôt l'écart fixe. 0, 25 et 100 % ont été comparés en simulation ; 50 et 75 % se situent entre eux.
+Avec l'intégrale seule dans la bande morte, une pièce stabilisée peut osciller lentement d'un bord de la bande morte à l'autre en plusieurs heures au lieu de garder un écart. L'oscillation est plus large sur une vanne dont un pas d'un pour cent est une grande part de la puissance de maintien (faibles ouvertures, sans linéarisation) : la puissance dont la pièce a besoin tombe alors entre deux pas de vanne, que l'intégrale alterne. Choisir 0 % pour garder plutôt un écart fixe, ou activer le terme proportionnel dans la bande morte.
+
+### Terme proportionnel dans la bande morte
+
+Désactivé par défaut. Activé, la branche proportionnelle agit dans la bande morte sur la racine carrée de la [vitesse de l'intégrale dans la bande morte](#vitesse-de-lintégrale-dans-la-bande-morte) appliquée à l'erreur (la moitié à 25 %, toute l'erreur à 100 %). Hors de la bande morte, elle agit sur l'erreur au-delà de la bande morte plus cette part de la bande morte, pour rester continue au bord. Elle amortit l'oscillation lente : une pièce stabilisée reste près de la consigne.
+
+En contrepartie, la commande suit les petits mouvements de la température mesurée dans la bande morte, et une vanne bouge plus souvent (en simulation, deux à trois fois plus souvent avec un capteur un peu bruité), ce qui coûte de la pile sur une vanne à pile. L'option convient aux interrupteurs marche/arrêt (radiateurs sur relais ou fil pilote) ; la laisser désactivée sur une vanne à pile. Elle est sans effet avec une vitesse de l'intégrale de 0 %.
 
 ### Redémarrage PWM aux transitions de bande
 

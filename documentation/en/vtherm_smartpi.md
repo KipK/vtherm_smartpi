@@ -623,6 +623,7 @@ These values come from simulations of each installation type. A cycle within one
 | **Minimal deactivation delay** | Minimum time the heater stays off once deactivated. Switch outputs only; ignored for valves.                                               | `0 s`         |
 | **Deadband**                   | Tolerance zone around the setpoint.                                                               | `0.05°C`      |
 | **Integral speed in the deadband** | Speed of the integral inside the deadband, as a share of its normal speed: 0, 25, 50, 75 or 100 %. See [Integral speed in the deadband](#integral-speed-in-the-deadband). | `25%` |
+| **Proportional term in the deadband** | The proportional branch acts inside the deadband on a share of the error, which damps a slow swing across it; a valve moves more often. See [Proportional term in the deadband](#proportional-term-in-the-deadband). | `disabled` |
 | **Allow PWM cycle restart on band transitions** | Allows SmartPI to restart the current PWM cycle when entering or leaving deadband or near-band. | `disabled` |
 | **Start of the learning** | How the learning starts from a blank state: `Bootstrap` (hysteresis cycles at full power until the model is learned) or `Direct start` (PI regulation from the first minute with light measurement pulses). See [Start of the learning](#start-of-the-learning). | `Bootstrap` |
 | **Hysteresis on** | Restart threshold during bootstrap learning: heating restarts at setpoint − threshold in HEAT, cooling restarts at setpoint + threshold in COOL. Bootstrap start only. | `0.3°C`       |
@@ -647,13 +648,19 @@ The option applies to a new thermostat and after `reset_smartpi_learning`. A the
 
 ### Integral speed in the deadband
 
-Inside the deadband the proportional branch is 0 and the integral runs at this share of its normal speed, in both directions. It corrects slowly the small excess or lack of holding power that would otherwise keep the room at a steady offset inside the deadband, on one side of the setpoint. The other holds of the integral (dead time after a start, missing outdoor temperature, return to the setpoint after a calibration pulse, heating unavailable, Versatile Thermostat safety) keep priority.
+Inside the deadband the proportional branch is 0 (unless [the proportional term in the deadband](#proportional-term-in-the-deadband) is on) and the integral runs at this share of its normal speed, in both directions. It corrects slowly the small excess or lack of holding power that would otherwise keep the room at a steady offset inside the deadband, on one side of the setpoint. The other holds of the integral (dead time after a start, missing outdoor temperature, return to the setpoint after a calibration pulse, heating unavailable, Versatile Thermostat safety) keep priority.
 
 - **0 %**: the integral is frozen inside the deadband. The temperature is steady, with an offset up to the width of the deadband.
-- **25 %** (default): the offset is corrected over about an hour. In simulation it halves the mean offset of a settled room and moves a valve less often, without changing the overshoot, the rise or the learning.
-- **100 %**: the integral runs at its normal speed. It corrects the offset fastest, with a wider swing on a valve with coarse steps.
+- **25 %** (default): the offset is corrected over about an hour.
+- **100 %**: the integral runs at its normal speed. It corrects the offset fastest, with a wider swing.
 
-On a valve whose one-percent step is a large share of the holding power (low openings, no linearization), the power the room needs often lies between two valve steps. With a speed above 0 the integral then alternates the two steps slowly, and the room swings slowly across the deadband, by about its width, instead of staying at an offset. Choose 0 % to keep the steady offset instead. 0, 25 and 100 % were compared in simulation; 50 and 75 % lie between them.
+With the integral alone inside the deadband, a settled room can swing slowly from one edge of the deadband to the other over several hours instead of staying at an offset. The swing is wider on a valve whose one-percent step is a large share of the holding power (low openings, no linearization): the power the room needs then lies between two valve steps, which the integral alternates. Choose 0 % to keep a steady offset instead, or turn on the proportional term in the deadband.
+
+### Proportional term in the deadband
+
+Off by default. When on, the proportional branch acts inside the deadband on the square root of the [integral speed in the deadband](#integral-speed-in-the-deadband) times the error (half of it at 25 %, all of it at 100 %). Outside the deadband it acts on the error beyond the deadband plus that share of the deadband, so that it is continuous at the edge. It damps the slow swing: a settled room stays near the setpoint.
+
+In return the command follows the small moves of the measured temperature inside the deadband, and a valve moves more often (in simulation, two to three times more often with a sensor that has a little noise), which costs battery on a battery valve. The option suits on/off switches (heaters on a relay or a pilot wire); keep it off on a battery valve. It has no effect at an integral speed of 0 %.
 
 ### PWM cycle restart on band transitions
 

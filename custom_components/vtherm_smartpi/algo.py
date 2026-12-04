@@ -163,6 +163,7 @@ class SmartPI:
         hysteresis_on: float = HYST_LOWER_C,
         hysteresis_off: float = HYST_UPPER_C,
         deadband_integral_ratio: float = DEFAULT_DEADBAND_INTEGRAL_RATIO,
+        deadband_proportional: bool = False,
         enable_valve_linearization: bool = False,
         valve_curve_params: ValveCurveParams | None = None,
         room_model: bool = False,
@@ -173,6 +174,7 @@ class SmartPI:
         self._hyst_on = hysteresis_on
         self._hyst_off = hysteresis_off
         self.deadband_integral_ratio = clamp(float(deadband_integral_ratio), 0.0, 1.0)
+        self.deadband_proportional = bool(deadband_proportional)
         self.valve_curve = build_valve_curve(
             enable_valve_linearization,
             valve_curve_params,
@@ -2083,6 +2085,7 @@ class SmartPI:
             deadband_c=self.deadband_c,
             core_deadband=in_core_deadband,
             deadband_integral_ratio=self.deadband_integral_ratio,
+            deadband_proportional=self.deadband_proportional,
             integrator_hold_source=integrator_hold_source,
             u_max=u_max,
             unwind_band_c=NEAR_SETPOINT_UNWIND_STEPS * self.learn_win.balance.resolution_c,

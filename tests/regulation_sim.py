@@ -57,13 +57,19 @@ class _SyncHass:
 
 
 def run(
-    hours: float = 30.0, *, room_model: bool | None = None, prepare=None, deadband_integral_ratio: float | None = None
+    hours: float = 30.0,
+    *,
+    room_model: bool | None = None,
+    prepare=None,
+    deadband_integral_ratio: float | None = None,
+    deadband_proportional: bool = False,
 ) -> list[list]:
     """Run the closed loop; return one row of regulation outputs per calculation.
 
     room_model: the room history records and the room model observes every tick; the room model runs its
     identification and builds its diagnostics once per cycle.
     deadband_integral_ratio: the integral speed inside the deadband (the SmartPI default when None).
+    deadband_proportional: the proportional term inside the deadband (option, off by default).
     """
     clock = {"t": WALL0}
     loop = asyncio.new_event_loop()
@@ -72,6 +78,8 @@ def run(
         kwargs = {} if room_model is None else {"room_model": room_model}
         if deadband_integral_ratio is not None:
             kwargs["deadband_integral_ratio"] = deadband_integral_ratio
+        if deadband_proportional:
+            kwargs["deadband_proportional"] = True
         hass = _SyncHass()
         pub_time = None
         last_published = None

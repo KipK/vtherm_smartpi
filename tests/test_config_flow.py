@@ -11,6 +11,7 @@ import voluptuous as vol
 
 from custom_components.vtherm_smartpi.const import (
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
+    CONF_SMART_PI_DEADBAND_PROPORTIONAL,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
     CONF_SMART_PI_KNEE_VALVE,
     CONF_SMART_PI_LEARNING_START,
@@ -119,6 +120,14 @@ def test_global_options_schema_exposes_pwm_cycle_force_option() -> None:
 
     assert CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE in schema_keys
     assert DEFAULT_OPTIONS[CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE] is False
+
+
+def test_options_schema_exposes_the_deadband_proportional_option_off_by_default() -> None:
+    """The proportional term in the deadband is a setting, off by default (the regulation of before it)."""
+    schema_keys = _schema_keys(build_options_schema(DEFAULT_OPTIONS))
+
+    assert CONF_SMART_PI_DEADBAND_PROPORTIONAL in schema_keys
+    assert DEFAULT_OPTIONS[CONF_SMART_PI_DEADBAND_PROPORTIONAL] is False
 
 
 @pytest.mark.asyncio

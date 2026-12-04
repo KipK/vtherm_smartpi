@@ -296,6 +296,7 @@ def _build_analysis_control(algo: SmartPI) -> Dict[str, Any]:
             algo._tau_reliable and abs(algo.error) < max(algo.deadband_c, 0.0)
         ),
         "deadband_integral_percent": round(algo.deadband_integral_ratio * 100.0),
+        "deadband_proportional": algo.deadband_proportional,
         "near_band_below_deg": deadband_mgr.near_band_below_deg,
         "near_band_above_deg": deadband_mgr.near_band_above_deg,
         "near_band_source": deadband_mgr.near_band_source,

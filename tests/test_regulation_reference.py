@@ -31,6 +31,12 @@ def test_a_frozen_deadband_integral_is_the_regulation_before_the_deadband_speed(
     assert _sha(rows) == REFERENCE["sha256_deadband_integral_frozen"]
 
 
+def test_the_deadband_proportional_option_is_pinned() -> None:
+    """With the option on, P acts inside the deadband on its share: a regulation of its own, pinned bit for bit."""
+    rows = sim.run(REFERENCE["hours"], deadband_proportional=True)
+    assert _sha(rows) == REFERENCE["sha256_deadband_proportional"]
+
+
 def test_recording_the_room_history_leaves_the_regulation_identical() -> None:
     """The room history and the room model, nothing published: the regulation is bit-identical."""
     holder = {}

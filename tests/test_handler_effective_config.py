@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from custom_components.vtherm_smartpi.const import (
     CONF_SMART_PI_DEADBAND,
+    CONF_SMART_PI_DEADBAND_PROPORTIONAL,
     CONF_SMART_PI_LEARNING_START,
     CONF_TARGET_VTHERM,
     DEFAULT_OPTIONS,
@@ -117,3 +118,10 @@ def test_the_handler_passes_the_start_of_the_learning_to_the_algorithm():
     for data, options in (({}, {}), ({}, {CONF_SMART_PI_DEADBAND: GLOBAL_DEADBAND}), ({CONF_SMART_PI_LEARNING_START: "bootstrap"}, {})):
         bootstrap = _algorithm_of(data, options)
         assert bootstrap.learning_start == "bootstrap" and bootstrap.command_is_hysteresis is True
+
+
+def test_the_handler_passes_the_deadband_proportional_option_to_the_algorithm():
+    """The option reaches SmartPI; an entry saved before the option existed keeps P at 0 in the deadband."""
+    assert _algorithm_of({}, {CONF_SMART_PI_DEADBAND_PROPORTIONAL: True}).deadband_proportional is True
+    assert _algorithm_of({}, {}).deadband_proportional is False
+    assert _algorithm_of({}, {CONF_SMART_PI_DEADBAND: GLOBAL_DEADBAND}).deadband_proportional is False

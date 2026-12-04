@@ -8,7 +8,7 @@ from .const import (
     OVERSHOOT_I_CLAMP_EPS_C,
     clamp
 )
-from .deadband_output import deadband_proportional_error
+from .deadband_output import deadband_proportional_error, deadband_proportional_share
 from ..hvac_mode import VThermHvacMode, VThermHvacMode_COOL
 
 _LOGGER = logging.getLogger(__name__)
@@ -167,6 +167,7 @@ class SmartPIController:
         deadband_c: float,
         core_deadband: bool | None = None,
         deadband_integral_ratio: float = 0.0,
+        deadband_proportional: bool = False,
         integrator_hold_source: str = "external",
         u_max: float = 1.0,
         unwind_band_c: float | None = None,
@@ -186,7 +187,10 @@ class SmartPIController:
         Inside the deadband (core and hysteresis shell) the integral runs at
         `deadband_integral_ratio` of its speed, symmetrically (no overshoot
         clamp there), unless another hold applies; 0 freezes it in the core
-        and leaves the shell to the caller's hold. P stays 0 in the core.
+        and leaves the shell to the caller's hold. Inside the dead zone P is 0,
+        or with `deadband_proportional` acts on the square root of that ratio
+        of the error (0 with a frozen integral), continuous with the full P
+        outside.
         """
         self.last_integral_hold_source = "none"
         self.sat_i = False
@@ -205,6 +209,7 @@ class SmartPIController:
             error_p=error_p,
             deadband_c=deadband_c,
             freeze_deadband=freeze_deadband,
+            p_share=deadband_proportional_share(deadband_integral_ratio) if deadband_proportional else 0.0,
         )
         self.last_error_p_db = error_p_db
         
@@ -229,7 +234,7 @@ class SmartPIController:
         # ------------------------------------------------
         
         if frozen:
-            # Core deadband with a frozen integral: P is 0, the output holds FF + I.
+            # Core deadband with a frozen integral: P is its deadband share (0 without it), the output holds FF + P + I.
             self.last_i_mode = "I:FREEZE(deadband)"
 
             self.integral = clamp(self.integral, -i_max, i_max)
