@@ -1029,6 +1029,8 @@ class LearningWindowManager:
                 u=0.0,
                 residual_power=self._uf_int / self._t_int_s,
                 power_window=(data_end - self._t_int_s, data_end),
+                episode=self._steps.cut_start,
+                episode_unobserved=self._steps.cut_unobserved,
                 t_int=self._T_int_start,
                 t_ext=self._T_ext_start,
                 hvac_mode=(

@@ -250,6 +250,13 @@ DELTA_MIN_OFF = 0.5        # °C
 DELTA_MIN_ON = 0.2         # °C
 AB_B_MIN_PASSIVE_GRADIENT_C = 2.0
 AB_B_OUTDOOR_TARGET_MARGIN_C = 2.0
+# Passive episode (from a power cut to the next power start): a b window lower than the mean of the first two accepted
+# windows of the episode by more than this share ends the b learning of the episode (walls and neighbours giving heat
+# back late in a long cooling bias b low). Higher windows are never cut.
+B_EPISODE_DROP_REL = 0.25
+# Tolerance when the open episode saved by a restart is matched with the cut start of the power steps (both come back
+# from separate wall-clock conversions; two cuts are at least one window apart).
+B_EPISODE_ID_TOL_S = 5.0
 
 # Power coefficient of variation gate (Welford-based)
 U_CV_MAX = 0.30            # Maximum accepted CV of power over the learning window

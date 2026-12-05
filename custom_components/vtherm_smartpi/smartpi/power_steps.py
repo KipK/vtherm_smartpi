@@ -115,6 +115,10 @@ class PowerSteps:
         self._ep_u0: float = 0.0
         self._ep_const: bool = False
         self._off_start: float | None = None
+        # The cut of the passive period was lost to a restart that was not resumed (the period is then counted from
+        # the first observation after it), and that restart decision applied to the next first observation.
+        self._cut_lost: bool = False
+        self._restart_lost: bool = False
         # Context saved before a restart, applied on the first observation.
         self._restore: dict | None = None
 
@@ -149,6 +153,17 @@ class PowerSteps:
     def episode_start(self) -> float | None:
         """Start of the current active episode (power step), or None."""
         return self._ep_start
+
+    @property
+    def cut_start(self) -> float | None:
+        """Start of the current or last power cut (monotonic s), None before the first one: it names the passive
+        episode of the b windows."""
+        return self._off_start
+
+    @property
+    def cut_unobserved(self) -> bool:
+        """True while the passive period is one whose cut was not observed: a restart that was not resumed took it."""
+        return self._cut_lost
 
     @property
     def episode_power(self) -> float | None:
@@ -253,13 +268,17 @@ class PowerSteps:
             self._ep_start = t_step
             self._ep_u0 = u
             self._ep_const = True
+            self._cut_lost = False
         elif on and abs(u - self._ep_u0) > RESPONSE_LAG_U_TOL:
             self._ep_const = False
         elif not on and self._ep_start is not None:
             self._end_episode(t_step)
             self._off_start = t_step
+            self._cut_lost = False
         elif not on and self._off_start is None:
             self._off_start = t_step
+            self._cut_lost = self._restart_lost
+        self._restart_lost = False
 
     def resolve_restart(self, bridged: bool) -> None:
         """Apply the restart decision (restart_bridge.py) to the saved period or episode.
@@ -269,6 +288,7 @@ class PowerSteps:
         Otherwise the passive period is dropped and an episode is counted as
         ended.
         """
+        self._restart_lost = not bridged
         if self._hist_restore is not None:
             if bridged:
                 self._hist_restore["bridged"] = True
@@ -311,6 +331,7 @@ class PowerSteps:
             if short_stop and restore.get("off_start") is not None:
                 # The heater was not driven during the stop: still passive.
                 self._off_start = restore["off_start"]
+                self._cut_lost = restore.get("cut_lost") is True
             return
         if restore.get("bridged") or (
             short_stop and u > _POWER_ON and abs(u - episode["u0"]) <= RESPONSE_LAG_U_TOL
@@ -485,7 +506,12 @@ class PowerSteps:
             }
         if self._off_start is None:
             return None
-        return {"last_obs": self._last_now, "off_start": self._off_start, "episode": None}
+        return {
+            "last_obs": self._last_now,
+            "off_start": self._off_start,
+            "cut_lost": self._cut_lost,
+            "episode": None,
+        }
 
     def save_state(self) -> dict:
         state = {
@@ -511,6 +537,8 @@ class PowerSteps:
                     "const": episode["const"],
                 },
             }
+            if context.get("cut_lost"):
+                state["restart"]["cut_lost"] = True
         return state
 
     def _history_state(self) -> dict | None:
@@ -580,7 +608,12 @@ class PowerSteps:
             off_start = wall_to_monotonic_ts(value.get("off_start_wall"))
             if off_start is None or off_start > last_obs:
                 return None
-            return {"last_obs": last_obs, "off_start": off_start, "episode": None}
+            return {
+                "last_obs": last_obs,
+                "off_start": off_start,
+                "cut_lost": value.get("cut_lost") is True,
+                "episode": None,
+            }
         if not isinstance(episode, dict):
             return None
         start = wall_to_monotonic_ts(episode.get("start_wall"))

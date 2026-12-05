@@ -232,6 +232,21 @@ recomputes the `a` measurements, a change of `a` recomputes the `b` measurements
 once each. A change of the response model recomputes the `p` of the `b`
 measurements (3.7, model settled); the `b` it gives recomputes nothing either.
 
+A passive episode runs from a power cut to the next power start. The mean of the
+first two accepted `b` windows of the episode is its reference (recomputed from
+their observations whenever the `b` measurements are, so it follows a change of
+`a`, of the response model or of the power unit). A later accepted window whose
+`b` is lower than the reference by more than `B_EPISODE_DROP_REL` = 25 % is
+skipped, and so are the following windows of the episode, until the next power
+cut (`skip: b low late in passive period`): late in a long cooling the walls and
+the neighbouring rooms give heat back to the air and bias `b` low. A window above
+the reference is never skipped. The rule holds at every learning stage and does
+not apply to the integral balance (3.5). The open episode (start of the cut, the
+reference windows, whether it ended) is saved under `est_state.b_episode`. A
+bridged restart keeps it when the same cut goes on. After any other restart the
+time not observed ends it: the passive period that follows takes no `b` window
+until the next power cut (`skip: b passive period not observed`).
+
 ### 3.5 Integral balance of windows without a robust slope
 
 With a coarse sensor (0.2 °C steps) or one that reports rarely, a heating or cooling phase rarely contains the three value jumps required by the OLS slope. The model integrated between two instants nevertheless carries the information without a significant slope:
@@ -367,8 +382,9 @@ converted back to the monotonic clock on load. The heater kept the committed
 power over the stop, and the first update after the restart spans the stop with
 that power: a passive period goes on and the stop counts as passive; an episode
 goes on, and the first observation continues or ends it like any other. After
-any other restart the passive period is dropped and an episode is counted as
-ended. The episodes are saved under `lw_state.power_steps`, and the command
+any other restart the passive period is dropped, an episode is counted as
+ended, and the passive period that follows is marked as not observed from its cut
+(3.4; saved as `cut_lost` in the restart context while it lasts). The episodes are saved under `lw_state.power_steps`, and the command
 history under `lw_state.power_steps.commands` (wall-clock origin, offsets in
 seconds): a bridged restart resumes it, the heater having kept its command over
 the stop, and a model published later rebuilds the filter over it; after any
@@ -1444,7 +1460,7 @@ until the decision.
 | Time tracking | the first tick spans the downtime, without the one-cycle learning freeze; setpoint shaping still starts from the raw setpoint on that cycle | first tick of a new session, learning frozen for one cycle |
 | Dead time detection | the detection in progress resumes (3.6) | dropped, minimum OFF time from the load |
 | a/b learning window | the window in progress resumes with its accumulators; its integral balance segment starts again | cleared |
-| Power steps (a/b learning) | passive period, episode and command history resumed (3.7) | passive period dropped, episode counted as ended, command history started again |
+| Power steps (a/b learning) | passive period, episode and command history resumed (3.7) | passive period dropped and marked as not observed from its cut, episode counted as ended, command history started again |
 | Measurement readings | the record, the readings in progress and the rest or phase of the detector (heating) resume (3.7) | the readings in progress end, the record is dropped, the kept values stay |
 | Response model readings | the record and the readings in progress resume (3.7) | the readings in progress end, the record is dropped, the model stays |
 | Guard cut (HEAT only) | a cut running at the stop goes on until the usual release threshold | released |

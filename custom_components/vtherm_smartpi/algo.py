@@ -1273,6 +1273,7 @@ class SmartPI:
         bridged = decision.bridged
         self.dt_est.resume_after_restart(bridged)
         self.learn_win.resume_after_restart(bridged)
+        self.est.resume_b_episode(bridged)
         # The learning histories are HEAT-only: in COOL they keep their handling outside heating.
         if self.room_history is not None:
             self.room_history.on_restart(decision.heat_bridged, decision.t_resume)

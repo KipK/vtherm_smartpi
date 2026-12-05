@@ -339,6 +339,8 @@ From these observations, it calculates `b`, the heat-loss coefficient. This para
 
 SmartPI needs at least 5 valid cooling observations before `b` is considered usable.
 
+In a long cooling the walls and the neighbouring rooms give heat back to the air, so the late observations show a loss that is too low. SmartPI keeps the mean of the first two observations of a cooling as a reference: an observation more than 25 % below it, and the following ones of the same cooling, are not used (`skip: b low late in passive period`). A restart that is not resumed ends the cooling in progress for `b` (`skip: b passive period not observed`): `b` is learned again from the next heater stop.
+
 #### Step 3 — Learning heating gain (`a`)
 
 SmartPI also collects **heating observations**: it measures how quickly the room warms up for a given heating command. Those made before `b` has its 5 observations are kept and recomputed once `b` is known.

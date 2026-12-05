@@ -221,6 +221,23 @@ recalcule les mesures de `a`, une variation de `a` recalcule les mesures de `b`,
 fois chacune. Une variation du modèle de réponse recalcule le `p` des mesures de
 `b` (3.7, modèle établi) ; le `b` qui en résulte ne recalcule rien non plus.
 
+Un épisode passif va d'une coupure de puissance au démarrage suivant de la
+puissance. La moyenne des deux premières fenêtres `b` acceptées de l'épisode est
+sa référence (recalculée à partir de leurs observations chaque fois que les
+mesures de `b` le sont, donc elle suit un changement de `a`, du modèle de réponse
+ou de l'unité de puissance). Une fenêtre acceptée plus tardive dont le `b` est
+inférieur à la référence de plus de `B_EPISODE_DROP_REL` = 25 % est ignorée, ainsi
+que les fenêtres suivantes de l'épisode, jusqu'à la coupure suivante
+(`skip: b low late in passive period`) : tard dans un long refroidissement, les
+murs et les pièces voisines rendent de la chaleur à l'air et biaisent `b` à la
+baisse. Une fenêtre au-dessus de la référence n'est jamais ignorée. La règle vaut
+à tous les stades de l'apprentissage et ne s'applique pas au bilan intégral (3.5).
+L'épisode ouvert (début de la coupure, fenêtres de référence, indicateur de fin)
+est sauvegardé sous `est_state.b_episode`. Un redémarrage ponté le conserve quand
+la même coupure se poursuit. Après tout autre redémarrage, le temps non observé le
+termine : la période passive qui suit ne prend aucune fenêtre `b` jusqu'à la
+coupure suivante (`skip: b passive period not observed`).
+
 ### 3.5 Bilan intégral des fenêtres sans pente robuste
 
 Avec un capteur grossier (pas de 0,2 °C) ou publiant rarement, une phase de
@@ -318,7 +335,7 @@ $$ \eta = \frac{1}{W}\int_{t_0}^{t_0+W} \left(1 - e^{-(t-\theta)/\tau_e}\right)\
 
 **Modèle établi.** Le modèle de puissance délivrée de `a` est établi dès que le modèle du mode est publié, ou après `RESPONSE_LAG_RESOLVE_EPISODES = 4` phases de chauffe sans lui (la puissance appliquée est alors utilisée) ; jusque-là, les mesures de `a` sont collectées sans publication. Pendant l'étape d'apprentissage, aucune fenêtre ne s'ouvre avant le modèle : sa première publication ne trouve donc aucune collecte ; lorsque le modèle varie ensuite de plus de `RESPONSE_LAG_MODEL_CHANGE_REL = 0.5` de son retard de l'émetteur (sur $S$ ou sur $\theta$) avant la première publication de `a`, les mesures collectées sont recalculées avec la nouvelle puissance délivrée. Seules les fenêtres admises par l'attente de stabilisation sont recalculées ; les autres sont écartées, puisque leur correction dépend de la forme de la réponse. Sur la même variation (première publication comprise, pas la première mise à jour après un chargement), les mesures de `b` du mode recalculent la puissance délivrée sur leur fenêtre à partir de l'historique des commandes avec le nouveau modèle, puis leur valeur (3.4) ; une fenêtre que l'historique ne couvre pas (avant lui, à moins de `RECORD_PRE_S` = 6 h de son début tronqué, ou à cheval sur une période non observée) garde sa puissance. Sans modèle, aucune fenêtre de l'étape d'apprentissage ne s'ouvre : l'étape attend le modèle (`learning.bootstrap_status` vaut `step1 - waiting response model`).
 
-Un redémarrage ponté (5.4) reprend la période passive ou l'épisode actif en cours lors de la sauvegarde. Le contexte est persisté en temps mural (dernier instant observé, puis début de la période passive avec la puissance délivrée et les températures à la coupure, ou début, puissance et constance de l'épisode) et reconverti en horloge monotone au chargement. Le chauffage a conservé la puissance engagée pendant l'arrêt, et la première mise à jour après le redémarrage couvre l'arrêt avec cette puissance : une période passive se poursuit, et l'arrêt compte comme passif ; un épisode se poursuit, et la première observation le prolonge ou le termine comme toute autre. Après tout autre redémarrage, la période passive est abandonnée et un épisode est compté comme terminé. Les épisodes sont sauvegardés sous `lw_state.power_steps`, et l'historique des commandes sous `lw_state.power_steps.commands` (origine en temps mural, décalages en secondes) : un redémarrage ponté le reprend, le chauffage ayant conservé sa commande pendant l'arrêt, et un modèle publié ensuite reconstruit le filtre dessus ; après tout autre redémarrage, l'historique et le filtre repartent de la première observation.
+Un redémarrage ponté (5.4) reprend la période passive ou l'épisode actif en cours lors de la sauvegarde. Le contexte est persisté en temps mural (dernier instant observé, puis début de la période passive avec la puissance délivrée et les températures à la coupure, ou début, puissance et constance de l'épisode) et reconverti en horloge monotone au chargement. Le chauffage a conservé la puissance engagée pendant l'arrêt, et la première mise à jour après le redémarrage couvre l'arrêt avec cette puissance : une période passive se poursuit, et l'arrêt compte comme passif ; un épisode se poursuit, et la première observation le prolonge ou le termine comme toute autre. Après tout autre redémarrage, la période passive est abandonnée, un épisode est compté comme terminé, et la période passive qui suit est marquée comme non observée depuis sa coupure (3.4 ; sauvegardé sous `cut_lost` dans le contexte de redémarrage tant qu'elle dure). Les épisodes sont sauvegardés sous `lw_state.power_steps`, et l'historique des commandes sous `lw_state.power_steps.commands` (origine en temps mural, décalages en secondes) : un redémarrage ponté le reprend, le chauffage ayant conservé sa commande pendant l'arrêt, et un modèle publié ensuite reconstruit le filtre dessus ; après tout autre redémarrage, l'historique et le filtre repartent de la première observation.
 
 #### Événements de mesure et valeurs de départ
 
@@ -1114,7 +1131,7 @@ Chaque composant consulte cette décision ; aucun ne décide seul. L'état trans
 | Suivi du temps | le premier calcul couvre la durée d'arrêt, sans le gel de l'apprentissage d'un cycle ; la mise en forme de la consigne repart encore de la consigne brute pendant ce cycle | premier calcul d'une nouvelle session, apprentissage gelé pendant un cycle |
 | Détection du temps mort | la détection en cours reprend (3.6) | abandonnée, durée minimale OFF comptée depuis le chargement |
 | Fenêtre d'apprentissage a/b | la fenêtre en cours reprend avec ses accumulateurs ; son segment de bilan intégral recommence | effacée |
-| Échelons de puissance (apprentissage a/b) | période passive, épisode et historique des commandes repris (3.7) | période passive abandonnée, épisode compté comme terminé, historique des commandes recommencé |
+| Échelons de puissance (apprentissage a/b) | période passive, épisode et historique des commandes repris (3.7) | période passive abandonnée et marquée comme non observée depuis sa coupure, épisode compté comme terminé, historique des commandes recommencé |
 | Lectures de mesure | l'enregistrement, les lectures en cours et le repos ou la phase du détecteur (chauffage) reprennent (3.7) | les lectures en cours se terminent, l'enregistrement est abandonné, les valeurs retenues restent |
 | Lectures du modèle de réponse | l'enregistrement et les lectures en cours reprennent (3.7) | les lectures en cours se terminent, l'enregistrement est abandonné, le modèle reste |
 | Coupure de surchauffe (chauffage seulement) | une coupure en cours à l'arrêt continue jusqu'au seuil de relâche habituel | relâchée |

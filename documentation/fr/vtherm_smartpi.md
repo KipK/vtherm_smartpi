@@ -339,6 +339,8 @@ Une fois que la première phase de chauffe a donné un modèle de réponse (voir
 
 SmartPI a besoin d'au moins 5 observations de refroidissement valides avant que `b` soit considéré comme utilisable.
 
+Dans un long refroidissement, les murs et les pièces voisines rendent de la chaleur à l'air, si bien que les observations tardives montrent une déperdition trop faible. SmartPI garde comme référence la moyenne des deux premières observations d'un refroidissement : une observation plus de 25 % sous cette référence, et les suivantes du même refroidissement, ne sont pas utilisées (`skip: b low late in passive period`). Un redémarrage qui n'est pas repris termine pour `b` le refroidissement en cours (`skip: b passive period not observed`) : `b` est de nouveau appris dès le prochain arrêt du chauffage.
+
 #### Étape 3 — Apprentissage du gain de chauffe (`a`)
 
 SmartPI collecte aussi des **observations de chauffe** : il mesure à quelle vitesse la pièce se réchauffe pour une commande de chauffe donnée. Celles faites avant que `b` ait ses 5 observations sont conservées et recalculées dès que `b` est connu.

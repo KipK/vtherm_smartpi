@@ -60,6 +60,8 @@ from .const import (
     AB_WMED_ALPHA,
     AB_WMED_PLATEAU_N,
     AB_WMED_R,
+    B_EPISODE_DROP_REL,
+    B_EPISODE_ID_TOL_S,
     B_STABILITY_MAD_RATIO_MAX,
     DELTA_MIN_OFF,
     DELTA_MIN_ON,
@@ -181,6 +183,13 @@ class ABEstimator:
         # (residual heat a p of the emitter after a cut) and of the response model (the delivered power of the
         # window). None for a measurement without its observation.
         self._b_obs_hist: Deque[tuple | None] = deque(maxlen=AB_HISTORY_SIZE)
+        # Passive episode of the b windows seen last (the start of its power cut): its first two accepted windows
+        # [value, observation], and whether its b learning ended. Saved with the state (b_episode).
+        self._ep_id: float | None = None
+        self._ep_ref: list[list] = []
+        self._ep_ended = False
+        # The episode was loaded from a saved state and is not matched with a window yet.
+        self._ep_loaded = False
 
         # Stability tracking for a and b (tau) - used for reliability check
         self._b_hat_hist: Deque[float] = deque(maxlen=20)
@@ -239,6 +248,7 @@ class ABEstimator:
         self._a_obs_hist.clear()
         self.b_meas_hist.clear()
         self._b_obs_hist.clear()
+        self._clear_episode()
         clear_channel_state(self.a_drift)
         clear_channel_state(self.b_drift)
 
@@ -249,6 +259,13 @@ class ABEstimator:
         self.diag_ab_mode_effective = "init"
         self.diag_a_last_reason = "reset"
         self.diag_b_last_reason = "reset"
+
+    def _clear_episode(self) -> None:
+        """Forget the passive episode in progress."""
+        self._ep_id = None
+        self._ep_ref = []
+        self._ep_ended = False
+        self._ep_loaded = False
 
     @staticmethod
     def _mode_sign(hvac_mode: VThermHvacMode) -> float:
@@ -361,6 +378,9 @@ class ABEstimator:
         self._b_obs_hist = deque(
             (o[:2] + (o[2] / factor,) + o[3:] if o is not None and o[3] == sign else o for o in self._b_obs_hist),
             maxlen=AB_HISTORY_SIZE)
+        for pair in self._ep_ref:
+            if pair[1] is not None and pair[1][3] == sign:
+                pair[1] = pair[1][:2] + (pair[1][2] / factor,) + pair[1][3:]
         return clamped
 
     def _scale_snapshot(self, snap: dict, factor: float) -> bool:
@@ -471,6 +491,7 @@ class ABEstimator:
         self._learn_seq_b = 0
         self.b_meas_hist.clear()
         self._b_obs_hist.clear()
+        self._clear_episode()
         self._b_hat_hist.clear()
         clear_channel_state(self.b_drift)
         self.diag_b_mad_over_med = None
@@ -528,6 +549,7 @@ class ABEstimator:
             or bool(self._a_hat_hist)
         )
         if mode_changed:
+            self._clear_episode()
             outgoing = self._a_channel_snapshot()
             if outgoing is None:
                 self._mode_stash.pop(self.model_hvac_mode, None)
@@ -903,10 +925,16 @@ class ABEstimator:
         power_geometry: tuple[float, float, float] | None = None,
         residual_power: float = 0.0,
         power_window: tuple[float, float] | None = None,
+        episode: float | None = None,
+        episode_unobserved: bool = False,
         power_scale: float = 1.0,
     ) -> None:
         """
         Update (a,b) using Median + MAD approach.
+
+        episode names the passive episode of a b window (the start of its power cut, None when unknown): the
+        consistency rule of the episode applies to its windows (``_episode_filter``). ``episode_unobserved`` tells that
+        the cut was not seen (a restart that was not resumed), so the episode takes no b window.
 
         power_scale: power of the full command (smartpi/water_curve.py); the power classes ``U_OFF_MAX`` and
         ``U_ON_MIN`` are shares of it.
@@ -965,6 +993,11 @@ class ABEstimator:
             b_obs = (dTdt, delta, power, mode_sign)
             if power_window is not None:
                 b_obs += tuple(float(t) for t in power_window)
+
+            if decision.accepted and episode is not None and self._episode_filter(
+                episode, episode_unobserved, b_meas, b_obs, mode_sign
+            ):
+                return
 
             if decision.accepted_reason == "COLLECTING":
                 self._b_obs_hist = _aligned(self._b_obs_hist, self.b_meas_hist)
@@ -1105,6 +1138,104 @@ class ABEstimator:
         self.learn_skip_count += 1
         self.learn_last_reason = "skip: u mid-range"
 
+    # ---------- Passive-episode consistency of the b windows ----------
+
+    def _recomputed_b(self, value: float, obs: tuple | None, mode_sign: float) -> float:
+        """A b measurement recomputed from its observation with the current a (as _replay_b_measurements)."""
+        if obs is None or obs[3] != mode_sign or obs[2] <= 0.0:
+            return value
+        replayed = (self._a_for_b() * obs[2] - obs[0]) / obs[1]
+        return replayed if replayed > 0.0 else value
+
+    def _episode_filter(
+        self, episode: float, unobserved: bool, b_meas: float, b_obs: tuple, mode_sign: float
+    ) -> bool:
+        """The consistency rule of a passive episode for an accepted b window: True when the window is skipped.
+
+        The reference is the mean of the first two accepted windows of the episode, recomputed from their
+        observations. A later window lower than it by more than B_EPISODE_DROP_REL ends the b learning of the
+        episode: it and the following windows are skipped until the next power cut. Higher windows are never cut. An
+        episode whose cut was not observed takes no window.
+        """
+        if self._ep_loaded:
+            # The open episode of a saved state continues when the power steps resume the same cut.
+            self._ep_loaded = False
+            if self._ep_id is not None and abs(episode - self._ep_id) <= B_EPISODE_ID_TOL_S:
+                self._ep_id = episode
+        if episode != self._ep_id:
+            self._ep_id = episode
+            self._ep_ref = []
+            self._ep_ended = unobserved
+        if not self._ep_ended:
+            if len(self._ep_ref) < 2:
+                self._ep_ref.append([b_meas, b_obs])
+                return False
+            ref = statistics.fmean(self._recomputed_b(v, o, mode_sign) for v, o in self._ep_ref)
+            if b_meas >= ref * (1.0 - B_EPISODE_DROP_REL):
+                return False
+            self._ep_ended = True
+        self.learn_skip_count += 1
+        self.learn_last_reason = (
+            "skip: b low late in passive period" if self._ep_ref else "skip: b passive period not observed"
+        )
+        self.diag_b_last_reason = self.learn_last_reason
+        return True
+
+    def resume_b_episode(self, bridged: bool) -> None:
+        """Apply the restart decision to the open passive episode saved before the stop: it is kept when the restart
+        is bridged (the next window tells whether the same cut goes on), otherwise the unobserved time ends it."""
+        if not bridged:
+            self._clear_episode()
+
+    def _follow_a_episode(self, mode_sign: float) -> None:
+        """The reference windows of the episode follow a change of a (as the b history)."""
+        for pair in self._ep_ref:
+            pair[0] = self._recomputed_b(pair[0], pair[1], mode_sign)
+
+    def _follow_power_episode(self, power_of: Callable[[tuple[float, float]], float | None], mode_sign: float) -> None:
+        """The reference windows of the episode follow a change of the response model (as replay_b_power)."""
+        for pair in self._ep_ref:
+            obs = pair[1]
+            power = power_of(obs[4:6]) if obs is not None and len(obs) == 6 and obs[3] == mode_sign else None
+            replayed = None if power is None else (self._a_for_b() * power - obs[0]) / obs[1]
+            if replayed is not None and replayed > 0.0:
+                pair[0] = replayed
+                pair[1] = obs[:2] + (power,) + obs[3:]
+
+    def _episode_state(self) -> dict | None:
+        """The open passive episode as saved state (cut start in wall-clock time), None without one."""
+        if self._ep_id is None:
+            return None
+        return {
+            "start_wall": monotonic_to_wall_ts(self._ep_id),
+            "ended": self._ep_ended,
+            "ref": [
+                [value, None if obs is None else _saved_b_observation(obs)] for value, obs in self._ep_ref
+            ],
+        }
+
+    def _load_episode(self, value: object) -> None:
+        """Restore the open passive episode of a saved state, ignoring what is malformed."""
+        self._clear_episode()
+        if not isinstance(value, dict):
+            return
+        start = wall_to_monotonic_ts(value.get("start_wall"))
+        ended, saved = value.get("ended"), value.get("ref")
+        if start is None or not isinstance(ended, bool) or not isinstance(saved, list) or len(saved) > 2:
+            return
+        ref: list[list] = []
+        for item in saved:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                return
+            try:
+                measure = float(item[0])
+            except (TypeError, ValueError):
+                return
+            if not math.isfinite(measure):
+                return
+            ref.append([measure, None if item[1] is None else _b_observation(item[1])])
+        self._ep_id, self._ep_ref, self._ep_ended, self._ep_loaded = start, ref, ended, True
+
     def publish_collected_a(self, mode_sign: float) -> bool:
         """Publish a from the collected measurements once the model is resolved.
 
@@ -1237,6 +1368,8 @@ class ABEstimator:
         mode, without residual power, or whose recomputed value is not
         positive, keeps its value.
         """
+        if self.usable_a:
+            self._follow_a_episode(mode_sign)
         if not self.b_meas_hist or not self.usable_a:
             return
         self._b_obs_hist = _aligned(self._b_obs_hist, self.b_meas_hist)
@@ -1265,6 +1398,7 @@ class ABEstimator:
         Like the other replays it starts none: the b it gives does not
         recompute the a measurements. Returns whether a measurement changed.
         """
+        self._follow_power_episode(power_of, mode_sign)
         if not self.b_meas_hist:
             return False
         self._b_obs_hist = _aligned(self._b_obs_hist, self.b_meas_hist)
@@ -1390,6 +1524,9 @@ class ABEstimator:
         }
         if self._mode_stash:
             state["mode_stash"] = {mode: dict(snap) for mode, snap in self._mode_stash.items()}
+        episode = self._episode_state()
+        if episode is not None:
+            state["b_episode"] = episode
         return state
 
     def load_state(self, state: dict) -> None:
@@ -1439,6 +1576,7 @@ class ABEstimator:
         if not isinstance(boh, list) or len(boh) != len(self.b_meas_hist):
             boh = [None] * len(self.b_meas_hist)
         self._b_obs_hist = deque((_b_observation(obs) for obs in boh), maxlen=AB_HISTORY_SIZE)
+        self._load_episode(state.get("b_episode"))
 
         # Restore filtered histories for tau reliability
         a_hat = state.get("a_hat_hist", [])

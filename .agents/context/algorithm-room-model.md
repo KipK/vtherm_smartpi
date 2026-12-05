@@ -219,7 +219,7 @@ Purpose: track active episodes (step from rest, constant within `RESPONSE_LAG_U_
 < `RESPONSE_LAG_PHASE_MIN_OFF_S` join), the last 7 durations, the delivered power (theta then tau_e of the mode's
 response model) and the settling gates (waits in `smartpi/response_model.py`; formula in `algorithm-core.md`).
 No estimation of its own. Persistence: `lw_state["power_steps"]` (an old `response_lag` block loads its durations
-and episodes), restart context with the delivered power and temperatures at the cut. No published block.
+and episodes), restart context with the delivered power and temperatures at the cut (`cut_lost` while the passive period's cut was lost to a restart that was not bridged). `cut_start` names the passive episode of the `b` windows (`algorithm-core.md`). No published block.
 
 ## 6. Restart bridge and resume hold
 

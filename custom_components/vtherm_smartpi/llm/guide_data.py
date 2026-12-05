@@ -121,8 +121,10 @@ learning
   excitation (u mid)`, `skip: window timeout (...)`, `skip: no external temp`, `skip: resume cool-down`, `skip:
   calibration in progress`, `skip: guard cut`, `skip: water too cold`, `skip: water output limited`, `skip: b heat mode
   - insufficient heat-loss gradient` or `... outdoor too close to target` (mild weather starves b), `skip: a_meas
-  outlier`, `skip: b_meas outlier`, `skip: learning stage - response model not yet published`. `pool: ...` balance-pool
-  events. `learned a (...)` / `learned b (...)`: a value was accepted. `corrected: calibration`, `recentering:
+  outlier`, `skip: b_meas outlier`, `skip: b low late in passive period` (the late windows of this passive period fall
+  far below its first ones: b is not learned until the next power cut), `skip: b passive period not observed` (after a
+  restart: no b until the next power cut), `skip: learning stage - response model not yet published`. `pool: ...`
+  balance-pool events. `learned a (...)` / `learned b (...)`: a value was accepted. `corrected: calibration`, `recentering:
   calibration confirmed by the learning`, `reset`, `restored: hvac mode`.
 - Dominant skip reason in window_outcomes_24h = root cause. Numbers in reasons are normalised to `#` there.
 
