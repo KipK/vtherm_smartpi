@@ -14,13 +14,13 @@ Sibling folders of the workspace (paths relative to the workspace root, which co
 
 | Folder | What | Notes |
 |--------|------|-------|
-| `vtherm_smartpi` | this repo | branches: `master` (1.0 line, released 1.0.0), `0.6-hotfixes` (released 0.6.x line), `dev-0.7` (0.7 line, never released) |
+| `vtherm_smartpi` | this repo | branches: `master` (1.x line, released 1.0.1), `0.6-hotfixes` (released 0.6.x line) |
 | `versatile_thermostat` | VT integration (upstream project) | read-only reference; changes go through upstream PRs |
 | `vtherm_api` | plugin API between VT and algorithms | upstream-bound: no plan/phase/review vocabulary in comments, docs or tests |
 | `vtherm_hysteresis` | simple hysteresis plugin | scaffold example for VT plugins |
 | `vtherm_adaptive_tpi` | adaptive TPI plugin (1R1C, learns Kint/Kext) | a "mini SmartPI" without the integral |
 | `versatile-thermostat-ui-card` | official VT card | |
-| `equinox` | dashboard card for VT climates, reads SmartPI diagnostics | branch `smartpi-0.7` follows dev-0.7; a second local checkout of Equinox (a worktree on its release branch) follows the release; `dist/equinox-card.js` is tracked: rebuild with `npm run build` and commit with the source |
+| `equinox` | dashboard card for VT climates, reads SmartPI diagnostics | `master` follows the released SmartPI line; `dist/equinox-card.js` is tracked: rebuild with `npm run build` and commit with the source |
 
 A sibling folder may be absent in another environment; the SmartPI repo is self-sufficient for most tasks, but its integration tests need `versatile_thermostat` and `vtherm_api` importable (see `../workflows/testing.md`).
 
@@ -30,9 +30,9 @@ A sibling folder may be absent in another environment; the SmartPI repo is self-
 
 ## Release lines and branches
 
-- `master`: the 1.0 line (the `dev-1.0` redesign, released as 1.0.0); its unreleased user-visible changes are in `CHANGELOG.md` under `[Unreleased]`. Releases are tags `X.Y.Z`; a workflow builds the zip and a draft release.
+- `master`: the 1.x line (the `dev-1.0` redesign, released as 1.0.0, then 1.0.1); its unreleased user-visible changes are in `CHANGELOG.md` under `[Unreleased]`. Releases are tags `X.Y.Z`; a workflow builds the zip and a draft release.
 - `0.6-hotfixes`: the released 0.6.x line (the state of `master` before the 1.0 merge), for 0.6.x fixes only.
-- `dev-0.7`: the 0.7 features; never released (owner): the 1.0 replaced it.
+- The 0.7 line was never released (owner): the 1.0 replaced it and its branch is deleted.
 - Other short-lived branches exist for experiments; they are not part of the shared knowledge.
 - Dev install: the maintainer copies `custom_components/vtherm_smartpi` into Home Assistant and restarts it; HACS keeps showing the last released version. To know what runs, look for a diagnostics field introduced by the expected commit (for example `analysis.learning.response_model`), not the HACS version. After copying from a version without restart context (0.6.x), the first restart shows `last_restart: no saved state of the last tick`, which is expected.
 

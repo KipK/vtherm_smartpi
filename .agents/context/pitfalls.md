@@ -1,6 +1,6 @@
 # SmartPI pitfalls
 
-Verified against branch `dev-0.7`. Paths are relative to `custom_components/vtherm_smartpi/`
+Written against the 0.7 code (the 1.0 line `master` grew from it): check a pitfall against `master` before relying on it. Paths are relative to `custom_components/vtherm_smartpi/`
 unless they start with `tests/`. Format: symptom/trap -> why -> what to do.
 
 ## Regulation and integral
