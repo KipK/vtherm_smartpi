@@ -1049,6 +1049,7 @@ class LearningWindowManager:
                 dT_int_per_min=slope_val,
                 u=self._uf_int / self._t_int_s,
                 power_geometry=self._power_geometry(u_eff),
+                power_window=(data_end - self._t_int_s, data_end),
                 t_int=self._T_int_start,
                 t_ext=self._T_ext_start,
                 hvac_mode=(

@@ -181,3 +181,31 @@ def test_b_learning_allowed_with_passive_heat_gain_in_cool():
         hvac_mode=VThermHvacMode_COOL,
         power_scale=1.0,
     )
+
+
+def test_a_and_b_windows_are_passed_with_the_same_definition():
+    """The a window carries its start and end as the b window does (data end - window length, data end)."""
+    windows = {}
+    for name, u_active in (("b", 0.0), ("a", 1.0)):
+        win = LearningWindowManager("test")
+        est = _make_estimator()
+        win.temperatures.raw = _make_dt_est().tin_history
+        with patch(
+            "custom_components.vtherm_smartpi.smartpi.ab_estimator.ABEstimator.robust_dTdt_per_min",
+            return_value=(-0.1 if name == "b" else 0.1, "test_slope", 3),
+        ):
+            win.update(
+                dt_min=1.0,
+                current_temp=21.0,
+                ext_temp=8.0,
+                u_active=u_active,
+                estimator=est,
+                governance=_make_governance(),
+                now=120.0,
+                hvac_mode=VThermHvacMode_HEAT,
+                target_temp=20.0,
+            )
+        est.learn.assert_called_once()
+        windows[name] = est.learn.call_args.kwargs["power_window"]
+    assert windows["a"] == windows["b"]
+    assert windows["a"][1] > windows["a"][0]

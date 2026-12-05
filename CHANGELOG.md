@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Learning
 
 - Loss coefficient `b`: in a passive episode (from a heater stop to the next start), the mean of the first two accepted windows is a reference; a later window more than 25 % below it, and the following windows of the episode, are skipped (`skip: b low late in passive period`). Late in a long cooling the walls and the neighbouring rooms give heat back to the air and bias `b` low; in a slow room with episodes of 4 to 8 hours the simulated error of `b` fell from about 25 % to about 4 %. Higher windows are never skipped, and the rule applies at every learning stage. The open episode is saved with the learning state and survives a restart that is resumed; after a restart that is not resumed, the passive period that follows takes no `b` window until the next heater stop (`skip: b passive period not observed`). New `learning.last_reason` values (and in `analysis.learning.window_outcomes_24h.b`): `skip: b low late in passive period`, `skip: b passive period not observed`.
+- The saved learning state keeps the time window of each `a` measurement (start and end, wall-clock time), as it does for `b`, so that a saved state shows when its measurements were taken. Nothing in the regulation or the learning reads them; states saved before load unchanged.
 
 ## [1.0.1]
 

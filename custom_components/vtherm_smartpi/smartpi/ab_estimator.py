@@ -96,11 +96,53 @@ def _observation(
     delta: float,
     u: float,
     power_geometry: tuple[float, float, float] | None,
+    window: tuple[float, float] | None = None,
 ) -> tuple:
-    """Return the stored observation of an a measurement."""
-    if power_geometry is None:
+    """Return the stored observation of an a measurement: (dT/dt, delta, delivered power), then the power geometry
+    (None when unknown) and the window start and end in monotonic time, both only when the window is known."""
+    geometry = None if power_geometry is None else tuple(float(v) for v in power_geometry)
+    if window is not None:
+        return (d_t_dt, delta, u, geometry) + tuple(float(t) for t in window)
+    if geometry is None:
         return (d_t_dt, delta, u)
-    return (d_t_dt, delta, u, tuple(float(v) for v in power_geometry))
+    return (d_t_dt, delta, u, geometry)
+
+
+def _a_geometry(obs: tuple) -> tuple[float, float, float] | None:
+    """The power geometry of an a observation, None when unknown."""
+    return obs[3] if len(obs) > 3 else None
+
+
+def _a_scaled(obs: tuple, factor: float) -> tuple:
+    """An a observation with its delivered power and the applied power of its geometry divided by ``factor``."""
+    geometry = _a_geometry(obs)
+    scaled = (obs[0], obs[1], obs[2] / factor)
+    if len(obs) > 3:
+        scaled += (None if geometry is None else (geometry[0] / factor,) + tuple(geometry[1:]),) + obs[4:]
+    return scaled
+
+
+def _a_observation(value: object) -> tuple | None:
+    """A saved a observation (dT/dt, delta, delivered power, then the window start and end in wall-clock time when
+    known), None when it is not of that shape; the window comes back in monotonic time and a malformed one is dropped."""
+    if not isinstance(value, (list, tuple)) or len(value) not in (3, 5):
+        return None
+    obs = tuple(float(v) for v in value[:3])
+    if len(value) == 3:
+        return obs
+    try:
+        wall = tuple(float(t) for t in value[3:])
+    except (TypeError, ValueError):
+        return obs
+    window = tuple(wall_to_monotonic_ts(t) for t in wall)
+    if None in window or wall[0] > wall[1]:
+        return obs
+    return obs + (None,) + window
+
+
+def _saved_a_observation(obs: tuple) -> list:
+    """An a observation as saved state (the power geometry is not kept), its window in wall-clock time."""
+    return list(obs[:3]) + [monotonic_to_wall_ts(t) for t in obs[4:]]
 
 
 def _aligned(observations: Deque[tuple | None], measurements: Deque[float]) -> Deque[tuple | None]:
@@ -297,7 +339,7 @@ class ABEstimator:
             "learn_ok_count_a": self.learn_ok_count_a,
             "learn_seq_a": self._learn_seq_a,
             "a_meas_hist": list(self.a_meas_hist),
-            "a_obs_hist": [None if obs is None else list(obs[:3]) for obs in self._a_obs_hist],
+            "a_obs_hist": [None if obs is None else _saved_a_observation(obs) for obs in self._a_obs_hist],
             "a_hat_hist": list(self._a_hat_hist),
             "a_drift": serialize_channel_state(self.a_drift),
             "start_a": self.start.value("a"),
@@ -315,8 +357,8 @@ class ABEstimator:
             raw_obs = snap["a_obs_hist"]
             if len(raw_obs) != len(meas):
                 raw_obs = [None] * len(meas)
-            obs = [None if o is None else tuple(float(v) for v in o) for o in raw_obs]
-            if any(o is not None and len(o) != 3 for o in obs):
+            obs = [None if o is None else _a_observation(o) for o in raw_obs]
+            if any(o is None and raw is not None for o, raw in zip(obs, raw_obs)):
                 obs = [None] * len(meas)
             start_a = snap.get("start_a")
             start_a = None if start_a is None else float(start_a)
@@ -364,9 +406,7 @@ class ABEstimator:
             self.a_meas_hist = deque((v * factor for v in self.a_meas_hist), maxlen=AB_HISTORY_SIZE)
             self._a_hat_hist = deque((v * factor for v in self._a_hat_hist), maxlen=20)
             self._a_obs_hist = deque(
-                (None if o is None else (o[0], o[1], o[2] / factor) + tuple(
-                    (g[0] / factor,) + tuple(g[1:]) for g in o[3:]) for o in self._a_obs_hist),
-                maxlen=AB_HISTORY_SIZE)
+                (None if o is None else _a_scaled(o, factor) for o in self._a_obs_hist), maxlen=AB_HISTORY_SIZE)
             scale_channel_state(self.a_drift, factor)
             if self.start.standing("a"):
                 value, moved = self._scaled_a(self.start.value("a"), factor)
@@ -389,7 +429,9 @@ class ABEstimator:
             a, moved = self._scaled_a(float(snap["a"]), factor)
             meas = [float(v) * factor for v in snap["a_meas_hist"]]
             hat = [float(v) * factor for v in snap["a_hat_hist"]]
-            obs = [None if o is None else [float(o[0]), float(o[1]), float(o[2]) / factor] for o in snap["a_obs_hist"]]
+            obs = [
+                None if o is None else [float(o[0]), float(o[1]), float(o[2]) / factor, *o[3:]] for o in snap["a_obs_hist"]
+            ]
             drift = deserialize_channel_state(snap.get("a_drift", {}), buffer_maxlen=AB_DRIFT_BUFFER_MAXLEN)
             scale_channel_state(drift, factor)
             start = snap.get("start_a")
@@ -947,8 +989,9 @@ class ABEstimator:
         heat the emitter still gives after a cut): b = (a p - dT/dt) / delta,
         with the usable a (published or starting value), else p is not counted
         until a is known (the measurement follows the changes of a). power_window
-        (start, end of the passive window, monotonic s) lets the measurement
-        follow a later change of the response model (replay_b_power).
+        (start, end of the window, monotonic s) lets a b measurement follow a
+        later change of the response model (replay_b_power); an a measurement
+        keeps it as the date of its window, which nothing reads.
 
         Model: dT/dt = a*u - b*(T_int - T_ext)
         """
@@ -1075,7 +1118,7 @@ class ABEstimator:
                 # Kept until b has its samples: the publication of b recomputes it
                 # (_replay_a_measurements) before a is published.
                 self.a_meas_hist.append(a_meas)
-                self._a_obs_hist.append(_observation(dTdt, delta, u, power_geometry))
+                self._a_obs_hist.append(_observation(dTdt, delta, u, power_geometry, power_window))
                 self.learn_skip_count += 1
                 self.learn_last_reason = (
                     f"skip: a kept until b is learned "
@@ -1099,7 +1142,7 @@ class ABEstimator:
 
             if decision.accepted_reason == "COLLECTING":
                 self.a_meas_hist.append(a_meas)
-                self._a_obs_hist.append(_observation(dTdt, delta, u, power_geometry))
+                self._a_obs_hist.append(_observation(dTdt, delta, u, power_geometry, power_window))
                 self.learn_skip_count += 1
                 self.learn_last_reason = (
                     f"skip: collecting a meas ({len(self.a_meas_hist)}/{AB_MIN_SAMPLES_A}"
@@ -1121,7 +1164,7 @@ class ABEstimator:
                 history=self.a_meas_hist,
                 value=a_meas,
             )
-            self._a_obs_hist.append(_observation(dTdt, delta, u, power_geometry))
+            self._a_obs_hist.append(_observation(dTdt, delta, u, power_geometry, power_window))
             new_a = mode_sign * clamp(abs(new_a), self.A_MIN, self.A_MAX)
 
             a_before = self._a_for_b()
@@ -1293,9 +1336,10 @@ class ABEstimator:
         observations = [None] * (len(self.a_meas_hist) - len(observations)) + observations
         values, kept = [], []
         for obs in observations:
-            if obs is None or len(obs) < 4:
+            if obs is None or _a_geometry(obs) is None:
                 continue
-            d_t_dt, delta, _, geometry = obs
+            d_t_dt, delta, _ = obs[:3]
+            geometry = _a_geometry(obs)
             u = power_of(geometry)
             if u is None or u <= 0.0:
                 continue
@@ -1303,7 +1347,7 @@ class ABEstimator:
             if mode_sign * value <= 0.0:
                 continue
             values.append(value)
-            kept.append((d_t_dt, delta, u, geometry))
+            kept.append((d_t_dt, delta, u, geometry) + obs[4:])
         self.a_meas_hist = deque(values, maxlen=AB_HISTORY_SIZE)
         self._a_obs_hist = deque(kept, maxlen=AB_HISTORY_SIZE)
         clear_channel_state(self.a_drift)
@@ -1508,7 +1552,7 @@ class ABEstimator:
             "learn_ok_count_b": self.learn_ok_count_b,
             "learn_skip_count": self.learn_skip_count,
             "a_meas_hist": list(self.a_meas_hist),
-            "a_obs_hist": [None if obs is None else list(obs[:3]) for obs in self._a_obs_hist],
+            "a_obs_hist": [None if obs is None else _saved_a_observation(obs) for obs in self._a_obs_hist],
             "b_meas_hist": list(self.b_meas_hist),
             "b_obs_hist": [
                 None if obs is None else _saved_b_observation(obs)
@@ -1560,15 +1604,7 @@ class ABEstimator:
         aoh = state.get("a_obs_hist")
         if not isinstance(aoh, list) or len(aoh) != len(self.a_meas_hist):
             aoh = [None] * len(self.a_meas_hist)
-        self._a_obs_hist = deque(
-            (
-                tuple(float(v) for v in obs)
-                if isinstance(obs, (list, tuple)) and len(obs) == 3
-                else None
-                for obs in aoh
-            ),
-            maxlen=AB_HISTORY_SIZE,
-        )
+        self._a_obs_hist = deque((_a_observation(obs) for obs in aoh), maxlen=AB_HISTORY_SIZE)
         bmh = state.get("b_meas_hist", [])
         self.b_meas_hist = deque(bmh, maxlen=AB_HISTORY_SIZE)
         # States saved without observations restore b measurements that keep their value.
