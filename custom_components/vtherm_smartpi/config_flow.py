@@ -27,6 +27,7 @@ from .const import (
     CONF_SMART_PI_LEARNING_START,
     CONF_SMART_PI_MAX_VALVE,
     CONF_SMART_PI_MIN_VALVE,
+    CONF_SMART_PI_ROOM_MODEL,
     CONF_SMART_PI_WATER_CURVE,
     CONF_SMART_PI_WATER_EMITTER,
     CONF_SMART_PI_WATER_SENSOR,
@@ -150,6 +151,10 @@ def build_main_options_schema(
                 translation_key=CONF_SMART_PI_LEARNING_START,
             )
         ),
+        vol.Optional(
+            CONF_SMART_PI_ROOM_MODEL,
+            default=defaults[CONF_SMART_PI_ROOM_MODEL],
+        ): bool,
         vol.Optional(
             CONF_SMART_PI_DEBUG,
             default=defaults[CONF_SMART_PI_DEBUG],

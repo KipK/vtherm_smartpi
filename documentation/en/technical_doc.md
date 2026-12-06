@@ -781,6 +781,10 @@ without a reliable $L$ has no seed.
 
 ### 3.8 Quiet periods of the room model
 
+The room history and the room model exist only when the experimental option **Room model** is on (off by default).
+Without it neither is built, no store is opened for them, no computation runs for them and `live.room_model`
+is absent; the stored data of an earlier run stays on disk untouched.
+
 The room model selects its data, kept by the room history (`smartpi/room_history/`), with
 `smartpi/quiet_periods/`, a pure Python module shared by the methods that need
 a room free of solar gains. No local hour enters the selection; times are epoch
@@ -1420,8 +1424,8 @@ restart stays pending: a sensor that reports a few seconds after the load does
 not prevent it, and the downtime is measured up to the calculation that decides.
 All of these must hold:
 
-- the downtime, on the wall clock from the oldest last tick of the three stores
-  (algorithm, room history, room model) to the first tick, is at most
+- the downtime, on the wall clock from the oldest last tick of the stores
+  (algorithm and, with the room model option on, room history and room model) to the first tick, is at most
   `RESTART_BRIDGE_MAX_GAP_S = 600 s`; a store written long before the stop (a
   debounced write lost in a crash) makes the downtime long;
 - the HVAC mode is the same at the last tick and at the first tick, HEAT or

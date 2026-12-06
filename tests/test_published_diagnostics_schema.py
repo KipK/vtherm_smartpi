@@ -34,15 +34,15 @@ def _paths(node: Any, prefix: str = "") -> set[str]:
     return paths
 
 
-def _representative_smartpi() -> SmartPI:
-    """Return a SmartPI exposing every optional published subtree."""
+def _representative_smartpi(room_model: bool = True) -> SmartPI:
+    """Return a SmartPI exposing every optional published subtree (the room model one with the option on)."""
     algo = SmartPI(
         hass=MagicMock(),
         cycle_min=2.0,
         minimal_activation_delay=0,
         minimal_deactivation_delay=0,
         name="Published diagnostics schema",
-        room_model=True,
+        room_model=room_model,
     )
     # Valve mode adds the valve subtree.
     algo.valve_config_diag = {
@@ -89,6 +89,16 @@ def test_published_diagnostics_key_paths_match_fixture() -> None:
         f"Published diagnostics paths changed. Missing: {missing}. "
         f"Unexpected: {unexpected}."
     )
+
+
+def test_published_diagnostics_without_the_room_model_have_no_room_model_block() -> None:
+    """The room model is an experimental option: with it off its block is absent and every other path is published."""
+    algo = _representative_smartpi(room_model=False)
+    assert algo.room_history is None and algo.room_model is None
+    published = algo.get_published_diagnostics()
+    assert "room_model" not in published
+    expected = {path for path in json.loads(FIXTURE.read_text(encoding="utf-8")) if path.split(".")[0] != "room_model"}
+    assert _paths(published) == expected
 
 
 def test_published_integral_time_follows_applied_gains() -> None:

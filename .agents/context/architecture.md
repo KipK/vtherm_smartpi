@@ -113,7 +113,7 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 **`room_model/`** (air-wall-emitter model: forecasts and diagnostics, observation only)
 - `manager.py` orchestration (event loop), `jobs.py` executor jobs (numpy/scipy), `identification.py` output-error fit, `energy_balance.py` daily static model, `gates.py` publication rules, `periods.py` fit periods, `observer.py` Kalman observer, `model.py` discretisation, `linalg.py` small matrices, `emitter.py` applied-command timeline, `feedforward.py` holding power, `scoring.py` forecast errors, `public.py` user-facing values, `const.py` rule constants.
 
-**`room_history/`** (recorded signals and quiet-period catalogue for the room model; always enabled: `SmartPI(room_model=True)` creates the history and the model; numpy/scipy lazily imported)
+**`room_history/`** (recorded signals and quiet-period catalogue for the room model; built only with the experimental option `smart_pi_room_model`, off by default: `SmartPI(room_model=...)` creates the history and the model; numpy/scipy lazily imported)
 - `manager.py` `RoomHistoryManager` (status, recording, catalogue, daily sun scan job, persistence), `history.py` `RoomHistory` bounded signal history, `signals.py` binned signals for the fits, `clock.py` `LocalClock`, `deps.py` lazy numerical deps, `const.py` `HISTORY_*` constants.
 
 **`quiet_periods/`** (stretches without sun, constant setpoint, valid data; pure Python + astral)

@@ -96,7 +96,7 @@ The `live` block is organized by responsibility:
 | `calibration` | The calibration in progress or the last one: state, pulses, result, last request, dead time measured, reading, values in use and corrections |
 | `analysis` | Advanced fields used by the supplied diagnostic cards |
 | `valve` | Versatile Thermostat valve settings seen by SmartPI, `null` outside valve mode |
-| `room_model` | Room model |
+| `room_model` | Room model (experimental option, absent while it is off) |
 | `water` | Hot-water heating: mode, emitter type, water temperature, heat output factor and too-cold state |
 
 The fields most useful to read at a glance:
@@ -277,7 +277,7 @@ gains read the dead time after a start, not this model.
 
 ### Room model
 
-`room_model` describes the room model (see [Room model](./vtherm_smartpi.md#room-model)). It is observation only: it never changes the command (`used_by_regulation` is `false`), and the holding power always comes from the learned model.
+`room_model` describes the room model (see [Room model](./vtherm_smartpi.md#room-model)). The block exists only when the experimental option **Room model** is on (off by default); it is absent otherwise. It is observation only: it never changes the command (`used_by_regulation` is `false`), and the holding power always comes from the learned model.
 
 | Field | Meaning |
 |---|---|

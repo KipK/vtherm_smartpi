@@ -50,7 +50,7 @@ VT calls the `InterfacePropAlgorithmHandler` methods (contract in `vtherm_api/in
 
 - `init_algorithm` (entity creation): resolves config; builds the stores from the slugified thermostat name
   (`state_store.py::SmartPIStateStore`, `SmartPIRoomHistoryStore`, `SmartPIRoomModelStore`); writes the min delays on the
-  thermostat and scheduler; builds `algo.py::SmartPI` (`room_model=True`,
+  thermostat and scheduler; builds `algo.py::SmartPI` (`room_model` = option `smart_pi_room_model`, off by default; the room history and room model stores exist only then,
   `learning_start` = option `smart_pi_learning_start`, `bootstrap` when the entry has no such key) as
   `thermostat.prop_algorithm`; configures the valve curve (active only if configured and the scheduler
   `is_valve_mode`; invalid parameters disable it); sets `restart_exclusion_probe`; sends

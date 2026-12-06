@@ -481,7 +481,7 @@ Chaque calibration, demandée ou automatique, enregistre les impulsions interrom
 
 ### Modèle de pièce
 
-SmartPI tient aussi à jour un modèle de pièce. Le modèle décrit la pièce avec son air, ses murs et son émetteur. SmartPI s'en sert pour prévoir la température de la pièce et confronte ces prévisions à la température mesurée. Le modèle de pièce est en observation seule : il ne change jamais la commande (voir **Ce qu'il change** ci-dessous).
+SmartPI peut aussi tenir à jour un modèle de pièce. C'est une option expérimentale, désactivée par défaut (**Modèle de pièce (expérimental)** dans les réglages) : tant qu'elle est désactivée, aucun historique de la pièce n'est enregistré, aucun modèle n'est identifié, aucun calcul ne tourne pour lui et le bloc `live.room_model` est absent des diagnostics. Désactiver l'option conserve les données de la pièce déjà enregistrées ; la réactiver les recharge. Le modèle décrit la pièce avec son air, ses murs et son émetteur. SmartPI s'en sert pour prévoir la température de la pièce et confronte ces prévisions à la température mesurée. Le modèle de pièce est en observation seule : il ne change jamais la commande (voir **Ce qu'il change** ci-dessous).
 
 **Données**
 
@@ -542,7 +542,7 @@ Rien dans la commande. La puissance de maintien (le feed-forward) est la part de
 - Chauffage uniquement : rien n'est enregistré en refroidissement. En mode vanne, rien n'est enregistré et les diagnostics affichent `valve heaters are not supported yet`.
 - Ses paramètres et son état sont conservés dans leur propre fichier de stockage et survivent aux redémarrages. Le service `reset_smartpi_learning` les efface.
 
-Le bloc `live.room_model` des [diagnostics](./diagnostics.md#modèle-de-pièce) affiche l'état du modèle, ses valeurs, le bilan thermique en vigueur, les prévisions et leurs erreurs. `live.feedforward.source` vaut toujours `learned model` : la puissance de maintien vient du modèle A/B.
+Avec l'option activée, le bloc `live.room_model` des [diagnostics](./diagnostics.md#modèle-de-pièce) affiche l'état du modèle, ses valeurs, le bilan thermique en vigueur, les prévisions et leurs erreurs. `live.feedforward.source` vaut toujours `learned model` : la puissance de maintien vient du modèle A/B.
 
 ### Redémarrages
 
@@ -558,7 +558,7 @@ Un redémarrage est ponté lorsque toutes ces conditions sont réunies :
 
 La décision est prise au premier calcul qui dispose de la température intérieure : une sonde qui rapporte quelques secondes après le redémarrage ne l'empêche pas, et l'arrêt est compté jusqu'à ce moment. Pendant cette attente, SmartPI garde la commande d'avant l'arrêt tant que les autres conditions ci-dessus sont remplies ; le chauffage n'est pas interrompu. Si la température manque encore 10 minutes après l'arrêt, la commande passe à 0 jusqu'à son arrivée et le redémarrage n'est pas ponté.
 
-Après un redémarrage ponté, les mesures en cours reprennent (temps mort, fenêtres d'apprentissage), le chauffage est considéré comme inchangé pendant l'arrêt, rien n'est exclu des données du modèle de pièce (en chauffage uniquement), et l'apprentissage n'est pas suspendu. Une consigne modifiée pendant l'arrêt est traitée au premier tick comme tout changement de consigne. Après tout autre redémarrage, SmartPI repart avec prudence : les mesures en cours sont abandonnées, l'apprentissage est suspendu pendant un cycle, et seul l'arrêt lui-même est exclu des données d'apprentissage.
+Après un redémarrage ponté, les mesures en cours reprennent (temps mort, fenêtres d'apprentissage), le chauffage est considéré comme inchangé pendant l'arrêt, rien n'est exclu des données du modèle de pièce (en chauffage uniquement, option activée), et l'apprentissage n'est pas suspendu. Une consigne modifiée pendant l'arrêt est traitée au premier tick comme tout changement de consigne. Après tout autre redémarrage, SmartPI repart avec prudence : les mesures en cours sont abandonnées, l'apprentissage est suspendu pendant un cycle, et seul l'arrêt lui-même est exclu des données d'apprentissage.
 
 Le capteur de diagnostic affiche le dernier redémarrage dans `control.last_restart`.
 
@@ -622,6 +622,7 @@ Ces valeurs viennent de simulations de chaque type d'installation. Un cycle à u
 | **Terme proportionnel dans la bande morte** | La branche proportionnelle agit dans la bande morte sur une part de l'erreur, ce qui amortit une oscillation lente à travers elle ; une vanne bouge plus souvent. Voir [Terme proportionnel dans la bande morte](#terme-proportionnel-dans-la-bande-morte). | `désactivé` |
 | **Autoriser le redémarrage PWM aux transitions de bande** | Permet à SmartPI de redémarrer le cycle PWM courant lors d'une entrée ou sortie de deadband ou de near-band. | `désactivé` |
 | **Démarrage de l'apprentissage**     | Comment l'apprentissage démarre depuis un état vierge : `Amorçage` (cycles d'hystérésis à pleine puissance jusqu'à ce que le modèle soit appris) ou `Démarrage direct` (régulation PI dès la première minute avec des impulsions de mesure légères). Voir [Démarrage de l'apprentissage](#démarrage-de-lapprentissage). | `Amorçage`        |
+| **Modèle de pièce (expérimental)** | Enregistre l'historique de la pièce et en identifie un modèle, en observation seule (il ne change jamais la commande). Désactivé par défaut ; le désactiver conserve les données de la pièce enregistrées. Voir [Modèle de pièce](#modèle-de-pièce). | `désactivé` |
 | **Hystérésis marche**                | Seuil de redémarrage pendant le bootstrap : le chauffage redémarre à consigne − seuil en HEAT, le refroidissement redémarre à consigne + seuil en COOL. Démarrage par amorçage uniquement. | `0.3°C`           |
 | **Hystérésis arrêt**                 | Seuil d'arrêt pendant le bootstrap : le chauffage s'arrête à consigne + seuil en HEAT, le refroidissement s'arrête à consigne − seuil en COOL. Démarrage par amorçage uniquement. | `0.5°C`           |
 | **Enregistrer les diagnostics complets (debug)** | Enregistre les diagnostics live complets pour l'analyse historique.                                    | `désactivé`       |

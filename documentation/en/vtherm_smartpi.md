@@ -489,7 +489,7 @@ Every calibration, requested or automatic, records the pulses that were interrup
 
 ### Room model
 
-SmartPI also maintains a room model. The model describes the room with its air, its walls and its emitter. SmartPI uses it to forecast the room temperature and checks these forecasts against the measured temperature. The room model is observation only: it never changes the command (see **What it changes** below).
+SmartPI can also maintain a room model. It is an experimental option, off by default (**Room model (experimental)** in the settings): while it is off, no room history is recorded, no model is identified, no computation runs for it and the `live.room_model` block is absent from the diagnostics. Turning the option off keeps the room data already stored; turning it on again reloads it. The model describes the room with its air, its walls and its emitter. SmartPI uses it to forecast the room temperature and checks these forecasts against the measured temperature. The room model is observation only: it never changes the command (see **What it changes** below).
 
 **Data**
 
@@ -550,7 +550,7 @@ Nothing in the command. The holding power (the feed-forward) is the part of the 
 - Heating only: nothing is recorded in cooling. In valve mode nothing is recorded and the diagnostics show `valve heaters are not supported yet`.
 - Its parameters and state are kept in their own storage file and survive restarts. The `reset_smartpi_learning` service clears them.
 
-The `live.room_model` block of the [diagnostics](./diagnostics.md#room-model) shows the model status, its values, the heat balance in force, the forecasts and their errors. `live.feedforward.source` is always `learned model`: the holding power comes from the A/B model.
+With the option on, the `live.room_model` block of the [diagnostics](./diagnostics.md#room-model) shows the model status, its values, the heat balance in force, the forecasts and their errors. `live.feedforward.source` is always `learned model`: the holding power comes from the A/B model.
 
 ### Restarts
 
@@ -566,7 +566,7 @@ A restart is bridged when all of these hold:
 
 The decision is taken at the first calculation that has the indoor temperature: a sensor that reports a few seconds after the restart does not prevent it, and the stop counts up to that moment. While SmartPI waits for that temperature, it keeps the command of before the stop as long as the other conditions above hold; the heating is not interrupted. If the temperature is still missing 10 minutes after the stop, the command goes to 0 until it comes and the restart is not bridged.
 
-After a bridged restart, the measurements in progress resume (dead time, learning windows), the heater is taken as unchanged over the stop, nothing is excluded from the room model data (heating only), and learning is not paused. A setpoint changed during the stop is handled at the first tick like any setpoint change. After any other restart SmartPI starts again carefully: the measurements in progress are dropped, learning pauses for one cycle, and only the stop itself is excluded from the learning data.
+After a bridged restart, the measurements in progress resume (dead time, learning windows), the heater is taken as unchanged over the stop, nothing is excluded from the room model data (heating only, option on), and learning is not paused. A setpoint changed during the stop is handled at the first tick like any setpoint change. After any other restart SmartPI starts again carefully: the measurements in progress are dropped, learning pauses for one cycle, and only the stop itself is excluded from the learning data.
 
 The diagnostic sensor shows the last restart in `control.last_restart`.
 
@@ -630,6 +630,7 @@ These values come from simulations of each installation type. A cycle within one
 | **Proportional term in the deadband** | The proportional branch acts inside the deadband on a share of the error, which damps a slow swing across it; a valve moves more often. See [Proportional term in the deadband](#proportional-term-in-the-deadband). | `disabled` |
 | **Allow PWM cycle restart on band transitions** | Allows SmartPI to restart the current PWM cycle when entering or leaving deadband or near-band. | `disabled` |
 | **Start of the learning** | How the learning starts from a blank state: `Bootstrap` (hysteresis cycles at full power until the model is learned) or `Direct start` (PI regulation from the first minute with light measurement pulses). See [Start of the learning](#start-of-the-learning). | `Bootstrap` |
+| **Room model (experimental)** | Records the room history and identifies a room model from it, in observation only (it never changes the command). Off by default; turning it off keeps the stored room data. See [Room model](#room-model). | `disabled` |
 | **Hysteresis on** | Restart threshold during bootstrap learning: heating restarts at setpoint − threshold in HEAT, cooling restarts at setpoint + threshold in COOL. Bootstrap start only. | `0.3°C`       |
 | **Hysteresis off** | Stop threshold during bootstrap learning: heating stops at setpoint + threshold in HEAT, cooling stops at setpoint − threshold in COOL. Bootstrap start only. | `0.5°C`       |
 | **Record full diagnostics (debug)** | Records the complete live diagnostic payload for historical analysis.                             | `disabled`    |

@@ -234,6 +234,14 @@ async def test_status_is_a_compact_plain_summary(hass, exposed, admin_context) -
     assert len(json.dumps(data)) < 3000
 
 
+def test_status_without_the_room_model_block() -> None:
+    """The room model is an experimental option: with it off the status has no room model group."""
+    live = live_tree()
+    del live["room_model"]
+    assert build_status(live)["room_model"] is None
+    assert "coarse_sensor" not in codes(live)
+
+
 def test_status_without_response_model_and_with_a_valve() -> None:
     status = build_status(live_tree(**{
         "model.dead_time_s": None,

@@ -25,6 +25,8 @@ CONF_SMART_PI_MIN_VALVE = "smart_pi_min_valve"
 CONF_SMART_PI_KNEE_VALVE = "smart_pi_knee_valve"
 CONF_SMART_PI_MAX_VALVE = "smart_pi_max_valve"
 CONF_SMART_PI_LEARNING_START = "smart_pi_learning_start"
+# Experimental: the room history and the room model (smartpi/room_history/, smartpi/room_model/), observation only
+CONF_SMART_PI_ROOM_MODEL = "smart_pi_room_model"
 # Optional per-thermostat entities (binary_sensor or input_boolean) that block the learning (smartpi/learning_block.py)
 CONF_SMART_PI_DISTURBANCE_ENTITY = "smart_pi_disturbance_entity"
 CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY = "smart_pi_heating_unavailable_entity"
@@ -58,6 +60,7 @@ LEARNING_START_BOOTSTRAP = "bootstrap"
 LEARNING_START_DIRECT = "direct"
 LEARNING_STARTS = (LEARNING_START_BOOTSTRAP, LEARNING_START_DIRECT)
 DEFAULT_LEARNING_START = LEARNING_START_BOOTSTRAP
+DEFAULT_ROOM_MODEL = False
 
 DEFAULT_OPTIONS: dict[str, float | bool | int | str] = {
     CONF_MINIMAL_ACTIVATION_DELAY: DEFAULT_MINIMAL_ACTIVATION_DELAY,
@@ -74,6 +77,7 @@ DEFAULT_OPTIONS: dict[str, float | bool | int | str] = {
     CONF_SMART_PI_KNEE_VALVE: DEFAULT_KNEE_VALVE,
     CONF_SMART_PI_MAX_VALVE: DEFAULT_MAX_VALVE,
     CONF_SMART_PI_LEARNING_START: DEFAULT_LEARNING_START,
+    CONF_SMART_PI_ROOM_MODEL: DEFAULT_ROOM_MODEL,
 }
 
 HVAC_OFF_REASON_WINDOW_DETECTION = "hvac_off_window_detection"

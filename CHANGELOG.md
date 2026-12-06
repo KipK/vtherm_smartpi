@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Room model
+
+- The room history and the room model are an experimental option, **Room model (experimental)** (`smart_pi_room_model`), off by default for every thermostat, new or existing. While it is off, neither is built, no store is opened for them, no identification job runs and `live.room_model` is absent from the diagnostics (the Equinox room model tab has nothing to show). The regulation is unchanged: the room model is observation only. The room data already stored by an earlier version stays on disk untouched and is reloaded if the option is turned on again. A restart is bridged with the option off like with it on.
+
 ### Learning
 
 - Loss coefficient `b`: in a passive episode (from a heater stop to the next start), the mean of the first two accepted windows is a reference; a later window more than 25 % below it, and the following windows of the episode, are skipped (`skip: b low late in passive period`). Late in a long cooling the walls and the neighbouring rooms give heat back to the air and bias `b` low; in a slow room with episodes of 4 to 8 hours the simulated error of `b` fell from about 25 % to about 4 %. Higher windows are never skipped, and the rule applies at every learning stage. The open episode is saved with the learning state and survives a restart that is resumed; after a restart that is not resumed, the passive period that follows takes no `b` window until the next heater stop (`skip: b passive period not observed`). New `learning.last_reason` values (and in `analysis.learning.window_outcomes_24h.b`): `skip: b low late in passive period`, `skip: b passive period not observed`.

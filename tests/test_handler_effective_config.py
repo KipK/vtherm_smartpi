@@ -6,6 +6,7 @@ from custom_components.vtherm_smartpi.const import (
     CONF_SMART_PI_DEADBAND,
     CONF_SMART_PI_DEADBAND_PROPORTIONAL,
     CONF_SMART_PI_LEARNING_START,
+    CONF_SMART_PI_ROOM_MODEL,
     CONF_TARGET_VTHERM,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -125,3 +126,34 @@ def test_the_handler_passes_the_deadband_proportional_option_to_the_algorithm():
     assert _algorithm_of({}, {CONF_SMART_PI_DEADBAND_PROPORTIONAL: True}).deadband_proportional is True
     assert _algorithm_of({}, {}).deadband_proportional is False
     assert _algorithm_of({}, {CONF_SMART_PI_DEADBAND: GLOBAL_DEADBAND}).deadband_proportional is False
+
+
+def _handler_of(data: dict, options: dict) -> SmartPIHandler:
+    thermostat = FakeThermostatRuntime()
+    thermostat.hass.config_entries._entries.append(
+        SimpleNamespace(unique_id=DOMAIN, data=data, options=options, disabled_by=None)
+    )
+    handler = SmartPIHandler(thermostat)
+    handler.init_algorithm()
+    return handler
+
+
+def test_the_room_model_is_off_by_default_and_builds_neither_manager_nor_store():
+    """Without the option, an entry saved before it existed included, no room history or room model exists."""
+    assert DEFAULT_OPTIONS[CONF_SMART_PI_ROOM_MODEL] is False
+    for data, options in (({}, {}), ({}, {CONF_SMART_PI_DEADBAND: GLOBAL_DEADBAND}), ({}, {CONF_SMART_PI_ROOM_MODEL: False})):
+        handler = _handler_of(data, options)
+        algo = handler._thermostat.prop_algorithm
+        assert algo.room_history is None and algo.room_model is None
+        assert handler._history_store is None and handler._room_store is None
+        assert handler._store is not None
+        assert "room_model" not in algo.get_published_diagnostics()
+
+
+def test_the_room_model_option_builds_the_managers_and_their_stores():
+    """With the option on, the history and the model exist, each with its store."""
+    handler = _handler_of({}, {CONF_SMART_PI_ROOM_MODEL: True})
+    algo = handler._thermostat.prop_algorithm
+    assert algo.room_history is not None and algo.room_model is not None
+    assert handler._history_store is not None and handler._room_store is not None
+    assert "room_model" in algo.get_published_diagnostics()

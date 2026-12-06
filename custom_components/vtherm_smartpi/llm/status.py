@@ -54,5 +54,8 @@ def build_status(live: Mapping[str, Any]) -> dict[str, Any]:
         else _pick(live, ("valve",), ("issues", "opening_remap_active", "quantization_step_linear_percent"))
         | {"linearization_enabled": get_path(live, "power", "valve_linearization_enabled")}
     )
+    # The room model is an experimental option: its block is absent while the option is off.
+    if live.get("room_model") is None:
+        status["room_model"] = None
     status["notes"] = list(_NOTES)
     return status

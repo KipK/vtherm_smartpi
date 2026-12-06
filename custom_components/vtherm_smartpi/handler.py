@@ -30,6 +30,7 @@ from .const import (
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
     CONF_SMART_PI_LEARNING_START, CONF_SMART_PI_MIN_VALVE, CONF_SMART_PI_KNEE_VALVE, CONF_SMART_PI_MAX_VALVE,
+    CONF_SMART_PI_ROOM_MODEL,
     DEFAULT_OPTIONS,
     DIAGNOSTIC_SENSOR_UNIQUE_ID_PREFIX,
     DOMAIN,
@@ -85,8 +86,11 @@ class SmartPIHandler:
         # Initialize storage with slugified name to allow retrieval if re-created
         safe_name = slugify(t.name)
         self._store = SmartPIStateStore(t.hass, safe_name)
-        self._history_store = SmartPIRoomHistoryStore(t.hass, safe_name, HISTORY_SAVE_DELAY_S)
-        self._room_store = SmartPIRoomModelStore(t.hass, safe_name, RM_SAVE_DELAY_S)
+        # The room history and the room model are an experimental option: without it neither they nor their stores
+        # exist, and what an earlier run left on disk is not touched.
+        room_model = bool(entry[CONF_SMART_PI_ROOM_MODEL])
+        self._history_store = SmartPIRoomHistoryStore(t.hass, safe_name, HISTORY_SAVE_DELAY_S) if room_model else None
+        self._room_store = SmartPIRoomModelStore(t.hass, safe_name, RM_SAVE_DELAY_S) if room_model else None
 
         # Use the thermostat's cycle_min property directly for consistency
         # (base_thermostat reads CONF_CYCLE_MIN in __init__)
@@ -143,7 +147,7 @@ class SmartPIHandler:
             deadband_proportional=deadband_proportional,
             enable_valve_linearization=valve_linearization_enabled,
             valve_curve_params=self._valve_curve_params,
-            room_model=True,
+            room_model=room_model,
             learning_start=entry[CONF_SMART_PI_LEARNING_START],
         )
         t.prop_algorithm.configure_valve_linearization(

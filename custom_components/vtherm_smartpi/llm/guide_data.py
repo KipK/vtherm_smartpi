@@ -52,7 +52,7 @@ Learning:
 - Calibration: a few pulses near the setpoint that measure the room again and correct the model when it is off by
   more than 30 %.
 - Governance (governance.regime): decides whether `a`, `b` and the gains may adapt now.
-- Room model (room_model.*): observation only; it never changes the command.
+- Room model (room_model.*): experimental option, off by default (the block is absent while it is off); observation only, it never changes the command.
 """
 
 _VALUES = """\
@@ -261,7 +261,7 @@ get_history and explain_command for what happened over time. Never present a cha
 13. Room model not published.
  Read: room_model (status, last_refusal_reason, walls, tracking, energy_balance_refusal_reason, data_invalid_reason,
  quiet_periods.reason, last_error).
- Causes: mostly waiting states: needs many quiet nights, home position known, no sun; walls need a 0.01 degC sensor;
+ Causes: the experimental option "Room model" is off (default: the block is absent); mostly waiting states: needs many quiet nights, home position known, no sun; walls need a 0.01 degC sensor;
  unsupported in valve mode (not a fault). It never changes the command.
 
 14. Dead time wrong or jumping.

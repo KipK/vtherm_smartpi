@@ -138,7 +138,7 @@ never "zero". `tau_min` is the sentinel `9999.0` when tau is unreliable.
 | `room_model` | Room model with walls | `status`, `tracking`, `walls`, `a`, `b_eq`, `last_refusal_reason`, `energy_balance_*`, `sensor_resolution_c`, `forecast_error_c`, `quiet_periods.{reason,count,last}`, `data_invalid_reason`, `history_h`, `last_error` |
 
 `room_model` is omitted from the tree when the algorithm has no such manager (check
-presence, not just null). Valve mode: room model `not identified: valve heaters are not
+presence, not just null): option `smart_pi_room_model`, off by default. Valve mode: room model `not identified: valve heaters are not
 supported yet`.
 
 ## 3. Symptom -> where to look -> likely causes

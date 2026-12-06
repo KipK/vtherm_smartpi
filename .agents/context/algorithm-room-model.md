@@ -18,7 +18,7 @@ and `CHANGELOG.md` ([Unreleased]). References are `path::symbol`, without line n
 | Job abort | `smartpi/job_abort.py` | Plumbing for executor jobs |
 | Lazy numpy/scipy | `smartpi/room_history/deps.py` | Gate: without them nothing is learned |
 
-Wiring: `SmartPI(..., room_model=True)` (built so by the handler) creates `algo.py::SmartPI.room_history:
+Wiring: the whole subsystem is an experimental option, `const.py::CONF_SMART_PI_ROOM_MODEL`, off by default for every entry (an entry without the key included). With it off the handler passes `room_model=False`, builds neither manager nor their two stores, `live.room_model` is absent, `SmartPI._restart_stores` is empty and the restart bridge decides from the algorithm store alone; the stored data of an earlier run stays on disk and is reloaded when the option is turned on. With it on, `SmartPI(..., room_model=True)` creates `algo.py::SmartPI.room_history:
 RoomHistoryManager` and `room_model: RoomModelManager(name, tz, history)` (the room model reads the history, the
 catalogue and the status of the first). `handler.py` loads their stores, injects the home position
 (`RoomHistoryManager.set_position`) and the dependency check (`set_dependencies`), runs the due jobs of the room history (sun

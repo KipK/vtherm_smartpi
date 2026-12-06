@@ -15,6 +15,7 @@ from custom_components.vtherm_smartpi.const import (
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
     CONF_SMART_PI_KNEE_VALVE,
     CONF_SMART_PI_LEARNING_START,
+    CONF_SMART_PI_ROOM_MODEL,
     CONF_SMART_PI_MAX_VALVE,
     CONF_SMART_PI_MIN_VALVE,
     CONF_SMART_PI_WATER_CURVE,
@@ -29,6 +30,7 @@ from custom_components.vtherm_smartpi.const import (
 from custom_components.vtherm_smartpi.config_flow import (
     _validate_valve_curve_config,
     build_options_schema,
+    build_user_settings_schema,
     build_valve_curve_schema,
 )
 
@@ -454,6 +456,35 @@ async def test_an_entry_saved_before_the_option_shows_the_bootstrap_and_keeps_th
     done = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_SMART_PI_LEARNING_START: "direct"})
     assert done["type"] == FlowResultType.CREATE_ENTRY
     assert done["data"][CONF_SMART_PI_LEARNING_START] == "direct"
+    assert done["data"][CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE] is True
+
+
+def test_the_room_model_is_an_experimental_option_that_defaults_to_off() -> None:
+    """The global and the per-thermostat forms offer the room model; it is off unless the user turns it on."""
+    assert DEFAULT_OPTIONS[CONF_SMART_PI_ROOM_MODEL] is False
+    for schema in (build_options_schema(DEFAULT_OPTIONS), build_user_settings_schema(DEFAULT_OPTIONS, False)):
+        assert CONF_SMART_PI_ROOM_MODEL in _schema_keys(schema)
+        key = next(k for k in schema.schema if getattr(k, "schema", k) == CONF_SMART_PI_ROOM_MODEL)
+        assert key.default() is False
+        assert schema({})[CONF_SMART_PI_ROOM_MODEL] is False
+        assert schema({CONF_SMART_PI_ROOM_MODEL: True})[CONF_SMART_PI_ROOM_MODEL] is True
+
+
+@pytest.mark.asyncio
+async def test_an_entry_saved_before_the_room_model_option_shows_it_off(hass) -> None:
+    """An entry without the key opens with the option off; the flow saves it on when asked, the rest unchanged."""
+    old = {k: v for k, v in DEFAULT_OPTIONS.items() if k != CONF_SMART_PI_ROOM_MODEL}
+    old[CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE] = True
+    entry = MockConfigEntry(domain=DOMAIN, title="SmartPI defaults", unique_id=DOMAIN, data=old)
+    entry.add_to_hass(hass)
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    key = next(k for k in form["data_schema"].schema if getattr(k, "schema", k) == CONF_SMART_PI_ROOM_MODEL)
+    assert key.default() is False
+
+    done = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_SMART_PI_ROOM_MODEL: True})
+    assert done["type"] == FlowResultType.CREATE_ENTRY
+    assert done["data"][CONF_SMART_PI_ROOM_MODEL] is True
     assert done["data"][CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE] is True
 
 

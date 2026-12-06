@@ -221,6 +221,21 @@ def test_bridged_restart_restores_the_committed_power() -> None:
     assert diag == {"bridged": True, "downtime_s": 60, "reason": None}
 
 
+def test_restart_is_bridged_without_the_room_history_and_the_room_model() -> None:
+    """With the experimental room model off, no learning store takes part in the decision and the stop is bridged."""
+    run = _to_heating_episode()
+    committed = run.algo.committed_on_percent
+    run.stop()
+    run.tick()
+    with _clocks(run.clock):
+        restored = _smartpi(run.saved)
+        assert restored.room_history is None and restored.room_model is None
+        assert restored._restart_stores() == []
+        decision = restored.resolve_restart(VThermHvacMode_HEAT, run.room.reading)
+    assert decision.bridged and decision.heat_bridged
+    assert restored.committed_on_percent == pytest.approx(committed)
+
+
 def _restored_without_temperature(run: _Run) -> SmartPI:
     """Restored algorithm that calculated once with no indoor temperature, components not yet fed."""
     algo = _smartpi(run.saved)

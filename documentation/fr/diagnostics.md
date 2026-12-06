@@ -96,7 +96,7 @@ Le bloc `live` est organisé par responsabilité :
 | `calibration` | La calibration en cours ou la dernière : état, impulsions, résultat, dernière demande, temps mort mesuré, lecture, valeurs en usage et corrections |
 | `analysis` | Champs avancés utilisés par les cartes de diagnostic fournies |
 | `valve` | Réglages de vanne Versatile Thermostat vus par SmartPI, `null` hors mode vanne |
-| `room_model` | Modèle de pièce |
+| `room_model` | Modèle de pièce (option expérimentale, absent tant qu'elle est désactivée) |
 | `water` | Chauffage à eau chaude : mode, type d'émetteur, température d'eau, facteur de puissance de l'émetteur et état « eau trop froide » |
 
 Les champs les plus utiles en un coup d'œil :
@@ -281,7 +281,7 @@ temps mort après un démarrage, pas ce modèle.
 
 ### Modèle de pièce
 
-`room_model` décrit le modèle de pièce (voir [Modèle de pièce](./vtherm_smartpi.md#modèle-de-pièce)). Il ne sert qu'à l'observation : il ne modifie jamais la commande (`used_by_regulation` vaut `false`), et la puissance de maintien provient toujours du modèle appris.
+`room_model` décrit le modèle de pièce (voir [Modèle de pièce](./vtherm_smartpi.md#modèle-de-pièce)). Le bloc n'existe que lorsque l'option expérimentale **Modèle de pièce** est activée (désactivée par défaut) ; il est absent sinon. Il ne sert qu'à l'observation : il ne modifie jamais la commande (`used_by_regulation` vaut `false`), et la puissance de maintien provient toujours du modèle appris.
 
 | Champ | Signification |
 |---|---|
