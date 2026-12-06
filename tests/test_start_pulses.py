@@ -79,6 +79,7 @@ def test_the_first_three_pulses_keep_the_six_hour_gap(clock):
     assert not start.pulse.active
     _look(algo, 1000.0 + PULSE_MIN_GAP_S)
     assert start.pulse.active and start.pulse.count_for("heat") == 2
+    assert start.event_requested() is False              # a pulse of the learning stage keeps the daylight rule
 
 
 def test_the_fourth_pulse_waits_twenty_hours_after_the_end_of_the_third(clock):
@@ -347,6 +348,7 @@ def test_the_service_in_the_learning_stage_of_the_direct_start_starts_a_pulse_wi
     assert start.pulse.active and not start.pulse.for_calibration and not start.pulse.forced
     assert start.pulse.count_for("heat") == 2            # it counts as a pulse of the learning stage
     assert start.event_source() == SOURCE_PULSE          # its event is read with the start readings
+    assert start.event_requested() is True               # asked for by the user: read by the response model in daylight
     assert algo.get_published_diagnostics()["learning"]["start"]["pulses_done"] == 2
     assert algo.get_published_diagnostics()["calibration"]["state"] == "idle"
 

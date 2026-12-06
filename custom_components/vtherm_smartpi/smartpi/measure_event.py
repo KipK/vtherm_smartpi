@@ -17,7 +17,9 @@ Each observation returns the events that closed or were dropped during it:
 Every event carries the ``mode`` it was observed in, the ``context`` given at the start of its phase (the learning
 phase of the caller) and a ``source`` read from a callable of the owner at the start of the phase: ``pulse``
 (a measurement pulse of the start drives the command), ``bootstrap`` (the hysteresis drives it), ``calibration`` (a
-pulse of a calibration drives it) or ``regulation``. The detector does not use the source; each consumer picks the events it reads.
+pulse of a calibration drives it) or ``regulation``, and a ``requested`` flag read the same way (True when the pulse
+driving the phase was asked for by the user: a requested calibration or the pulse the service starts in the learning
+stage). The detector does not use them; each consumer picks the events it reads.
 
 The phase in progress is saved with the rest it follows and resumed after a restart that the restart bridge
 bridges (``resolve_restart``).
@@ -79,6 +81,7 @@ _PHASE_FIELDS = {
     "stage": "str",
     "context": "str",
     "source": "str?",
+    "requested": "bool?",
     "reason": "str?",
     "t_start": "time",
     "rest_s": "num?",
@@ -124,6 +127,11 @@ class MeasureEvent:
     @property
     def source(self) -> str:
         return SOURCE_REGULATION if self.phase is None else self.phase["source"]
+
+    @property
+    def requested(self) -> bool:
+        """True when the pulse that drove the phase was asked for by the user."""
+        return self.phase is not None and self.phase.get("requested") is True
 
 
 def _number(value: object) -> float | None:
@@ -377,6 +385,8 @@ class MeasureEventDetector:
         self._name = name
         # Tells the source of an event at the start of its phase (None: regulation).
         self.source = source
+        # Tells whether the pulse driving a phase was asked for by the user, at its start (None: never).
+        self.requested: Callable[[], bool] | None = None
         # The record fed at each observation and the reader of the events, attached by their owner (None: none).
         self.record: MeasureRecord | None = None
         self.reader: Any = None
@@ -534,6 +544,7 @@ class MeasureEventDetector:
             "stage": _HEATING,
             "context": context,
             "source": self.source() if self.source is not None else SOURCE_REGULATION,
+            "requested": bool(self.requested()) if self.requested is not None else False,
             "reason": reason,
             "t_start": t_start,
             "rest_s": rest_s,

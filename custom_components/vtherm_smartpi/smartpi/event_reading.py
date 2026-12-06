@@ -598,8 +598,10 @@ class ModelReader(EventReader):
     the event is in daylight when its heating step is not in darkness or when the darkness after it lasts less than
     ``READING_DARK_LAGS`` emitter lags (the published lag, else the lag of its fit). An event in daylight is fitted
     and shown with its flag and given to the model as such (smartpi/response_model.py: used only while the mode has
-    no other event). Without a home position no event is in daylight. Each confirmed peak gives a peak sample when the
-    model and ``b`` are published.
+    no other event). Without a home position no event is in daylight. The event of a pulse the user asked for (a
+    requested calibration, or the pulse the service starts in the learning stage: ``MeasureEvent.requested``) is never
+    in daylight and its window is not cut at the sunrise: the user who triggers it vouches that nothing disturbs the
+    room. Each confirmed peak gives a peak sample when the model and ``b`` are published.
     """
 
     _fit = staticmethod(run_response_fit)
@@ -650,8 +652,11 @@ class ModelReader(EventReader):
             if entry["state"] == STATE_NONE:
                 self.model.refuse(entry["reason"])
                 continue
-            dark_end = None if self.position is None else self._dark_end(entry["heat_start_s"])
-            entry["daytime"] = self.position is not None and dark_end is None
+            requested = event.requested and event.source in (SOURCE_PULSE, SOURCE_CALIBRATION)
+            if requested:
+                entry["requested"] = True
+            dark_end = None if self.position is None or requested else self._dark_end(entry["heat_start_s"])
+            entry["daytime"] = self.position is not None and not requested and dark_end is None
             ends = [entry["first_end_s"]] + ([] if dark_end is None else [dark_end])
             lag = self.model.emitter_lag_s(event.mode)
             if event.source == SOURCE_REGULATION and lag is not None:
@@ -762,8 +767,8 @@ class ModelReader(EventReader):
             reading["next_end_s"], reading["target_s"] = heat + target, target
 
     def _complete(self, reading: dict[str, Any], now: float) -> None:
-        """A complete reading goes to the model, with its daylight flag; a regulation reading only with SmartPI in
-        control over its window."""
+        """A complete reading goes to the model, with its daylight flag (never set for a pulse the user asked for); a
+        regulation reading only with SmartPI in control over its window."""
         source = reading.get("source", SOURCE_REGULATION)
         result = reading["result"]
         if source == SOURCE_REGULATION and self._excluded_at is not None and self._excluded_at >= reading["window_start_s"]:
@@ -789,6 +794,8 @@ class ModelReader(EventReader):
         if reading is not None:
             reading["source"] = raw["source"] if isinstance(raw.get("source"), str) else SOURCE_REGULATION
             reading["daytime"] = raw.get("daytime") is True
+            if raw.get("requested") is True:
+                reading["requested"] = True
             dark_end = wall_to_monotonic_ts(raw.get("dark_end_s"))
             if dark_end is not None:
                 reading["dark_end_s"] = dark_end

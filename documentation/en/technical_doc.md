@@ -706,7 +706,12 @@ its heating step lasts less than three emitter lags (the published emitter lag, 
 emitter lag of its fit). An event in daylight, of any source, is fitted and
 shown with `daytime`; it is given to the model only when the mode has no event
 yet, and the first event in darkness then replaces it. Without a home position
-no event is in daylight (and no regulation event is read).
+no event is in daylight (and no regulation event is read). The event of a pulse
+the user asked for (a calibration requested through the service, an automatic
+one the user took over before the pulse, or the pulse the service starts in the
+learning stage of the direct start) is never in daylight and its window is not
+cut at the sunrise: the user who triggers it vouches that nothing disturbs the
+room. The pulses of an automatic calibration keep the rule.
 
 The fit (`event_fit.fit_response`) explains the room with the chain of the
 reader above, with residuals only at the level crossings of the room: a change

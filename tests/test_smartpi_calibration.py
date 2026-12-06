@@ -175,10 +175,16 @@ def test_a_calibration_runs_pulses_in_either_start_mode_through_the_on_off_path(
     assert algo.phase == SmartPIPhase.CALIBRATION and algo.command_is_on_off is True
     assert _calibration(algo)["state"] == "rest" and _calibration(algo)["pulses_done"] == 0   # counts once it heats
     assert algo.get_published_diagnostics()["learning"]["start"]["pulse"] == "none"
+    assert algo._start.event_requested() is True                     # asked for by the user
+    algo._start.calibration.automatic = True
+    assert algo._start.event_requested() is False                    # an automatic one is not
+    algo._start.calibration.automatic = False
     assert room.run(300, until=lambda: not algo._start.pulse.active)
     pulse = algo._start.pulse.history[-1]
     assert pulse["calibration"] is True and pulse["heat_start_s"] is not None and pulse["armed"] is True
     assert pulse["end_reason"] == "peak"                              # the event closed, the stop was measured
+    reading = algo._start.model_reading.snapshot()["readings"][-1]
+    assert reading["source"] == "calibration" and reading.get("requested") is True and reading["daytime"] is False
     assert algo.phase == SmartPIPhase.STABLE and _calibration(algo)["state"] == "waiting"
     assert _calibration(algo)["deadtime_start_s"] is not None and "deadtime_stop_s" not in _calibration(algo)
     assert _calibration(algo)["pulses_done"] == 1

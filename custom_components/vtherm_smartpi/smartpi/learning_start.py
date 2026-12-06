@@ -124,6 +124,7 @@ class LearningStart:
         if owner is not None:
             events = owner.learn_win.events
             events.source = self.event_source
+            events.requested = self.event_requested
             events.record, events.reader = self.record, self.reading
             events.model_reader = self.model_reading
             owner.learn_win.response_model = self.model
@@ -229,6 +230,16 @@ class LearningStart:
         if owner.command_is_hysteresis:
             return SOURCE_BOOTSTRAP
         return SOURCE_REGULATION
+
+    def event_requested(self) -> bool:
+        """True when the pulse that drives the command at the start of a measurement event was asked for by the user: a
+        pulse of a requested calibration (an automatic one the user took over included) or the pulse the service
+        starts in the learning stage. Their events are read by the response model whatever the daylight."""
+        if not self.pulse.active:
+            return False
+        if self.pulse.for_calibration:
+            return not self.calibration.automatic
+        return self.pulse.forced_in_progress
 
     @property
     def output(self) -> float | None:

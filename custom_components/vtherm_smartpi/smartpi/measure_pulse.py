@@ -130,6 +130,11 @@ class MeasurePulse:
         return self._cur is not None and self._cur["calibration"]
 
     @property
+    def forced_in_progress(self) -> bool:
+        """True while the pulse in progress is the one a request of the user started in the learning stage."""
+        return self._cur is not None and self._cur.get("forced") is True
+
+    @property
     def output(self) -> float | None:
         """Command of the pulse: 100 % during the heating step, 0 % during the other steps, None outside a pulse."""
         if self._state == STATE_HEAT:
@@ -231,7 +236,7 @@ class MeasurePulse:
                 and previous_command < PULSE_START_MAX_COMMAND
                 and (self._last_end_s is None or now - self._last_end_s >= gap)
             ):
-                self._begin(now, str(hvac_mode), cooling, temp, target, calibration, own)
+                self._begin(now, str(hvac_mode), cooling, temp, target, calibration, own, forced=forced)
                 cur = self._cur
             else:
                 return
@@ -278,6 +283,7 @@ class MeasurePulse:
 
     def _begin(
         self, now: float, mode: str, cooling: bool, temp: float, target: float, calibration: bool, limits: Any = None,
+        forced: bool = False,
     ) -> None:
         self._count += 1
         self._serial = max(self._serial, self._count - 1) + 1
@@ -287,6 +293,7 @@ class MeasurePulse:
         self._state = STATE_REST
         self._cur = {
             "index": self._serial, "mode": mode, "cooling": bool(cooling), "calibration": bool(calibration),
+            "forced": bool(forced),
             "start_s": now, "rest_start_s": now,
             "rest_end_s": None, "rest_end_reason": None,
             "heat_start_s": None, "heat_end_s": None, "heat_end_reason": None, "heat_s": None,

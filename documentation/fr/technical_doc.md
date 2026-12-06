@@ -615,7 +615,12 @@ sinon celui de son estimation). Un événement de jour, de
 toute source, est ajusté et montré avec `daytime` ; il n'est donné au modèle que lorsque
 le mode n'a encore aucun événement, et le premier événement dans l'obscurité le remplace
 alors. Sans position home aucun événement n'est de jour (et aucun événement de régulation
-n'est lu).
+n'est lu). L'événement d'une impulsion demandée par l'utilisateur (une calibration
+demandée par le service, une calibration automatique reprise par l'utilisateur avant
+l'impulsion, ou l'impulsion que le service lance pendant la phase d'apprentissage du
+démarrage direct) n'est jamais de jour et sa fenêtre n'est pas coupée au lever du soleil :
+l'utilisateur qui la déclenche garantit qu'aucune perturbation n'agit sur la pièce. Les
+impulsions d'une calibration automatique gardent la règle.
 
 L'ajustement (`event_fit.fit_response`) explique la pièce avec la chaîne du lecteur
 ci-dessus, avec des résidus seulement aux franchissements de niveau de la pièce : un

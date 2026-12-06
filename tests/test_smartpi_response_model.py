@@ -549,14 +549,15 @@ class _Rig:
 
     THETA, TAU = 300.0, 900.0
 
-    def __init__(self, source: str, position=(48.8, 2.3)) -> None:
+    def __init__(self, source: str, position=(48.8, 2.3), requested: bool = False) -> None:
         self.model = ResponseModel()
         self.reader = er.ModelReader(self.model)
         if position is not None:
             self.reader.set_position(*position)
         self.detector = MeasureEventDetector("test", lambda: self.source)
+        self.detector.requested = lambda: self.requested
         self.detector.model_reader = self.reader
-        self.source = source
+        self.source, self.requested = source, requested
         self.temp, self.heat, self.now, self.buf = 19.0, 0.0, 1000.0, []
         self.history: deque = deque()
 
@@ -615,6 +616,35 @@ def test_every_source_in_daylight_is_used_only_until_an_event_in_darkness(monkey
     rig.event()
     assert rig.model.last["outcome"] == OUTCOME_ACCEPTED and rig.model.event_count(MODE_HEAT) == 1
     assert rig.model.save()["events"][MODE_HEAT][0]["daytime"] is False
+
+
+@pytest.mark.parametrize("source", [SOURCE_PULSE, SOURCE_CALIBRATION])
+def test_the_event_of_a_pulse_the_user_asked_for_is_used_in_daylight(monkeypatch, source):
+    rig = _Rig(source, requested=True)
+    monkeypatch.setattr(er.ModelReader, "_dark_end", _dark_for(None))
+    rig.event()
+    rig.event()
+    assert rig.model.last["outcome"] == OUTCOME_ACCEPTED and rig.model.last["daytime"] is False
+    assert rig.model.event_count(MODE_HEAT) == 2
+
+
+def test_a_requested_flag_on_a_regulation_event_does_not_lift_the_daylight_rule(monkeypatch):
+    rig = _Rig(SOURCE_REGULATION, requested=True)
+    monkeypatch.setattr(er.ModelReader, "_dark_end", _dark_for(None))
+    rig.model.add(MODE_HEAT, SOURCE_PULSE, _fit(300.0, 900.0), 0.0)
+    _regulated_day(rig)
+    assert rig.model.last["outcome"] == OUTCOME_DAYTIME and rig.model.last["daytime"] is True
+
+
+def test_the_window_of_a_requested_pulse_is_not_cut_at_sunrise(monkeypatch):
+    rig = _Rig(SOURCE_CALIBRATION, requested=True)
+    lag = rig.THETA + rig.TAU
+    monkeypatch.setattr(er.ModelReader, "_dark_end", _dark_for(2.0 * lag))
+    rig.event()
+    reading = rig.reader.snapshot()["readings"][-1]
+    assert reading["state"] == er.STATE_COMPLETE and "dark_end_s" not in reading
+    assert reading["fits"][-1]["end_s"] - reading["heat_start_s"] > 2.0 * lag + 60.0
+    assert rig.model.last["outcome"] == OUTCOME_ACCEPTED and rig.model.last["daytime"] is False
 
 
 def test_without_a_home_position_no_event_is_in_daylight():
@@ -714,3 +744,17 @@ def test_the_model_reader_saves_its_readings_with_their_source(monkeypatch):
     assert other.snapshot()["readings"] and all(r["source"] == SOURCE_PULSE for r in other.snapshot()["readings"])
     for mine, restored in zip(rig.reader.snapshot()["readings"], other.snapshot()["readings"]):
         assert restored["dark_end_s"] == pytest.approx(mine["dark_end_s"]) and restored["daytime"] is False
+        assert "requested" not in restored
+
+
+def test_the_model_reader_saves_the_requested_flag_of_its_readings(monkeypatch):
+    rig = _Rig(SOURCE_CALIBRATION, requested=True)
+    monkeypatch.setattr(er.ModelReader, "_dark_end", _dark_for(None))
+    monkeypatch.setattr(er.ModelReader, "run_queued_sync", lambda self: None)   # the fit waits
+    rig.run(0.0, 120)
+    rig.run(1.0, 60)
+    rig.run(0.0, 70)
+    other = er.ModelReader(ResponseModel())
+    other.load(rig.reader.save())
+    restored = other.snapshot()["readings"]
+    assert restored and all(r.get("requested") is True and r["daytime"] is False for r in restored)
