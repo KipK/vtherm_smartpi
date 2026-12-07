@@ -1,24 +1,24 @@
 # Branch status: workstreams, open questions, next steps
 
-BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.0; 1.0.1 in pre-release). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
+BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.2). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
 
 ## Released
 
-`master` is released as 1.0.0 (`CHANGELOG.md` `[1.0.0]`); mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`. `0.6-hotfixes` holds the 0.6.x line.
+`master` is released as 1.0.2 (`CHANGELOG.md`); mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`. `0.6-hotfixes` holds the 0.6.x line.
 
 ## Workstreams
 
-- **Known at the 1.0**: a saved `None` estimator value makes the load fail (strict xfail, as in 0.6.7); a 0.6.7 bootstrap on/off output is not resumed at the upgrade.
+- **Known at the 1.0**: a 0.6.7 bootstrap on/off output is not resumed at the upgrade (0.6.7 saves no restart context): one hysteresis cycle once, accepted and pinned by a test.
 - **Calibration by pulses**: validated by the owner on a frozen bench (switch and valve: good model unchanged and no `a` measure erased; heater power x0.7 and emitter lag x2 corrected sooner than by the learning alone, the lag only by the calibration; pulses within their caps). Known cost, accepted: on a valve whose lag doubled, the gains recomputed from the longer lag leave about +0.04 C above the day setpoint inside the deadband (slower approach, deadband integral at a quarter of its rate). The automatic calibration after an upgrade and the calibration report are not yet run in the field or benched.
 - **Pulses until something is kept** (shipped in 1.0.1): learning pulses beyond three, service pulse in the direct start's stage, automatic calibration after a stage without kept values, restart wait and unheated pulses not counted; unit-tested; a frozen direct-start bench (1.0.0 against master, four cold-start cells) shows no regression and an identical learning stage, but no gain: the simulated learning stage succeeds in two pulses everywhere (the bench has no restart nor occupant disturbance, the field causes of failures). Next: field follow-up of a tester stuck in the learning stage.
 - **Hot-water option on a fixed-temperature supply**: the docs offer the option with a water sensor for any supply whose temperature varies (boiler or tank whose water can drop); not benched yet. Next: harness cells with a fixed supply and its drops (boiler off, hot-water priority, tank shedding), switch and valve, option off / sensor / sensor with the heating-unavailable entity.
 - **Field follow-up of this line**: anticipation (horizon, correction, no command swings or steps once settled; owner: attribute the command jumps of a field history before touching the fade ramp, where P reacts at twice Kp between c and 2c; per-tick attribution on four rooms: no fade-ramp jump; settled-room chatter is P on 0.01 C steps through the deadband-edge P option (kp/100 points per step, c = 0, integral frozen); large swings are anticipation and P in equal parts on real moves), response-model outliers after the repair at load, direct start (`a` gate lock, `b` in fast rooms). Items and readings in the local task notes.
 
-- **Passive-episode rule of `b`** (master, unreleased): field check on a slow room (published `b`, share of windows cut, agreement with the heat balance once one is accepted).
+- **Passive-episode rule of `b`** (shipped in 1.0.2): field check on a slow room (published `b`, share of windows cut, agreement with the heat balance once one is accepted).
 
 - **Deadband slow integral**: in the code (setting 0-100 %, default 25 %; the damped-P option removed), from a frozen bench (`decisions.md`). The integral-only loop in the band swings slowly on a settled room; the opt-in option **Proportional term in the deadband** damps it (`decisions.md`). Next: field check of the option on a switch room and on a valve (valve moves).
 
-- **Room model option**: the room history and the room model are an experimental option, off by default (`algorithm-room-model.md`). Next: the Equinox card hides its room model tab when `live.room_model` is absent (separate repository); field check on one room with the option on.
+- **Room model option**: the room history and the room model are an experimental option, off by default (`algorithm-room-model.md`). Shipped in 1.0.2 (Equinox hides its room model tab when the block is absent). Next: field check on one room with the option on.
 
 ## Next steps (owner's order)
 
@@ -28,7 +28,6 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.
 ## Open questions for the owner
 
 - A heat-need observer replacing the error integral: on hold until field results of the anticipation.
-- Zero delivered power while the heating is unavailable (readings and events through a cut): rejected by its screening bench (published emitter lag far too short, no calibration gain), not in the code; owner to confirm.
 
 ## Process notes for this line
 
