@@ -294,16 +294,13 @@ def test_late_bootstrap_state_publishes_a_from_its_collected_measurements():
         assert algo.est.learn_ok_count_b == saved["learn_ok_count_b"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="est_state.a = None is not guarded: float(None) raises out of SmartPI(saved_state=...). In production "
-    "the handler catches it and logs an error, but the thermostat then starts with an unloaded model.",
-)
 def test_malformed_estimator_value_does_not_raise_out_of_the_constructor():
     """A saved a = None must not make the whole load raise."""
     state = _fixture("saved_state_0_6_7_stable")
+    hist = state["est_state"]["a_meas_hist"]
     state["est_state"]["a"] = None
     with _clock(state):
         algo = _build(state)
     assert algo.est.b == state["est_state"]["b"]
+    # The published a comes back from its own history, not from the initial value.
+    assert min(hist) <= algo.est.a <= max(hist)

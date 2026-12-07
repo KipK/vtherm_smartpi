@@ -111,6 +111,8 @@ def check_refs(md: Path) -> None:
                 continue
             if path.rstrip("/") in {"plans", "dev_tests", "tools", "bench_work"}:
                 continue
+            if path == "notes.md":  # task file of the unversioned local task folders, which may be empty
+                continue
             target = resolve(path, md)
             if target is None:
                 errors.append(f"{md.relative_to(ROOT)}:{n}: missing path `{tok}`")

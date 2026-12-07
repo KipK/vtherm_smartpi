@@ -151,6 +151,16 @@ def _aligned(observations: Deque[tuple | None], measurements: Deque[float]) -> D
     return deque([None] * (len(measurements) - len(kept)) + kept, maxlen=AB_HISTORY_SIZE)
 
 
+def _saved_number(state: dict, key: str, default: float) -> float:
+    """A saved scalar of the state, ``default`` when it is missing, None, not a number or not finite (a malformed value
+    must not make the whole load fail)."""
+    try:
+        value = float(state.get(key, default))
+    except (TypeError, ValueError):
+        return default
+    return value if math.isfinite(value) else default
+
+
 def _b_observation(value: object) -> tuple | None:
     """A saved b observation (dT/dt, delta, delivered power, mode sign, then the window start and end in wall-clock time
     when known), None when malformed; the window comes back in monotonic time."""
@@ -1578,8 +1588,8 @@ class ABEstimator:
         if not state:
             return
         self._state_loaded = True
-        self.a = float(state.get("a", self.A_INIT))
-        self.b = float(state.get("b", self.B_INIT))
+        self.a = _saved_number(state, "a", self.A_INIT)
+        self.b = _saved_number(state, "b", self.B_INIT)
         persisted_mode = state.get("model_hvac_mode")
         self.model_hvac_mode = (
             str(persisted_mode)
@@ -1589,14 +1599,14 @@ class ABEstimator:
             }
             else None
         )
-        self.learn_ok_count = int(state.get("learn_ok_count", 0))
-        self.learn_ok_count_a = int(state.get("learn_ok_count_a", 0))
-        self.learn_ok_count_b = int(state.get("learn_ok_count_b", 0))
-        self.learn_skip_count = int(state.get("learn_skip_count", 0))
+        self.learn_ok_count = int(_saved_number(state, "learn_ok_count", 0))
+        self.learn_ok_count_a = int(_saved_number(state, "learn_ok_count_a", 0))
+        self.learn_ok_count_b = int(_saved_number(state, "learn_ok_count_b", 0))
+        self.learn_skip_count = int(_saved_number(state, "learn_skip_count", 0))
         # Legacy states hold a single shared counter: use it for both channels
-        legacy_seq = int(state.get("learn_seq", 0))
-        self._learn_seq_a = int(state.get("learn_seq_a", legacy_seq))
-        self._learn_seq_b = int(state.get("learn_seq_b", legacy_seq))
+        legacy_seq = int(_saved_number(state, "learn_seq", 0))
+        self._learn_seq_a = int(_saved_number(state, "learn_seq_a", legacy_seq))
+        self._learn_seq_b = int(_saved_number(state, "learn_seq_b", legacy_seq))
 
         amh = state.get("a_meas_hist", [])
         self.a_meas_hist = deque(amh, maxlen=AB_HISTORY_SIZE)
@@ -1613,6 +1623,14 @@ class ABEstimator:
             boh = [None] * len(self.b_meas_hist)
         self._b_obs_hist = deque((_b_observation(obs) for obs in boh), maxlen=AB_HISTORY_SIZE)
         self._load_episode(state.get("b_episode"))
+        # A published value saved malformed comes back from its own history rather than from the initial value.
+        mode_sign = -1.0 if self.model_hvac_mode == str(VThermHvacMode_COOL) else 1.0
+        if not math.isfinite(_saved_number(state, "a", math.nan)) and self.learn_ok_count_a > 0 and self.a_meas_hist:
+            new_a, _ = ab_publish(self.a_meas_hist, plateau_n=AB_WMED_PLATEAU_N, alpha=AB_WMED_ALPHA, r=AB_WMED_R)
+            self.a = mode_sign * clamp(abs(new_a), self.A_MIN, self.A_MAX)
+        if not math.isfinite(_saved_number(state, "b", math.nan)) and self.learn_ok_count_b > 0 and self.b_meas_hist:
+            new_b, _ = ab_publish(self.b_meas_hist, plateau_n=AB_WMED_PLATEAU_N, alpha=AB_WMED_ALPHA, r=AB_WMED_R)
+            self.b = clamp(new_b, self.B_MIN, self.B_MAX)
 
         # Restore filtered histories for tau reliability
         a_hat = state.get("a_hat_hist", [])

@@ -55,6 +55,7 @@ Standing design rules (apply to any change):
 
 | Approach | Why rejected or removed | Evidence | Instead |
 |---|---|---|---|
+| Zero delivered power while the heating is unavailable (events run through the cut) | Emitter lag far too short, no calibration gain | Frozen screening, daily heating cuts | Power counted as commanded; events end at a cut |
 | One `b` per passive episode; plateau selection held to the episode end | One value per episode biases `b` low and does not follow a real change of `b`; holding the windows to the episode end gained nothing and committed `b` hours later | Benches: no gain over the weighted median on short episodes | The reference rule of the adopted row |
 | Setpoint reference governor (model-based post-PI command cap with handoff, reserve selectors, prediction falsification) | Complexity (~2400 production lines) for no measurable gain; on a biased model the cap sat at target and the room could plateau under it for hours | With it removed, switch-mode landings were practically unchanged | Late-braking P trajectory only; the PI output is never capped near the target |
 | Direct command cap (cap after soft/timing constraints, P on raw target) | Raw-target P plus legacy trajectory diverged 13-56 min before any cap acted | The capped arm never settled, worse IAE; mirror HEAT/COOL effects failed | None; do not cap the post-PI command |
@@ -111,8 +112,8 @@ Standing design rules (apply to any change):
 ## 4. Open questions / not yet decided
 
 - Deferred learning items awaiting winter field data (mild-weather `b` is biased low by free gains): power returning inside an OFF window, optional stopping in sliding windows, dead time bias of about one sensor period, window anchor and EMA alpha per dt.
-- Dedicated tuning for slow emitters (floor heating, heavy radiators): they may overshoot more after a large setpoint increase. Counting the emitter inertia in the gains cuts overshoot only in rooms without mass; in massive rooms the gains already sit at `KP_MIN`/`KI_MIN`, so gains alone will not fix floor heating there. A low-margin floor with a correct `a` (long trough-based dead time, low Kp) rises later and heats until the setback: accepted, no change (section 2).
-- Room model: first publication needs about 6 days; short setbacks with heavy walls usually keep it unpublished; valves unsupported; a disturbed-night rule misses gains present every night; sensors of 0.1 C with mass rooms are refused.
+- Dedicated tuning for slow emitters (floor heating, heavy radiators): more overshoot after a large setpoint increase. Emitter inertia in the gains helps only rooms without mass (massive rooms sit at `KP_MIN`/`KI_MIN`). A low-margin floor with a correct `a` rises later and heats until the setback: accepted (section 2).
+- Room model: first publication after about 6 days; short setbacks with heavy walls keep it unpublished; valves unsupported; gains present every night are missed; 0.1 C sensors with mass rooms refused.
 - Guard-cut floor assumes the feed-forward already balances losses; cold start or slow sensors can unwind a still-needed integral.
-- Computing a recommended PWM cycle in SmartPI and publishing it as a repair is a possible follow-up.
+- A recommended PWM cycle published as a repair: possible follow-up.
 - COOL guard cut and the near-band override clamp are untouched; slow COOL and no-demand runs never block a decision.
