@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from ..hvac_mode import VThermHvacMode, VThermHvacMode_COOL, VThermHvacMode_HEAT
-from .const import GUARD_CUT_RESET_STEPS, NEAR_BAND_HYSTERESIS_C
+from .const import GUARD_RESET_STEPS, NEAR_BAND_HYSTERESIS_C
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,8 +86,7 @@ class SmartPIGuards:
 
         Triggers when the measured temperature exceeds target + near_band_above
         while the heater is active; resets at or below that threshold minus
-        the larger of NEAR_BAND_HYSTERESIS_C and GUARD_CUT_RESET_STEPS observed
-        sensor steps (``sensor_step_c``). The bootstrap heats between its own hysteresis
+        the reset margin of the guards (``_reset_margin_c``). The bootstrap heats between its own hysteresis
         thresholds: the guard does not act there and a running cut is released.
         Returns: GuardAction.CUT_TRIGGER, CUT_MAINTAIN, CUT_RESET, or NONE.
         """
@@ -147,8 +146,11 @@ class SmartPIGuards:
         is_bootstrap: bool = False,
     ) -> str:
         """
-        Check for Guard Kick condition.
+        Check for Guard Kick condition (HEAT only).
 
+        Triggers when, inside the near band, the measured temperature falls below
+        target - near_band_below while the command is below 99 %; resets at or
+        above that threshold plus the reset margin of the guards (``_reset_margin_c``).
         The bootstrap restarts the heating at its own hysteresis threshold: the
         guard does not act there and a running kick is released.
         Returns: GuardAction.KICK_TRIGGER, KICK_MAINTAIN, KICK_RESET, or NONE.
@@ -169,7 +171,7 @@ class SmartPIGuards:
             return GuardAction.NONE
 
         threshold_below = target_temp - near_band_below
-        reset_threshold_kick = threshold_below + NEAR_BAND_HYSTERESIS_C
+        reset_threshold_kick = threshold_below + self._reset_margin_c()
 
         if self._guard_kick_active:
             if current_temp >= reset_threshold_kick:
@@ -209,8 +211,8 @@ class SmartPIGuards:
             self._guard_cut_active = True
 
     def _reset_margin_c(self) -> float:
-        """Guard cut reset hysteresis: at least NEAR_BAND_HYSTERESIS_C and GUARD_CUT_RESET_STEPS sensor steps."""
-        return max(NEAR_BAND_HYSTERESIS_C, GUARD_CUT_RESET_STEPS * self.sensor_step_c)
+        """Reset hysteresis of both guards: at least NEAR_BAND_HYSTERESIS_C and GUARD_RESET_STEPS sensor steps."""
+        return max(NEAR_BAND_HYSTERESIS_C, GUARD_RESET_STEPS * self.sensor_step_c)
 
     def save_state(self) -> GuardState:
         """Save state."""

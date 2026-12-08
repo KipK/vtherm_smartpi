@@ -378,10 +378,28 @@ def test_guard_cut_resets_one_and_a_half_sensor_steps_below_its_threshold():
     assert _cut(guards, 20.05) == GuardAction.CUT_RESET
 
 
-def test_guard_kick_reset_does_not_depend_on_the_sensor_step():
+def _kick(guards: SmartPIGuards, temp: float) -> str:
+    return guards.check_guard_kick(
+        current_temp=temp, target_temp=20.0, near_band_below=0.3, in_near_band=True, on_percent=0.5,
+        hvac_mode=VThermHvacMode_HEAT, is_calibration=False,
+    )
+
+
+def test_guard_kick_resets_one_and_a_half_sensor_steps_above_its_threshold():
+    """A reading flickering between two sensor levels around the kick threshold triggers one kick only."""
     guards = SmartPIGuards()
     guards.sensor_step_c = 0.1
-    kick = dict(target_temp=20.0, near_band_below=0.3, in_near_band=True, on_percent=0.5,
-                hvac_mode=VThermHvacMode_HEAT, is_calibration=False)
-    assert guards.check_guard_kick(current_temp=19.6, **kick) == GuardAction.KICK_TRIGGER
-    assert guards.check_guard_kick(current_temp=19.75, **kick) == GuardAction.KICK_RESET
+    assert _kick(guards, 19.6) == GuardAction.KICK_TRIGGER
+    # Flicker between 19.6 and 19.7 (threshold 19.7): the kick stays latched, no new trigger.
+    for temp in (19.7, 19.6, 19.75, 19.6, 19.8):
+        assert _kick(guards, temp) == GuardAction.KICK_MAINTAIN, temp
+    assert guards.guard_kick_count == 1
+    assert _kick(guards, 19.85) == GuardAction.KICK_RESET
+
+
+def test_guard_kick_reset_keeps_the_fixed_margin_with_a_fine_sensor():
+    guards = SmartPIGuards()
+    guards.sensor_step_c = 0.01
+    assert _kick(guards, 19.69) == GuardAction.KICK_TRIGGER
+    assert _kick(guards, 19.74) == GuardAction.KICK_MAINTAIN
+    assert _kick(guards, 19.75) == GuardAction.KICK_RESET
