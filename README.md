@@ -32,6 +32,7 @@ SmartPI is an advanced PI-based thermal control algorithm built around a first-o
 - **Calibration**: a few measurement pulses near the setpoint measure the room again and correct the learned model when it is clearly off; on request (safe to call from an automation) or by itself on a quiet night when the model was never measured
 - **Settling at the setpoint**: inside the deadband the integral keeps running at a reduced speed, and an option adds a share of the proportional term to damp slow swings around the setpoint
 - **Valve Curve Linearization**: Translates SmartPI demand into a valve position adapted to the non-linear behavior of radiator TRVs
+- **Fine valve modulation**: On a valve, splits each cycle between the two valve openings around the demand, for finer heat and far fewer valve moves
 - **Hot-water heating**: For hot-water radiators or a heated floor, regulates in power at a reference water temperature: with a water-temperature sensor whenever the supply water temperature varies (heating curve, or a boiler or tank whose water can drop), without a sensor for a heating curve only (Home Assistant 2026.11 or later)
 - **Rich Diagnostics**: Publishes detailed learning status, model state, and regulation data — viewable via a dedicated Home Assistant Markdown card or the [Equinox](https://github.com/KipK/equinox) Regulation panel
 - **Assistant tools**: Read-only tools for Home Assistant's LLM API (Assist, MCP server) to read a thermostat's regulation and history, explain why its command moved and list what holds the learning back

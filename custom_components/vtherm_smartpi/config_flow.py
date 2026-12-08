@@ -21,6 +21,7 @@ from .const import (
     CONF_SMART_PI_ALLOW_PWM_CYCLE_FORCE,
     CONF_SMART_PI_DEBUG,
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
+    CONF_SMART_PI_FINE_VALVE_MODULATION,
     CONF_SMART_PI_HYSTERESIS_OFF,
     CONF_SMART_PI_HYSTERESIS_ON,
     CONF_SMART_PI_KNEE_VALVE,
@@ -33,6 +34,7 @@ from .const import (
     CONF_SMART_PI_WATER_SENSOR,
     CONF_SMART_PI_WATER_USE_SENSOR,
     CONF_TARGET_VTHERM,
+    DEFAULT_FINE_VALVE_MODULATION,
     DEFAULT_OPTIONS,
     DEFAULT_WATER_CURVE,
     DEFAULT_WATER_EMITTER,
@@ -165,6 +167,12 @@ def build_main_options_schema(
             vol.Optional(
                 CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
                 default=defaults[CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION],
+            )
+        ] = bool
+        schema[
+            vol.Optional(
+                CONF_SMART_PI_FINE_VALVE_MODULATION,
+                default=defaults.get(CONF_SMART_PI_FINE_VALVE_MODULATION, DEFAULT_FINE_VALVE_MODULATION),
             )
         ] = bool
     if include_learning_block_entities:

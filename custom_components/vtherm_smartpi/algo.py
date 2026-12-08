@@ -124,7 +124,7 @@ from .smartpi.timestamp_utils import (
     normalize_wall_timestamp,
     wall_to_monotonic_ts,
 )
-from .const import HVAC_OFF_REASON_WINDOW_DETECTION, VALVE_RECOMPUTE_STEP, VALVE_SEQUENCING_OFF
+from .const import HVAC_OFF_REASON_WINDOW_DETECTION
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -170,8 +170,7 @@ class SmartPI:
         valve_curve_params: ValveCurveParams | None = None,
         room_model: bool = False,
         learning_start: str = "bootstrap",
-        valve_sequencing: str = VALVE_SEQUENCING_OFF,
-        valve_sequencing_recompute: str = VALVE_RECOMPUTE_STEP,
+        fine_valve_modulation: bool = False,
     ) -> None:
         self._name = name
         self._cycle_min = cycle_min
@@ -186,8 +185,8 @@ class SmartPI:
         self._valve_mode_enabled = bool(enable_valve_linearization)
         # VT valve settings seen by SmartPI; set by the handler in valve mode.
         self.valve_config_diag: dict[str, Any] | None = None
-        # Valve output sequencing (smartpi/valve_sequencer.py); the handler sets the probe that reads the VT opening settings.
-        self.valve_seq = ValveSequencer(valve_sequencing, valve_sequencing_recompute)
+        # Fine valve modulation (smartpi/valve_sequencer.py); the handler sets the probe that reads the VT opening settings.
+        self.valve_seq = ValveSequencer(fine_valve_modulation)
         self.valve_chains_probe: Callable[[], Any] | None = None
         self.vt_safety_override = False  # set by the handler during VT safety mode
 
@@ -777,7 +776,7 @@ class SmartPI:
 
     @property
     def on_percent(self) -> float:
-        """Actuator command read by the thermostat (the held one when the valve sequencer holds a command)."""
+        """Actuator command read by the thermostat (the one the fine valve modulation chooses while it runs)."""
         return self.valve_seq.output(self._to_actuator_power(self._on_percent))
 
     @property
@@ -1827,7 +1826,7 @@ class SmartPI:
         self._sequence_valve(hvac_mode)
 
     def _sequence_valve(self, hvac_mode: VThermHvacMode | None) -> None:
-        """Let the valve sequencer choose the command the thermostat reads (stable phase of a valve only)."""
+        """Let the fine valve modulation choose the command the thermostat reads (stable phase of a valve only)."""
         seq = self.valve_seq
         if not seq.enabled:
             return
@@ -1841,7 +1840,6 @@ class SmartPI:
         )
         probe = self.valve_chains_probe
         seq.update(
-            self._to_actuator_power(self._on_percent),
             self._on_percent,
             self._to_linear_power,
             active=active,

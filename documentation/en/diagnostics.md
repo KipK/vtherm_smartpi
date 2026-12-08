@@ -108,6 +108,7 @@ The fields most useful to read at a glance:
 | `power.p_percent`, `power.i_percent` | Proportional and integral terms of `pi_percent`, in % of the full command: `pi_percent` is their sum (to the rounding); all three keep their last values while the PI does not regulate (bootstrap, measurement pulses) and are 0 when the output is forced off |
 | `temperature.setpoint` | Setpoint the regulation uses; `null` before the first calculation |
 | `power.current_cycle_percent`, `power.next_cycle_percent` | Power committed for the cycle in progress and power requested for the next cycle, in % |
+| `power.fine_valve_modulation_active` | `true` while the fine valve modulation chooses the opening sent to the valve; `power.next_cycle_percent` is then the opening chosen (one of the two openings around the demand), while `power.linear_next_cycle_percent` stays the demand of the regulation |
 | `control.in_deadband`, `control.in_near_band` | `true` while the room is in the deadband, in the near band |
 | `control.in_deadtime_window` | `true` while the integral is held for the effective dead time that follows a heater start |
 | `control.saturation_state` | `NO_SAT`, `SAT_HI` (upper limit reached) or `SAT_LO` (lower limit reached) |

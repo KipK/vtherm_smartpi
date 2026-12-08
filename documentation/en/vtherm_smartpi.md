@@ -12,6 +12,7 @@
     - [What linearization does](#what-linearization-does)
     - [When to enable it](#when-to-enable-it)
     - [Choosing the values](#choosing-the-values)
+    - [Fine valve modulation](#fine-valve-modulation)
     - [Versatile Thermostat valve settings](#versatile-thermostat-valve-settings)
   - [Hot-water heating](#hot-water-heating)
     - [What it is for](#what-it-is-for)
@@ -209,6 +210,20 @@ Repeat the measurement after adjusting the radiator's lockshield valve, or after
 The values must respect last cold opening < hot radiator opening < maximum valve opening. Otherwise, the form shows the field to correct.
 
 After a change, let SmartPI run for several cycles before judging the result. One heating cycle is not always enough to conclude.
+
+### Fine valve modulation
+
+Versatile Thermostat sends the valve a whole percent of opening, so the opening moves in steps of at least `1%`. On a steep thermostatic valve, where most of the heat comes from the first few percent of opening, one step is a large change of heat. A regulation that settles between two steps then hunts between them: the valve moves back and forth many times an hour and the room temperature swings slowly.
+
+With **Fine valve modulation**, SmartPI splits each cycle between the two valve openings that surround its demand. The share of the cycle spent at the higher opening is the position of the demand between the two openings, so the average heat over the cycle follows the demand. The order of the two parts changes from one cycle to the next: with a steady demand the valve moves about once per cycle, by one step. Time that could not be spent at the higher opening (a switch can only happen at a calculation) is carried over to the next cycles. The split is recomputed inside the cycle when the demand moves by more than one valve step or when the setpoint changes.
+
+The option takes into account the opening settings of Versatile Thermostat (threshold, minimum and maximum opening, maximum closing degree) to know which commands give distinct physical openings; with several valves, it uses the coarsest one. It works with the valve linearization enabled or not.
+
+It acts only in the stable phase, for a valve command. It does not act during the learning pulses of the bootstrap and the calibration, when the thermostat is off, while the heating is cut above the setpoint, during a safety override of Versatile Thermostat, or for an on/off command. The regulation itself is unchanged: only the opening sent to the valve differs, and the learning reads the opening that Versatile Thermostat actually applied.
+
+The option is offered only for thermostats that drive a valve, in the SmartPI settings of the thermostat, next to the valve linearization. It is enabled by default. On a valve with fine steps it changes little. Disable it if you prefer the valve to keep one opening per calculation. With the linearization enabled, the curve matters: when the radiator still gets hotter well above the configured hot radiator opening, the room can swing with repeated heating cuts above the setpoint; correct the curve, or disable the option.
+
+While it chooses the opening, `live.power.fine_valve_modulation_active` is `true` in the [diagnostics](diagnostics.md).
 
 ### Versatile Thermostat valve settings
 
@@ -635,6 +650,7 @@ These values come from simulations of each installation type. A cycle within one
 | **Hysteresis off** | Stop threshold during bootstrap learning: heating stops at setpoint + threshold in HEAT, cooling stops at setpoint − threshold in COOL. Bootstrap start only. | `0.5°C`       |
 | **Record full diagnostics (debug)** | Records the complete live diagnostic payload for historical analysis.                             | `disabled`    |
 | **Enable valve curve linearization** | Adapts SmartPI demand to non-linear radiator valves.                                              | `disabled`    |
+| **Fine valve modulation**      | Valve thermostats only. Splits each cycle between the two valve openings around the demand, for finer heat and small valve moves. See [Fine valve modulation](#fine-valve-modulation). | `enabled`     |
 | **Last cold opening**          | Largest opening at which the radiator stays cold, when linearization is enabled.                  | `7%`          |
 | **Hot radiator opening**       | Opening from which the radiator is hot over its whole surface.                                    | `15%`         |
 | **Maximum valve opening**      | Maximum allowed opening when linearization is enabled.                                            | `100%`        |

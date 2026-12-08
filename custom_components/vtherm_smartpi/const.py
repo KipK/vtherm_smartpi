@@ -25,10 +25,8 @@ CONF_SMART_PI_MIN_VALVE = "smart_pi_min_valve"
 CONF_SMART_PI_KNEE_VALVE = "smart_pi_knee_valve"
 CONF_SMART_PI_MAX_VALVE = "smart_pi_max_valve"
 CONF_SMART_PI_LEARNING_START = "smart_pi_learning_start"
-# Valve output sequencing in the stable phase (smartpi/valve_sequencer.py): off, hold, dither or pwm
-CONF_SMART_PI_VALVE_SEQUENCING = "smart_pi_valve_sequencing"
-# Mid-cycle recompute rule of the valve sequencing: step or strict
-CONF_SMART_PI_VALVE_SEQUENCING_RECOMPUTE = "smart_pi_valve_sequencing_recompute"
+# Fine valve modulation in the stable phase (smartpi/valve_sequencer.py); valve thermostats only
+CONF_SMART_PI_FINE_VALVE_MODULATION = "smart_pi_fine_valve_modulation"
 # Experimental: the room history and the room model (smartpi/room_history/, smartpi/room_model/), observation only
 CONF_SMART_PI_ROOM_MODEL = "smart_pi_room_model"
 # Optional per-thermostat entities (binary_sensor or input_boolean) that block the learning (smartpi/learning_block.py)
@@ -65,21 +63,7 @@ LEARNING_START_DIRECT = "direct"
 LEARNING_STARTS = (LEARNING_START_BOOTSTRAP, LEARNING_START_DIRECT)
 DEFAULT_LEARNING_START = LEARNING_START_BOOTSTRAP
 DEFAULT_ROOM_MODEL = False
-VALVE_SEQUENCING_OFF = "off"
-VALVE_SEQUENCING_HOLD = "hold"
-VALVE_SEQUENCING_DITHER = "dither"
-VALVE_SEQUENCING_PWM = "pwm"
-VALVE_SEQUENCING_MODES = (
-    VALVE_SEQUENCING_OFF,
-    VALVE_SEQUENCING_HOLD,
-    VALVE_SEQUENCING_DITHER,
-    VALVE_SEQUENCING_PWM,
-)
-DEFAULT_VALVE_SEQUENCING = VALVE_SEQUENCING_OFF
-VALVE_RECOMPUTE_STEP = "step"
-VALVE_RECOMPUTE_STRICT = "strict"
-VALVE_RECOMPUTE_MODES = (VALVE_RECOMPUTE_STEP, VALVE_RECOMPUTE_STRICT)
-DEFAULT_VALVE_SEQUENCING_RECOMPUTE = VALVE_RECOMPUTE_STEP
+DEFAULT_FINE_VALVE_MODULATION = True
 
 DEFAULT_OPTIONS: dict[str, float | bool | int | str] = {
     CONF_MINIMAL_ACTIVATION_DELAY: DEFAULT_MINIMAL_ACTIVATION_DELAY,
@@ -97,8 +81,7 @@ DEFAULT_OPTIONS: dict[str, float | bool | int | str] = {
     CONF_SMART_PI_MAX_VALVE: DEFAULT_MAX_VALVE,
     CONF_SMART_PI_LEARNING_START: DEFAULT_LEARNING_START,
     CONF_SMART_PI_ROOM_MODEL: DEFAULT_ROOM_MODEL,
-    CONF_SMART_PI_VALVE_SEQUENCING: DEFAULT_VALVE_SEQUENCING,
-    CONF_SMART_PI_VALVE_SEQUENCING_RECOMPUTE: DEFAULT_VALVE_SEQUENCING_RECOMPUTE,
+    CONF_SMART_PI_FINE_VALVE_MODULATION: DEFAULT_FINE_VALVE_MODULATION,
 }
 
 HVAC_OFF_REASON_WINDOW_DETECTION = "hvac_off_window_detection"

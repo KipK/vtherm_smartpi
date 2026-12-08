@@ -140,6 +140,7 @@
   "power.command_percent",
   "power.current_cycle_percent",
   "power.ff_percent",
+  "power.fine_valve_modulation_active",
   "power.hold_percent",
   "power.i_percent",
   "power.limited_percent",

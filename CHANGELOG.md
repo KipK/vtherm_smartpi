@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Regulation
+
+- **Fine valve modulation** (`smart_pi_fine_valve_modulation`), for valve thermostats, enabled by default, including for existing valve thermostats at the upgrade. Versatile Thermostat sends the valve a whole percent of opening, so on a steep thermostatic valve one step is a large change of heat and a regulation settled between two steps hunts between them. In the stable phase, SmartPI now splits each cycle between the two valve openings that surround its demand, the share at the higher opening following the position of the demand between them; the order alternates from one cycle to the next, so the valve moves about once per cycle by one step and the average heat follows the demand. It takes the Versatile Thermostat opening settings into account, works with the valve linearization on or off, and never acts for an on/off command, outside the stable phase, in OFF, during a heating cut above the setpoint or a Versatile Thermostat safety override. The PI is unchanged and the learning reads the opening actually applied. Turn the option off in the SmartPI settings of the thermostat to keep one opening per calculation as before. New diagnostics field `live.power.fine_valve_modulation_active`: `true` while the option chooses the opening, in which case `power.next_cycle_percent` is the opening chosen and `power.linear_next_cycle_percent` stays the demand of the regulation.
+
 ## [1.0.2]
 
 ### Room model

@@ -31,8 +31,7 @@ from .const import (
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
     CONF_SMART_PI_LEARNING_START, CONF_SMART_PI_MIN_VALVE, CONF_SMART_PI_KNEE_VALVE, CONF_SMART_PI_MAX_VALVE,
     CONF_SMART_PI_ROOM_MODEL,
-    CONF_SMART_PI_VALVE_SEQUENCING,
-    CONF_SMART_PI_VALVE_SEQUENCING_RECOMPUTE,
+    CONF_SMART_PI_FINE_VALVE_MODULATION,
     DEFAULT_OPTIONS,
     DIAGNOSTIC_SENSOR_UNIQUE_ID_PREFIX,
     DOMAIN,
@@ -151,8 +150,7 @@ class SmartPIHandler:
             valve_curve_params=self._valve_curve_params,
             room_model=room_model,
             learning_start=entry[CONF_SMART_PI_LEARNING_START],
-            valve_sequencing=entry[CONF_SMART_PI_VALVE_SEQUENCING],
-            valve_sequencing_recompute=entry[CONF_SMART_PI_VALVE_SEQUENCING_RECOMPUTE],
+            fine_valve_modulation=bool(entry[CONF_SMART_PI_FINE_VALVE_MODULATION]),
         )
         t.prop_algorithm.valve_chains_probe = lambda: read_opening_chains(t)
         t.prop_algorithm.configure_valve_linearization(

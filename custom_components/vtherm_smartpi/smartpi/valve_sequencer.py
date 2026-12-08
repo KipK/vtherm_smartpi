@@ -1,4 +1,4 @@
-"""Valve output sequencer: hold and dither of the valve command in the stable phase.
+"""Fine valve modulation: split each cycle between the two adjacent valve openings that bracket the demand.
 
 Versatile Thermostat rounds the valve command to a whole percent, applies it at
 once on every recalculation (also inside a running cycle) and, when the opening
@@ -7,65 +7,39 @@ opening therefore moves in steps that can be much coarser than one percent
 (a steep thermostatic valve, a remap with a minimum opening), and a regulation
 settled between two adjacent openings hunts between them.
 
-The sequencer works on the command only:
+In the stable phase the sequencer splits each cycle between the two adjacent
+physical openings that bracket the demand: the share of the cycle at the high
+opening is the position of the demand between the two openings, computed in the
+linear demand space of the regulation, so that the time average of the opening
+follows the demand (see ``ValveSequencer``).
 
-- ``hold``: the opening chosen at the start of a cycle is the one the thermostat
-  reads for every recalculation of the cycle, until a bypass fires;
-- ``dither``: as ``hold``, but the choice at the start of a cycle is made between
-  the two adjacent physical openings that bracket the demand, by a first-order
-  sigma-delta (error diffusion) whose fraction is computed in the linear demand
-  space of the regulation, so that the time average of the opening follows the
-  demand;
-- ``pwm``: the same two adjacent openings and fraction as ``dither``, but the
-  cycle is split in two parts, one at each opening, the time at the high opening
-  being the fraction of the cycle plus a carry (see ``ValveSequencer``).
-
-A held command is recomputed inside the cycle on a setpoint change and when the
-demand moved by more than a threshold from the demand of the choice: one physical
-step (``step`` rule) or at least ``STRICT_RECOMPUTE_DEMAND`` (``strict`` rule).
+A plan is recomputed inside the cycle on a setpoint change and when the demand
+moved by more than one physical step from the demand of the plan.
 
 Only the command read by the thermostat changes. The regulation (PI, rate limit,
 anticipation, learning) keeps its own continuous output and reads the command the
-scheduler applied. The sequencer is a pass-through outside valve mode, outside the
-stable phase and for any on/off command.
+scheduler applied. The sequencer is a pass-through when it is disabled, outside
+valve mode, outside the stable phase and for any on/off command.
 """
 
 from __future__ import annotations
 
-import logging
 import time
 from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ..const import (
-    VALVE_RECOMPUTE_MODES,
-    VALVE_RECOMPUTE_STEP,
-    VALVE_RECOMPUTE_STRICT,
-    VALVE_SEQUENCING_DITHER,
-    VALVE_SEQUENCING_HOLD,
-    VALVE_SEQUENCING_MODES,
-    VALVE_SEQUENCING_OFF,
-    VALVE_SEQUENCING_PWM,
-)
-
-_LOGGER = logging.getLogger(__name__)
-
 # Whole-percent commands of the thermostat.
 COMMAND_LEVELS = 101
-# Bound of the sigma-delta residual, in fractions of one physical step.
-ACCUMULATOR_LIMIT = 0.5
 # A cycle start notified this soon after a choice is the echo of the restart that
 # followed that choice (setpoint change, forced restart): it does not open a new cycle.
 CYCLE_START_ECHO_S = 5.0
 # Smallest width of a physical step in linear demand that is used as a divisor.
 _MIN_STEP = 1e-9
-# Smallest demand move (linear demand) that recomputes a held command under the strict rule.
-STRICT_RECOMPUTE_DEMAND = 0.10
-# Cycle duration used by the pwm mode when the caller does not give one.
+# Cycle duration used when the caller does not give one.
 DEFAULT_CYCLE_S = 600.0
-# A pwm share of the cycle within this time of 0 or of the whole cycle keeps one opening all the cycle.
+# A share of the cycle within this time of 0 or of the whole cycle keeps one opening all the cycle.
 PWM_HOLD_S = 30.0
 
 
@@ -177,9 +151,10 @@ def build_step_table(chains: Sequence[OpeningChain] | None) -> StepTable:
     return min((_table_of(chain) for chain in chains), key=lambda table: len(table.reps))
 
 
+
 @dataclass(slots=True)
 class _Segment:
-    """Part of a pwm cycle held at one opening.
+    """Part of a cycle held at one opening.
 
     ``planned_high_s`` is the time at the high opening that the plan assigns to the
     part (reported only); ``start`` is the monotonic time at which the part took effect.
@@ -191,24 +166,24 @@ class _Segment:
 
 
 class ValveSequencer:
-    """Choose the valve command of a cycle (hold), dither or split the cycle between adjacent openings.
+    """Split each cycle between the two adjacent openings that bracket the demand.
 
-    In ``pwm`` mode the cycle (duration ``cycle_s``) is split between the low and
-    the high opening of the bracket. The time at the high opening is the fraction
-    times the cycle plus a carry, bounded to the cycle. The order of the two parts
-    alternates from one cycle to the next (high then low, low then high, ...) so
-    that the opening at a cycle boundary is shared and a cycle with an unchanged
-    bracket holds one move. The switch happens at the first calculation at or after
-    the planned time, since the command can only change after a calculation. The
-    carry is the time at the high opening that the openings owe to the fractions:
-    when a plan ends (the next choice) it grows by the fraction of that plan times
-    its duration minus the time actually spent at the high opening, measured with the
-    monotonic clock. Only time that elapsed counts, so a plan cut by a recompute owes
-    nothing for the part of the cycle it did not reach (the next plan covers it). A
-    fraction that leaves less than ``PWM_HOLD_S`` at either opening keeps one opening
-    for the whole cycle, the carry keeping the average. A recompute inside a cycle
-    restarts the plan from that time: for the rest of the cycle after a demand move,
-    for a whole cycle after a setpoint change (the cycle restarts).
+    The cycle (duration ``cycle_s``) is split between the low and the high opening
+    of the bracket. The time at the high opening is the fraction times the cycle
+    plus a carry, bounded to the cycle. The order of the two parts alternates from
+    one cycle to the next (high then low, low then high, ...) so that the opening at
+    a cycle boundary is shared and a cycle with an unchanged bracket holds one move.
+    The switch happens at the first calculation at or after the planned time, since
+    the command can only change after a calculation. The carry is the time at the
+    high opening that the openings owe to the fractions: when a plan ends (the next
+    choice) it grows by the fraction of that plan times its duration minus the time
+    actually spent at the high opening, measured with the monotonic clock. Only time
+    that elapsed counts, so a plan cut by a recompute owes nothing for the part of
+    the cycle it did not reach (the next plan covers it). A fraction that leaves less
+    than ``PWM_HOLD_S`` at either opening keeps one opening for the whole cycle, the
+    carry keeping the average. A recompute inside a cycle restarts the plan from
+    that time: for the rest of the cycle after a demand move, for a whole cycle after
+    a setpoint change (the cycle restarts).
 
     A plan starts with the opening currently applied when that is one of the two of
     the bracket: with an unchanged bracket the order then alternates from one cycle
@@ -220,15 +195,8 @@ class ValveSequencer:
     toggled at a new cycle.
     """
 
-    def __init__(self, mode: str = VALVE_SEQUENCING_OFF, recompute: str = VALVE_RECOMPUTE_STEP) -> None:
-        if mode not in VALVE_SEQUENCING_MODES:
-            _LOGGER.warning("Unknown valve sequencing mode %r: off", mode)
-            mode = VALVE_SEQUENCING_OFF
-        if recompute not in VALVE_RECOMPUTE_MODES:
-            _LOGGER.warning("Unknown valve recompute rule %r: step", recompute)
-            recompute = VALVE_RECOMPUTE_STEP
-        self.mode = mode
-        self.recompute = recompute
+    def __init__(self, enabled: bool = False) -> None:
+        self.enabled = bool(enabled)
         self._chains: tuple[OpeningChain, ...] | None = None
         self._table = build_step_table(None)
         self._new_cycle = False
@@ -238,43 +206,37 @@ class ValveSequencer:
 
     # -- state ---------------------------------------------------------------------------------------------------
     @property
-    def enabled(self) -> bool:
-        """True when the mode is hold, dither or pwm."""
-        return self.mode != VALVE_SEQUENCING_OFF
-
-    @property
     def table(self) -> StepTable:
         """The step table in use."""
         return self._table
 
     @property
     def holding(self) -> bool:
-        """True while a command is held."""
+        """True while the sequencer chooses the command."""
         return self._held is not None
 
     def _clear_hold(self) -> None:
         self._held: int | None = None
         self._anchor: float | None = None
-        self._acc = 0.0
         self._lo: int | None = None
         self._hvac_mode: Any = None
         self._fraction = 0.0
         self._levels: tuple[int, int] | None = None
-        # pwm: carry (seconds at the high opening), order of the plan, parts of the cycle, cycle end.
+        # Carry (seconds at the high opening), order of the plan, parts of the cycle, cycle end.
         self._carry = 0.0
-        # pwm: fraction and start of the plan in force, time spent at the high opening since its start.
-        self._plan_fraction = 0.0
-        self._plan_start: float | None = None
-        self._realised_high_s = 0.0
         self._hi_first = False
         self._open: _Segment | None = None
         self._pending: _Segment | None = None
         self._switch_at = 0.0
         self._cycle_end = 0.0
         self._cycle_len = DEFAULT_CYCLE_S
+        # Fraction and start of the plan in force, time spent at the high opening since its start.
+        self._plan_fraction = 0.0
+        self._plan_start: float | None = None
+        self._realised_high_s = 0.0
 
     def reset(self) -> None:
-        """Drop the held command, the residual and the pending events."""
+        """Drop the plan, the carry and the pending events."""
         self._clear_hold()
         self._new_cycle = False
         self._setpoint_changed = False
@@ -291,7 +253,7 @@ class ValveSequencer:
 
     # -- events --------------------------------------------------------------------------------------------------
     def note_cycle_start(self) -> None:
-        """A cycle started: the next update chooses the command of the new cycle."""
+        """A cycle started: the next update plans the new cycle."""
         if not self.enabled:
             return
         if self._last_choice_ts is not None and time.monotonic() - self._last_choice_ts < CYCLE_START_ECHO_S:
@@ -299,20 +261,19 @@ class ValveSequencer:
         self._new_cycle = True
 
     def note_setpoint_change(self) -> None:
-        """The setpoint changed: the held command is recomputed at once."""
+        """The setpoint changed: the plan is recomputed at once."""
         if self.enabled:
             self._setpoint_changed = True
 
     # -- per calculation -----------------------------------------------------------------------------------------
     def output(self, power: float) -> float:
-        """Return the command the thermostat reads: the held one, else ``power`` unchanged."""
+        """Return the command the thermostat reads: the chosen one, else ``power`` unchanged."""
         if self._held is None:
             return power
         return self._held / 100.0
 
     def update(
         self,
-        power: float,
         linear: float,
         to_linear: Callable[[float], float],
         *,
@@ -321,13 +282,12 @@ class ValveSequencer:
         chains: Sequence[OpeningChain] | None = None,
         cycle_s: float = DEFAULT_CYCLE_S,
     ) -> None:
-        """Choose the held command after a calculation.
+        """Choose the command after a calculation.
 
-        ``power`` is the demanded actuator command in [0, 1] and ``linear`` the same
-        demand in the linear space of the regulation; ``to_linear`` converts an
-        actuator command in [0, 1] to that space. ``active`` is False outside valve
-        mode, the stable phase and for any on/off command. ``cycle_s`` is the cycle
-        duration in seconds (pwm mode).
+        ``linear`` is the demand in the linear space of the regulation; ``to_linear``
+        converts an actuator command in [0, 1] to that space. ``active`` is False
+        outside valve mode, the stable phase and for any on/off command. ``cycle_s``
+        is the cycle duration in seconds.
         """
         if not self.enabled:
             return
@@ -344,11 +304,8 @@ class ValveSequencer:
             setpoint_changed = self._setpoint_changed
             self._new_cycle = False
             self._setpoint_changed = False
-            if self.mode == VALVE_SEQUENCING_PWM:
-                self._cycle_len = max(float(cycle_s), 1.0)
-                self._choose_pwm(linear, to_linear, new_cycle, setpoint_changed)
-            else:
-                self._choose(power, linear, to_linear)
+            self._cycle_len = max(float(cycle_s), 1.0)
+            self._choose(linear, to_linear, new_cycle, setpoint_changed)
         elif self._pending is not None and time.monotonic() >= self._switch_at:
             self._switch()
 
@@ -369,56 +326,16 @@ class ValveSequencer:
         return max(self._lin(to_linear, pair + 1) - self._lin(to_linear, pair), _MIN_STEP)
 
     def _demand_moved(self, linear: float, to_linear: Callable[[float], float]) -> bool:
-        """True when the demand left the anchor of the choice by more than the recompute threshold.
+        """True when the demand left the demand of the plan by more than one physical step.
 
-        The threshold is one physical step (``step`` rule) or at least
-        ``STRICT_RECOMPUTE_DEMAND`` (``strict`` rule). The held opening is at most one
-        step away from the demand by construction (the choice is one of the two
-        bracketing openings): a larger move puts it beyond the neighbouring opening,
-        and the held command no longer stands for the demand.
+        The chosen opening is at most one step away from the demand by construction
+        (it is one of the two bracketing openings): a larger move puts it beyond the
+        neighbouring opening, and the plan no longer stands for the demand.
         """
         if self._anchor is None:
             return True
-        threshold = self._step_linear(linear, to_linear)
-        if self.recompute == VALVE_RECOMPUTE_STRICT:
-            threshold = max(threshold, STRICT_RECOMPUTE_DEMAND)
-        return abs(linear - self._anchor) > threshold
+        return abs(linear - self._anchor) > self._step_linear(linear, to_linear)
 
-    def _choose(self, power: float, linear: float, to_linear: Callable[[float], float]) -> None:
-        """Choose the command of the cycle at the current demand."""
-        table = self._table
-        self._last_choice_ts = time.monotonic()
-        self._anchor = linear
-        if self.mode == VALVE_SEQUENCING_HOLD:
-            command = round(max(0.0, min(float(power), 1.0)) * 100)
-            level = table.level_of[command]
-            self._held = table.reps[level]
-            self._levels = (level, level)
-            return
-        below, pair, count = self._bracket(linear, to_linear)
-        if below == 0 or below == count:
-            level = 0 if below == 0 else count - 1
-            lo = hi = level
-            self._acc = 0.0
-            self._fraction = 0.0
-            take_hi = False
-        else:
-            lo, hi = pair, pair + 1
-            lin_lo = self._lin(to_linear, lo)
-            width = self._lin(to_linear, hi) - lin_lo
-            fraction = min(max((linear - lin_lo) / width, 0.0), 1.0) if width > _MIN_STEP else 0.0
-            if self._lo is not None and abs(lo - self._lo) > 1:
-                self._acc = 0.0
-            value = self._acc + fraction
-            take_hi = value >= 0.5
-            self._acc = min(max(value - (1.0 if take_hi else 0.0), -ACCUMULATOR_LIMIT), ACCUMULATOR_LIMIT)
-            self._fraction = fraction
-        self._lo = lo
-        level = hi if take_hi or lo == hi else lo
-        self._held = table.reps[level]
-        self._levels = (lo, hi)
-
-    # -- pwm -----------------------------------------------------------------------------------------------------
     def _close_open(self, now: float) -> None:
         """Count the time the open part spent at the high opening."""
         part = self._open
@@ -450,7 +367,7 @@ class ValveSequencer:
             self._open.start = now
             self._held = self._table.reps[self._levels[1] if self._open.high else self._levels[0]]
 
-    def _choose_pwm(
+    def _choose(
         self,
         linear: float,
         to_linear: Callable[[float], float],
@@ -526,13 +443,12 @@ class ValveSequencer:
         reps = self._table.reps
         levels = self._levels
         return {
-            "mode": self.mode,
+            "enabled": self.enabled,
             "levels": len(reps),
             "held_command": self._held,
             "low_command": None if levels is None else reps[levels[0]],
             "high_command": None if levels is None else reps[levels[1]],
             "fraction": self._fraction,
-            "residual": self._acc,
             "carry": self._carry,
             "planned_high_s": sum(part.planned_high_s for part in (self._open, self._pending) if part is not None),
         }

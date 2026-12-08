@@ -107,6 +107,7 @@ def _build_power(algo: SmartPI) -> Dict[str, Any]:
         "linear_current_cycle_percent": _percent(algo.linear_committed_on_percent),
         "linear_next_cycle_percent": _percent(algo.linear_on_percent),
         "valve_linearization_enabled": algo.valve_curve.params is not None,
+        "fine_valve_modulation_active": algo.valve_seq.holding,
         "pi_percent": _percent(algo.u_pi),
         "p_percent": _percent(algo.u_p),
         "i_percent": _percent(algo.u_i),

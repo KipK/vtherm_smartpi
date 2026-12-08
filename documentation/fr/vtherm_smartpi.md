@@ -12,6 +12,7 @@
     - [Ce que fait la linéarisation](#ce-que-fait-la-linéarisation)
     - [Quand l'activer](#quand-lactiver)
     - [Choisir les valeurs](#choisir-les-valeurs)
+    - [Modulation fine de la vanne](#modulation-fine-de-la-vanne)
     - [Réglages de vanne dans Versatile Thermostat](#réglages-de-vanne-dans-versatile-thermostat)
   - [Chauffage à eau chaude](#chauffage-à-eau-chaude)
     - [À quoi sert l'option](#à-quoi-sert-loption)
@@ -209,6 +210,20 @@ Refaites la mesure après un réglage du té de réglage du radiateur, ou après
 Les valeurs doivent respecter dernière ouverture froide < ouverture radiateur chaud < ouverture maximale de vanne. Sinon, le formulaire indique le champ à corriger.
 
 Après un changement, laissez SmartPI fonctionner plusieurs cycles avant de juger le résultat. Une seule chauffe ne suffit pas toujours à conclure.
+
+### Modulation fine de la vanne
+
+Versatile Thermostat envoie à la vanne un pourcentage entier d'ouverture : l'ouverture évolue donc par pas d'au moins `1%`. Sur une vanne thermostatique raide, dont l'essentiel de la chaleur vient des premiers pourcents d'ouverture, un pas représente une forte variation de chaleur. Une régulation qui se stabilise entre deux pas oscille alors entre eux : la vanne va et vient de nombreuses fois par heure et la température de la pièce dérive lentement de part et d'autre de la consigne.
+
+Avec la **modulation fine de la vanne**, SmartPI répartit chaque cycle entre les deux ouvertures de vanne qui encadrent sa demande. La part du cycle passée à l'ouverture la plus haute correspond à la position de la demande entre les deux ouvertures : la chaleur moyenne sur le cycle suit donc la demande. L'ordre des deux parties alterne d'un cycle à l'autre : avec une demande stable, la vanne bouge environ une fois par cycle, d'un pas. Le temps qui n'a pas pu être passé à l'ouverture la plus haute (un changement ne peut avoir lieu qu'à un calcul) est reporté sur les cycles suivants. La répartition est recalculée en cours de cycle lorsque la demande varie de plus d'un pas de vanne ou que la consigne change.
+
+L'option tient compte des réglages d'ouverture de Versatile Thermostat (seuil, ouvertures minimale et maximale, degré de fermeture maximale) pour savoir quelles commandes donnent des ouvertures physiques distinctes ; avec plusieurs vannes, elle retient la plus grossière. Elle fonctionne avec ou sans linéarisation de vanne.
+
+Elle n'agit qu'en phase stable, pour une commande de vanne. Elle n'agit pas pendant les impulsions d'apprentissage du démarrage par amorçage et de la calibration, thermostat à l'arrêt, pendant une coupure du chauffage au-dessus de la consigne, pendant une priorité de sécurité de Versatile Thermostat, ni pour une commande tout ou rien. La régulation elle-même est inchangée : seule l'ouverture envoyée à la vanne diffère, et l'apprentissage lit l'ouverture que Versatile Thermostat a réellement appliquée.
+
+L'option n'est proposée que pour les thermostats qui pilotent une vanne, dans les réglages SmartPI du thermostat, à côté de la linéarisation de vanne. Elle est activée par défaut. Sur une vanne à pas fins, elle change peu de chose. Désactivez-la si vous préférez que la vanne garde une seule ouverture par calcul. Avec la linéarisation activée, la courbe compte : si le radiateur continue de chauffer davantage bien au-delà de l'ouverture radiateur chaud réglée, la pièce peut osciller avec des coupures de chauffe répétées au-dessus de la consigne ; corrigez la courbe ou désactivez l'option.
+
+Tant qu'elle choisit l'ouverture, `live.power.fine_valve_modulation_active` vaut `true` dans les [diagnostics](./diagnostics.md).
 
 ### Réglages de vanne dans Versatile Thermostat
 
@@ -627,6 +642,7 @@ Ces valeurs viennent de simulations de chaque type d'installation. Un cycle à u
 | **Hystérésis arrêt**                 | Seuil d'arrêt pendant le bootstrap : le chauffage s'arrête à consigne + seuil en HEAT, le refroidissement s'arrête à consigne − seuil en COOL. Démarrage par amorçage uniquement. | `0.5°C`           |
 | **Enregistrer les diagnostics complets (debug)** | Enregistre les diagnostics live complets pour l'analyse historique.                                    | `désactivé`       |
 | **Activer la linéarisation de courbe de vanne** | Adapte la demande SmartPI aux vannes de radiateur non linéaires.                                       | `désactivé`       |
+| **Modulation fine de la vanne**      | Thermostats à vanne uniquement. Répartit chaque cycle entre les deux ouvertures de vanne qui encadrent la demande, pour une chaleur plus fine et de petits mouvements de vanne. Voir [Modulation fine de la vanne](#modulation-fine-de-la-vanne). | `activé`          |
 | **Dernière ouverture froide**        | Plus grande ouverture à laquelle le radiateur reste froid, lorsque la linéarisation est activée.       | `7%`              |
 | **Ouverture radiateur chaud**        | Ouverture à partir de laquelle le radiateur est chaud sur toute sa surface.                            | `15%`             |
 | **Ouverture maximale de vanne**      | Ouverture maximale autorisée lorsque la linéarisation est activée.                                     | `100%`            |

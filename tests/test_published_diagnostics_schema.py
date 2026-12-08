@@ -316,3 +316,10 @@ def test_recorded_history_key_paths() -> None:
     for path in ("temperature.setpoint", "power.p_percent", "power.i_percent", "governance.regime", "learning.stage",
                  "calibration.state", "water.water_temperature", "water.heat_output_factor", "model.dead_time_s"):
         assert path in live_paths
+
+
+def test_published_fine_valve_modulation_is_inactive_with_the_option_off() -> None:
+    """power.fine_valve_modulation_active is False on a SmartPI whose fine valve modulation is off."""
+    algo = _representative_smartpi()
+    assert not algo.valve_seq.enabled
+    assert algo.get_published_diagnostics()["power"]["fine_valve_modulation_active"] is False

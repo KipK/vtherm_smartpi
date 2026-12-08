@@ -108,6 +108,7 @@ Les champs les plus utiles en un coup d'œil :
 | `power.p_percent`, `power.i_percent` | Termes proportionnel et intégral de `pi_percent`, en % de la commande totale : `pi_percent` est leur somme (à l'arrondi près) ; les trois gardent leur dernière valeur tant que le PI ne régule pas (amorçage, impulsions de mesure) et valent 0 quand la sortie est forcée à l'arrêt |
 | `temperature.setpoint` | Consigne utilisée par la régulation ; `null` avant le premier calcul |
 | `power.current_cycle_percent`, `power.next_cycle_percent` | Puissance engagée pour le cycle en cours et puissance demandée pour le cycle suivant, en % |
+| `power.fine_valve_modulation_active` | `true` tant que la modulation fine de la vanne choisit l'ouverture envoyée à la vanne ; `power.next_cycle_percent` est alors l'ouverture choisie (l'une des deux ouvertures autour de la demande), tandis que `power.linear_next_cycle_percent` reste la demande de la régulation |
 | `control.in_deadband`, `control.in_near_band` | `true` tant que la pièce est dans la bande morte, dans la near-band |
 | `control.in_deadtime_window` | `true` tant que l'intégrale est figée pendant le temps mort effectif qui suit un démarrage du chauffage |
 | `control.saturation_state` | `NO_SAT`, `SAT_HI` (limite haute atteinte) ou `SAT_LO` (limite basse atteinte) |
