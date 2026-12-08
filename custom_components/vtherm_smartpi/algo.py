@@ -46,6 +46,7 @@ import math
 import time
 from datetime import datetime
 from math import exp
+from collections.abc import Callable
 from typing import Any, Dict, Optional
 
 from .hvac_mode import (
@@ -102,6 +103,7 @@ from .smartpi.ff_ab_confidence import ABConfidence
 from .smartpi.tint_filter import AdaptiveTintFilter
 from .smartpi.resume_hold import ResumeDeadtimeHold, ResumeHoldSource, deadtime_window_active
 from .smartpi.valve_curve import ValveCurveParams, build_valve_curve
+from .smartpi.valve_sequencer import ValveSequencer
 from .smartpi.water_curve import WaterCurve
 from .smartpi.water_transition import WaterTransition
 from .smartpi.room_history.manager import RoomHistoryManager
@@ -122,7 +124,7 @@ from .smartpi.timestamp_utils import (
     normalize_wall_timestamp,
     wall_to_monotonic_ts,
 )
-from .const import HVAC_OFF_REASON_WINDOW_DETECTION
+from .const import HVAC_OFF_REASON_WINDOW_DETECTION, VALVE_RECOMPUTE_STEP, VALVE_SEQUENCING_OFF
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -168,6 +170,8 @@ class SmartPI:
         valve_curve_params: ValveCurveParams | None = None,
         room_model: bool = False,
         learning_start: str = "bootstrap",
+        valve_sequencing: str = VALVE_SEQUENCING_OFF,
+        valve_sequencing_recompute: str = VALVE_RECOMPUTE_STEP,
     ) -> None:
         self._name = name
         self._cycle_min = cycle_min
@@ -182,6 +186,9 @@ class SmartPI:
         self._valve_mode_enabled = bool(enable_valve_linearization)
         # VT valve settings seen by SmartPI; set by the handler in valve mode.
         self.valve_config_diag: dict[str, Any] | None = None
+        # Valve output sequencing (smartpi/valve_sequencer.py); the handler sets the probe that reads the VT opening settings.
+        self.valve_seq = ValveSequencer(valve_sequencing, valve_sequencing_recompute)
+        self.valve_chains_probe: Callable[[], Any] | None = None
         self.vt_safety_override = False  # set by the handler during VT safety mode
 
         self.deadband_c = float(deadband_c)
@@ -340,6 +347,7 @@ class SmartPI:
         self._session_learn_ok_count_base = self.est.learn_ok_count
         self._session_learn_skip_count_base = self.est.learn_skip_count
         self.ctl.reset()
+        self.valve_seq.reset()
         self.sp_mgr.reset()
         self.gov.reset()
 
@@ -690,6 +698,7 @@ class SmartPI:
             self._setpoint_changed_in_cycle = False
             # Reset governance regime tracking for new cycle
             self.gov.on_cycle_start()
+            self.valve_seq.note_cycle_start()
 
     async def on_cycle_completed(self, e_eff: float = None, elapsed_ratio: float = 1.0, **_kw) -> None:
         """Handle end of cycle (learning)."""
@@ -768,7 +777,8 @@ class SmartPI:
 
     @property
     def on_percent(self) -> float:
-        return self._to_actuator_power(self._on_percent)
+        """Actuator command read by the thermostat (the held one when the valve sequencer holds a command)."""
+        return self.valve_seq.output(self._to_actuator_power(self._on_percent))
 
     @property
     def calculated_on_percent(self) -> float:
@@ -1810,6 +1820,49 @@ class SmartPI:
         cycle_boundary and temperature_measure_id are part of the calling
         contract of Versatile Thermostat; the regulation does not use them.
         """
+        self._calculate_output(
+            target_temp, current_temp, ext_current_temp, slope, hvac_mode,
+            power_shedding, cycle_boundary, off_reason, temperature_measure_id,
+        )
+        self._sequence_valve(hvac_mode)
+
+    def _sequence_valve(self, hvac_mode: VThermHvacMode | None) -> None:
+        """Let the valve sequencer choose the command the thermostat reads (stable phase of a valve only)."""
+        seq = self.valve_seq
+        if not seq.enabled:
+            return
+        active = (
+            self._valve_mode_enabled
+            and hvac_mode in (VThermHvacMode_HEAT, VThermHvacMode_COOL)
+            and self.phase == SmartPIPhase.STABLE
+            and not self.command_is_on_off
+            and not self.guards.guard_cut_active
+            and not self.vt_safety_override
+        )
+        probe = self.valve_chains_probe
+        seq.update(
+            self._to_actuator_power(self._on_percent),
+            self._on_percent,
+            self._to_linear_power,
+            active=active,
+            hvac_mode=hvac_mode,
+            chains=probe() if probe is not None else None,
+            cycle_s=self._cycle_min * 60.0,
+        )
+
+    def _calculate_output(
+        self,
+        target_temp: float | None,
+        current_temp: float | None,
+        ext_current_temp: float | None,
+        slope: float | None,
+        hvac_mode: VThermHvacMode | None,
+        power_shedding: bool,
+        cycle_boundary: bool,
+        off_reason: str | None,
+        temperature_measure_id: Any | None,
+    ) -> None:
+        """Regulation of one tick: the continuous output of the PI."""
         self.ctl.last_integral_hold_source = "none"
         self.ctl.last_aw_du = 0.0
 
@@ -1934,6 +1987,7 @@ class SmartPI:
 
         # Clear cycle regimes on setpoint change to prevent REGIME_TRANSITION freeze
         if setpoint_changed:
+            self.valve_seq.note_setpoint_change()
             self.gov.on_cycle_start()
             self.resume_hold.clear()
             # Large changes restart the error history; the integral is preserved.

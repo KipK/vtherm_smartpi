@@ -20,6 +20,7 @@ from typing import Any
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
+from .smartpi.valve_sequencer import OpeningChain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,6 +96,52 @@ def _is_remap_active(thermostat: Any) -> bool:
         ):
             return True
     return False
+
+
+def read_opening_chains(thermostat: Any) -> tuple[OpeningChain, ...]:
+    """Return the opening settings of every underlying valve, as the thermostat applies them.
+
+    Over_climate_valve underlyings always remap the command; over_valve underlyings
+    remap it when both opening degrees are set, and otherwise only scale it to the
+    range of the valve entity.
+    """
+    regulation = getattr(thermostat, "_underlyings_valve_regulation", None)
+    chains: list[OpeningChain] = []
+    if isinstance(regulation, (list, tuple)) and regulation:
+        for under in regulation:
+            chains.append(_remap_chain(under, clamp=False))
+        return tuple(chains)
+    underlyings = getattr(thermostat, "_underlyings", None)
+    if not isinstance(underlyings, (list, tuple)):
+        return ()
+    for under in underlyings:
+        if (
+            _as_float(getattr(under, "_min_opening_degree", None)) is not None
+            and _as_float(getattr(under, "_max_opening_degree", None)) is not None
+        ):
+            chains.append(_remap_chain(under, clamp=True))
+        else:
+            chains.append(
+                OpeningChain(
+                    clamp_min=_as_float(getattr(under, "_min_open", None)),
+                    clamp_max=_as_float(getattr(under, "_max_open", None)),
+                )
+            )
+    return tuple(chains)
+
+
+def _remap_chain(under: Any, *, clamp: bool) -> OpeningChain:
+    """Return the remap settings of one underlying valve."""
+    closing = _as_float(getattr(under, "_max_closing_degree", None))
+    threshold = _as_float(getattr(under, "_opening_threshold", None))
+    return OpeningChain(
+        min_opening_degree=_as_float(getattr(under, "_min_opening_degree", None)),
+        max_opening_degree=_as_float(getattr(under, "_max_opening_degree", None)),
+        max_closing_degree=100.0 if closing is None else closing,
+        opening_threshold=0.0 if threshold is None else threshold,
+        clamp_min=_as_float(getattr(under, "_min_open", None)) if clamp else None,
+        clamp_max=_as_float(getattr(under, "_max_open", None)) if clamp else None,
+    )
 
 
 def read_valve_mode(thermostat: Any, scheduler: Any = None) -> bool | None:
