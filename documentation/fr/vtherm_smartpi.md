@@ -667,7 +667,7 @@ Activez cette option uniquement sur les systèmes thermiques à très forte iner
 
 ### Suspendre l'apprentissage
 
-Trois causes suspendent tout apprentissage SmartPI, chacune à elle seule : le service [`set_smartpi_learning`](#set_smartpi_learning), l'entité de perturbation et l'entité de chauffage indisponible. Tant que l'une d'elles s'applique :
+Trois causes suspendent tout apprentissage SmartPI, chacune à elle seule : le service obsolète [`set_smartpi_learning`](#set_smartpi_learning), l'entité de perturbation et l'entité de chauffage indisponible. Tant que l'une d'elles s'applique :
 
 - la régulation continue avec le modèle déjà appris et sa commande ne change pas (l'entité de chauffage indisponible maintient seulement l'intégrale, voir plus bas) ;
 - SmartPI n'apprend rien : ni fenêtre `a`/`b`, ni temps mort, ni lecture de mesure pour les valeurs de départ ou le modèle de réponse, et l'historique de la pièce et le modèle de pièce enregistrent la période comme exclue. Leurs calculs attendent la fin de la suspension ;
@@ -814,6 +814,8 @@ SmartPI expose quatre services dans le domaine `vtherm_smartpi`.
 Chaque service utilise le paramètre standard `target:` de Home Assistant et accepte les entités climate de Versatile Thermostat. Les cibles qui ne sont pas des thermostats SmartPI sont ignorées, et l'appel échoue avec une erreur de validation lorsqu'aucune des entités ciblées n'est un thermostat SmartPI.
 
 ### `set_smartpi_learning`
+
+> **Obsolète.** Ce service sera supprimé dans une version future. Pour suspendre l'apprentissage à la main, passez l'[entité de perturbation](#suspendre-lapprentissage) à on (un `input_boolean` convient), puis de nouveau à off. Chaque appel inscrit un avertissement dans le journal.
 
 Utilisez ce service pour mettre en pause ou reprendre l'apprentissage d'un thermostat SmartPI. Réglez le champ obligatoire `learning_enabled` sur `false` pour suspendre l'apprentissage ou sur `true` pour le reprendre.
 

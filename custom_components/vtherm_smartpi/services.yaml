@@ -8,7 +8,7 @@ reset_smartpi_learning:
 
 set_smartpi_learning:
   name: Set SmartPI learning
-  description: Enable or pause SmartPI thermal learning for a thermostat.
+  description: "Deprecated, will be removed: turn the disturbance entity on to suspend the learning. Enable or pause SmartPI thermal learning for a thermostat."
   target:
     entity:
       integration: versatile_thermostat

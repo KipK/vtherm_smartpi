@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Services
+
+- The `set_smartpi_learning` service is deprecated and will be removed in a future version: the disturbance entity suspends the learning (an `input_boolean` turned on by hand works). It still works and logs a warning at each call; its description in Home Assistant says it is deprecated.
+
 ## [1.0.2]
 
 ### Room model

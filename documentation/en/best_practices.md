@@ -43,7 +43,7 @@ If in doubt, keep the bootstrap.
 - **Report what SmartPI cannot see:**
   - the **disturbance entity**, set to "on" during an unusual heat gain or loss (guests, fireplace, strong sun, auxiliary heater);
   - the **unavailable heating entity**, set to "on" when the radiator cannot heat (boiler switched off, hot water priority, defrost, load shedding);
-  - the **`set_smartpi_learning` service** to pause the learning by hand (works, unusual absence).
+  - to pause the learning by hand (works, unusual absence), turn the **disturbance entity** on as well: an `input_boolean` works. The `set_smartpi_learning` service is deprecated and will be removed.
 
   See [Pausing the learning](vtherm_smartpi.md#pausing-the-learning).
 - **Small overshoots are normal**: one or two tenths of a degree after a rise, especially with a slow radiator. The model keeps refining itself over the following days.

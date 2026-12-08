@@ -43,7 +43,7 @@ En cas de doute, gardez l'amorçage.
 - **Signalez ce que SmartPI ne peut pas voir :**
   - l'**entité de perturbation**, à « on » pendant un apport ou une perte de chaleur inhabituel (invités, cheminée, fort soleil, chauffage d'appoint) ;
   - l'**entité de chauffage indisponible**, à « on » quand le radiateur ne peut pas chauffer (chaudière arrêtée, priorité eau chaude, dégivrage, délestage) ;
-  - le **service `set_smartpi_learning`** pour suspendre l'apprentissage à la main (travaux, absence inhabituelle).
+  - pour suspendre l'apprentissage à la main (travaux, absence inhabituelle), passez aussi l'**entité de perturbation** à « on » : un `input_boolean` convient. Le service `set_smartpi_learning` est obsolète et sera supprimé.
 
   Voir [Suspendre l'apprentissage](vtherm_smartpi.md#suspendre-lapprentissage).
 - **De petits dépassements sont normaux** : un ou deux dixièmes de degré après une montée, surtout avec un radiateur lent. Le modèle continue de s'affiner pendant les jours qui suivent.

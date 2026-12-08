@@ -134,7 +134,7 @@ chauffage indisponible est à `on`, puis `heating_unavailable_resume` tant que
 l'intégrale reste figée pendant le temps mort effectif du modèle de réponse après son
 retour à `off`.
 
-`learning.enabled` est le réglage du service `set_smartpi_learning`.
+`learning.enabled` est le réglage du service obsolète `set_smartpi_learning`.
 `learning.block_reason` vaut `null` quand SmartPI apprend, sinon la raison pour
 laquelle tout apprentissage est suspendu : `heating unavailable` (entité de
 chauffage indisponible à `on`), `disturbance` (entité de perturbation à `on`),

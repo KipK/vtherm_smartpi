@@ -149,7 +149,7 @@
     },
     "set_smartpi_learning": {
       "name": "Set SmartPI learning",
-      "description": "Enable or pause SmartPI thermal learning for a thermostat. The pause is saved; the disturbance and heating unavailable entities pause the learning too, without changing this setting.",
+      "description": "Deprecated, will be removed: turn the disturbance entity on to suspend the learning. Enable or pause SmartPI thermal learning for a thermostat. The pause is saved; the disturbance and heating unavailable entities pause the learning too, without changing this setting.",
       "fields": {
         "learning_enabled": {
           "name": "Learning enabled",

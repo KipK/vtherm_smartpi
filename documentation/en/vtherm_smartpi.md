@@ -675,7 +675,7 @@ Enable it only on very slow thermal systems with long PWM cycles, where waiting 
 
 ### Pausing the learning
 
-Three causes pause every SmartPI learning, each on its own: the [`set_smartpi_learning`](#set_smartpi_learning) service, the disturbance entity and the heating unavailable entity. While one of them applies:
+Three causes pause every SmartPI learning, each on its own: the deprecated [`set_smartpi_learning`](#set_smartpi_learning) service, the disturbance entity and the heating unavailable entity. While one of them applies:
 
 - the regulation goes on with the model already learned and its command is unchanged (the heating unavailable entity only holds the integral, see below);
 - SmartPI learns nothing: no `a`/`b` window, no dead time, no measurement reading for the start values or the response model, and the room history and the room model record the period as excluded. Their computations wait for the end of the pause;
@@ -820,6 +820,8 @@ SmartPI exposes four services in the `vtherm_smartpi` domain.
 Each service uses the standard Home Assistant `target:` and accepts Versatile Thermostat climate entities. Targets that are not SmartPI thermostats are ignored, and the call fails with a validation error when none of the targeted entities is a SmartPI thermostat.
 
 ### `set_smartpi_learning`
+
+> **Deprecated.** This service will be removed in a future version. To suspend the learning by hand, turn the [disturbance entity](#pausing-the-learning) on (an `input_boolean` works), then off again. Each call logs a warning.
 
 Use this service to pause or resume the learning of one SmartPI thermostat. Set the required `learning_enabled` field to `false` to pause learning or `true` to resume it.
 

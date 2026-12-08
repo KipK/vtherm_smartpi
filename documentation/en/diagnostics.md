@@ -133,7 +133,7 @@ is held after a calibration pulse, until the room reaches the setpoint. It is
 `heating_unavailable_resume` while the integral stays held for the effective dead
 time of the response model after it turns off.
 
-`learning.enabled` is the setting of the `set_smartpi_learning` service.
+`learning.enabled` is the setting of the deprecated `set_smartpi_learning` service.
 `learning.block_reason` is `null` while SmartPI learns, else why every learning is
 paused: `heating unavailable` (heating unavailable entity on), `disturbance`
 (disturbance entity on), `paused` (service) or `water temperature missing` (hot-water heating with a sensor that gives no value), in that order when several apply.

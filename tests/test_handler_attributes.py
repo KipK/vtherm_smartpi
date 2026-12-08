@@ -1,5 +1,6 @@
 """Tests for SmartPI thermostat attributes."""
 
+import logging
 from unittest.mock import AsyncMock, MagicMock
 
 from custom_components.vtherm_smartpi.algo import SmartPI
@@ -42,8 +43,8 @@ def test_update_attributes_publishes_diagnostic_entity_id(monkeypatch):
     )
 
 
-async def test_set_learning_service_publishes_and_persists(monkeypatch):
-    """The handler service must publish and save the learning flag immediately."""
+async def test_set_learning_service_publishes_and_persists(monkeypatch, caplog):
+    """The deprecated handler service warns, then publishes and saves the learning flag immediately."""
     monkeypatch.setattr(
         "custom_components.vtherm_smartpi.handler.er.async_get",
         lambda hass: MagicMock(async_get_entity_id=MagicMock(return_value=None)),
@@ -69,8 +70,10 @@ async def test_set_learning_service_publishes_and_persists(monkeypatch):
     handler = SmartPIHandler(thermostat)
     handler._async_save = AsyncMock()
 
-    await handler.service_set_smartpi_learning(False)
+    with caplog.at_level(logging.WARNING, logger="custom_components.vtherm_smartpi.handler"):
+        await handler.service_set_smartpi_learning(False)
 
+    assert "set_smartpi_learning service is deprecated" in caplog.text
     assert thermostat.prop_algorithm.learning_enabled is False
     assert thermostat._attr_extra_state_attributes["specific_states"][
         "smartpi_learning_enabled"

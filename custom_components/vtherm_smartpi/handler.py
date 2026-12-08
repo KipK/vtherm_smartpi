@@ -740,8 +740,13 @@ class SmartPIHandler:
             await self._async_save()
 
     async def service_set_smartpi_learning(self, learning_enabled: bool):
-        """Enable or pause SmartPI thermal learning."""
+        """Enable or pause SmartPI thermal learning (deprecated: the disturbance entity suspends the learning)."""
         t = self._thermostat
+        _LOGGER.warning(
+            "%s - The vtherm_smartpi.set_smartpi_learning service is deprecated and will be removed in a future "
+            "version: turn the disturbance entity of the SmartPI configuration on to suspend the learning",
+            t,
+        )
         if t.prop_algorithm and isinstance(t.prop_algorithm, SmartPI):
             enabled = bool(learning_enabled)
             t.prop_algorithm.set_learning_enabled(enabled)

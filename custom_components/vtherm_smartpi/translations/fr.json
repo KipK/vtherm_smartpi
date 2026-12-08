@@ -149,7 +149,7 @@
     },
     "set_smartpi_learning": {
       "name": "Définir l'apprentissage SmartPI",
-      "description": "Active ou met en pause l'apprentissage thermique SmartPI pour un thermostat. La pause est enregistrée ; les entités de perturbation et de chauffage indisponible suspendent aussi l'apprentissage, sans modifier ce réglage.",
+      "description": "Obsolète, sera supprimé : passez l'entité de perturbation à on pour suspendre l'apprentissage. Active ou met en pause l'apprentissage thermique SmartPI pour un thermostat. La pause est enregistrée ; les entités de perturbation et de chauffage indisponible suspendent aussi l'apprentissage, sans modifier ce réglage.",
       "fields": {
         "learning_enabled": {
           "name": "Apprentissage activé",
