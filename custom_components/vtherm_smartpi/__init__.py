@@ -30,6 +30,8 @@ from .const import (
 )
 from .factory import SmartPIHandlerFactory
 from .smartpi.compatibility import async_check_vtherm_version
+from .smartpi.dashboard import async_setup_dashboard, declare_ui_plugin
+from .smartpi.dashboard_api import async_register_commands
 from .valve_config_check import cleanup_valve_config_issues
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -58,6 +60,7 @@ def _keep_factory_registered(hass: HomeAssistant) -> None:
     def _async_config_entry_changed(_change, entry: ConfigEntry) -> None:
         if entry.domain == "versatile_thermostat" and entry.state is ConfigEntryState.SETUP_IN_PROGRESS:
             _register_factory(hass, api_class)
+            declare_ui_plugin(hass)
 
     async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _async_config_entry_changed)
 
@@ -225,6 +228,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     _keep_factory_registered(hass)
     _register_services(hass)
     _cleanup_valve_issues(hass)
+    async_register_commands(hass)
+    await async_setup_dashboard(hass)
     return True
 
 

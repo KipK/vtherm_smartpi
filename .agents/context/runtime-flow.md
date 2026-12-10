@@ -26,6 +26,8 @@ SmartPI owns the control law, learning and persistence.
 - `async_setup_entry` forwards the platform and reloads affected VT entries only when `hass.state` is running
   (at startup VT's deferred init covers it; reloading earlier would recreate entities before state restore).
 
+- Dashboard (optional): when `vtherm_dashboard` is loaded, `async_setup` serves `www/` and declares the UI plugin (`smartpi/dashboard.py`); `_keep_factory_registered` declares it again when VT rebuilds its API. The WebSocket commands (`smartpi/dashboard_api.py`) are always registered; a save writes the entry options, so the update listener reloads as the options flow does.
+
 ## 2. Config resolution and reload policy
 
 - `handler.py::SmartPIHandler._resolve_effective_config`, lowest to highest priority:

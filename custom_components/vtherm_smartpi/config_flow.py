@@ -42,17 +42,13 @@ from .const import (
     LEARNING_STARTS,
     WATER_EMITTERS,
 )
+from .smartpi.config_fields import LEARNING_BLOCK_ENTITY_DOMAINS, number_selector, validate_valve_curve
 
-ERROR_INVALID_VALVE_CURVE = "invalid_valve_curve"
-ERROR_VALVE_MIN_NOT_BELOW_KNEE = "valve_min_not_below_knee"
-ERROR_VALVE_KNEE_NOT_BELOW_MAX = "valve_knee_not_below_max"
 THERMOSTAT_TYPE_VALVE = "thermostat_over_valve"
 THERMOSTAT_TYPE_CLIMATE = "thermostat_over_climate"
 AUTO_REGULATION_VALVE = "auto_regulation_valve"
 CONF_THERMOSTAT_TYPE_KEY = "thermostat_type"
 CONF_AUTO_REGULATION_MODE_KEY = "auto_regulation_mode"
-# Domains of the entities that block the learning (disturbance, heating unavailable)
-LEARNING_BLOCK_ENTITY_DOMAINS = ["binary_sensor", "input_boolean"]
 
 
 def build_main_options_schema(
@@ -67,72 +63,27 @@ def build_main_options_schema(
         vol.Optional(
             CONF_MINIMAL_ACTIVATION_DELAY,
             default=defaults[CONF_MINIMAL_ACTIVATION_DELAY],
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0,
-                max=3600,
-                step=1,
-                mode=selector.NumberSelectorMode.BOX,
-                unit_of_measurement="s",
-            )
-        ),
+        ): number_selector(CONF_MINIMAL_ACTIVATION_DELAY),
         vol.Optional(
             CONF_MINIMAL_DEACTIVATION_DELAY,
             default=defaults[CONF_MINIMAL_DEACTIVATION_DELAY],
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0,
-                max=3600,
-                step=1,
-                mode=selector.NumberSelectorMode.BOX,
-                unit_of_measurement="s",
-            )
-        ),
+        ): number_selector(CONF_MINIMAL_DEACTIVATION_DELAY),
         vol.Optional(
             CONF_SMART_PI_DEADBAND,
             default=defaults[CONF_SMART_PI_DEADBAND],
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0.0,
-                max=2.0,
-                step=0.01,
-                mode=selector.NumberSelectorMode.BOX,
-            )
-        ),
+        ): number_selector(CONF_SMART_PI_DEADBAND),
         vol.Optional(
             CONF_SMART_PI_HYSTERESIS_ON,
             default=defaults[CONF_SMART_PI_HYSTERESIS_ON],
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0.0,
-                max=2.0,
-                step=0.01,
-                mode=selector.NumberSelectorMode.BOX,
-            )
-        ),
+        ): number_selector(CONF_SMART_PI_HYSTERESIS_ON),
         vol.Optional(
             CONF_SMART_PI_HYSTERESIS_OFF,
             default=defaults[CONF_SMART_PI_HYSTERESIS_OFF],
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0.0,
-                max=2.0,
-                step=0.01,
-                mode=selector.NumberSelectorMode.BOX,
-            )
-        ),
+        ): number_selector(CONF_SMART_PI_HYSTERESIS_OFF),
         vol.Optional(
             CONF_SMART_PI_DEADBAND_INTEGRAL,
             default=defaults[CONF_SMART_PI_DEADBAND_INTEGRAL],
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0,
-                max=100,
-                step=25,
-                mode=selector.NumberSelectorMode.SLIDER,
-                unit_of_measurement="%",
-            )
-        ),
+        ): number_selector(CONF_SMART_PI_DEADBAND_INTEGRAL),
         vol.Optional(
             CONF_SMART_PI_DEADBAND_PROPORTIONAL,
             default=defaults[CONF_SMART_PI_DEADBAND_PROPORTIONAL],
@@ -178,7 +129,7 @@ def build_main_options_schema(
             schema[
                 vol.Optional(key, description={"suggested_value": defaults.get(key)})
             ] = selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=LEARNING_BLOCK_ENTITY_DOMAINS)
+                selector.EntitySelectorConfig(domain=list(LEARNING_BLOCK_ENTITY_DOMAINS))
             )
     return vol.Schema(schema)
 
@@ -191,36 +142,15 @@ def build_valve_curve_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_SMART_PI_MIN_VALVE,
                 default=defaults[CONF_SMART_PI_MIN_VALVE],
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0,
-                    max=100,
-                    step=1,
-                    mode=selector.NumberSelectorMode.BOX,
-                )
-            ),
+            ): number_selector(CONF_SMART_PI_MIN_VALVE),
             vol.Optional(
                 CONF_SMART_PI_KNEE_VALVE,
                 default=defaults[CONF_SMART_PI_KNEE_VALVE],
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0,
-                    max=100,
-                    step=1,
-                    mode=selector.NumberSelectorMode.BOX,
-                )
-            ),
+            ): number_selector(CONF_SMART_PI_KNEE_VALVE),
             vol.Optional(
                 CONF_SMART_PI_MAX_VALVE,
                 default=defaults[CONF_SMART_PI_MAX_VALVE],
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0,
-                    max=100,
-                    step=1,
-                    mode=selector.NumberSelectorMode.BOX,
-                )
-            ),
+            ): number_selector(CONF_SMART_PI_MAX_VALVE),
         }
     )
 
@@ -347,22 +277,8 @@ def _is_valve_entity(hass: Any, entity_id: str, target_unique_id: str) -> bool:
     return False
 
 
-def _validate_valve_curve_config(config: dict[str, Any]) -> dict[str, str]:
-    """Validate cross-field valve curve constraints."""
-    try:
-        min_valve = float(config[CONF_SMART_PI_MIN_VALVE])
-        knee_valve = float(config[CONF_SMART_PI_KNEE_VALVE])
-        max_valve = float(config[CONF_SMART_PI_MAX_VALVE])
-    except (KeyError, TypeError, ValueError):
-        return {"base": ERROR_INVALID_VALVE_CURVE}
-
-    # Errors are attached to the field the user has to change.
-    errors: dict[str, str] = {}
-    if not 0.0 <= min_valve < knee_valve:
-        errors[CONF_SMART_PI_MIN_VALVE] = ERROR_VALVE_MIN_NOT_BELOW_KNEE
-    if not knee_valve < max_valve <= 100.0:
-        errors[CONF_SMART_PI_KNEE_VALVE] = ERROR_VALVE_KNEE_NOT_BELOW_MAX
-    return errors
+# The valve curve constraints are shared with the dashboard settings.
+_validate_valve_curve_config = validate_valve_curve
 
 
 class SmartPIConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -385,6 +301,12 @@ class SmartPIConfigFlow(ConfigFlow, domain=DOMAIN):
             )
 
         return await self.async_step_thermostat(user_input)
+
+    async def async_step_dashboard(self, data: dict[str, Any]):
+        """Create a thermostat entry from the VTherm dashboard, with the values it gives (validated by it)."""
+        await self.async_set_unique_id(f"{DOMAIN}-{data['values'][CONF_TARGET_VTHERM]}")
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=data["title"], data=dict(data["values"]))
 
     async def async_step_thermostat(self, user_input: dict[str, Any] | None = None):
         """Select the target thermostat."""

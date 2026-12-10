@@ -1,0 +1,236 @@
+{
+  "title": "Versatile Thermostat SmartPI",
+  "config": {
+    "step": {
+      "thermostat": {
+        "title": "SmartPI pro Thermostat",
+        "data": {
+          "target_vtherm_unique_id": "Ziel-Thermostat"
+        }
+      },
+      "thermostat_settings": {
+        "title": "SmartPI pro Thermostat",
+        "data": {
+          "minimal_activation_delay": "Minimale Aktivierungsverzögerung",
+          "minimal_deactivation_delay": "Minimale Deaktivierungsverzögerung",
+          "smart_pi_deadband": "Totband",
+          "smart_pi_hysteresis_on": "Hysterese Ein",
+          "smart_pi_hysteresis_off": "Hysterese Aus",
+          "smart_pi_deadband_integral": "Integralgeschwindigkeit im Totband",
+          "smart_pi_deadband_proportional": "Proportionalanteil im Totband",
+          "smart_pi_allow_pwm_cycle_force": "PWM-Zyklus-Neustart bei Bandwechseln erlauben",
+          "smart_pi_learning_start": "Start des Lernens",
+          "smart_pi_room_model": "Raummodell (experimentell)",
+          "smart_pi_debug": "Vollständige Diagnose aufzeichnen (Debug)",
+          "smart_pi_enable_valve_linearization": "Linearisierung der Ventilkurve aktivieren",
+          "smart_pi_water_curve": "Warmwasserheizung",
+          "smart_pi_disturbance_entity": "Störungs-Entität (optional)",
+          "smart_pi_heating_unavailable_entity": "Entität „Heizung nicht verfügbar“ (optional)"
+        },
+        "data_description": {
+          "smart_pi_deadband_proportional": "Aus (Standard): Im Totband ist der Proportionalanteil 0, und allein der Integralanteil mit der oben eingestellten Geschwindigkeit gleicht eine kleine Abweichung aus; in einem eingeschwungenen Raum kann diese über Stunden langsam von einem Rand des Totbands zum anderen pendeln. Ein: Der Proportionalanteil wirkt im Totband mit der Quadratwurzel dieser Geschwindigkeit (bei 25 % die Hälfte davon). Das dämpft das Pendeln, bewegt ein Ventil aber häufiger. Geeignet für Ein/Aus-Schalter; bei einem batteriebetriebenen Ventil bedeutet es mehr Ventilbewegungen. Ohne Wirkung bei einer Integralgeschwindigkeit von 0 %.",
+          "smart_pi_learning_start": "Der Bootstrap fährt Heizzyklen mit voller Leistung, bis das Modell gelernt ist, und regelt danach. Der direkte Start regelt ab der ersten Minute und vermisst den Raum mit höchstens drei leichten Impulsen nahe dem Sollwert; er benötigt täglich geplante Sollwertänderungen, um weiter zu lernen, und funktioniert am besten mit einem genauen Sensor mit 0,01 °C. Die Auswahl gilt, wenn das Lernen von einem leeren Zustand aus beginnt (neues Thermostat oder Zurücksetzen des Lernens); ein Thermostat, das bereits gelernt hat, behält sein Modell.",
+          "smart_pi_room_model": "Experimentell, standardmäßig aus. Zeichnet den Verlauf des Raums auf und baut daraus ein Raummodell: Es beobachtet nur (Prognosen, Wände, Energiebilanz in der Diagnose) und ändert nie den Befehl. Die Identifikation läuft im Hintergrund und benötigt Rechenzeit. Benötigt numpy und scipy, den Heizbetrieb und einen Schalter-Heizkörper (kein Ventil). Beim Ausschalten bleiben die gespeicherten Raumdaten auf dem Datenträger erhalten; sie werden wieder geladen, wenn die Option erneut eingeschaltet wird.",
+          "smart_pi_water_curve": "Für einen Warmwasser-Heizkörper oder eine Warmwasser-Fußbodenheizung aktivieren: mit einem Vorlauftemperatursensor, sobald die Vorlauftemperatur schwankt (Heizkurve, oder ein Kessel bzw. Speicher mit fester Temperatur, dessen Wasser absinken kann); ohne Sensor nur mit einer Heizkurve, da die Vorsteuerung über die Außentemperatur dann deaktiviert ist. Ein zweiter Bildschirm legt den Emittertyp und den Wassertemperatursensor fest. Ohne Wirkung im Kühlbetrieb.",
+          "smart_pi_disturbance_entity": "Ein binärer Sensor oder ein Umschalter-Helfer, der eingeschaltet ist, während ein nicht gemessener Wärmeeintrag oder -verlust den Raum stört (Gäste, Kamin, Sonne, Zusatzheizung). Solange er eingeschaltet ist, wird jedes SmartPI-Lernen pausiert und die Regelung läuft unverändert weiter. Nur der Zustand „on“ zählt: off, unavailable, unknown oder eine fehlende Entität gelten als off.",
+          "smart_pi_heating_unavailable_entity": "Ein binärer Sensor oder ein Umschalter-Helfer, der eingeschaltet ist, während der von diesem Thermostat gesteuerte Heizkörper nicht liefern kann (Kessel aus, Warmwasservorrang, Abtauung der Wärmepumpe, Tarifabschaltung, Umwälzpumpe gestoppt), beim Heizen wie beim Kühlen. Solange er eingeschaltet ist, wird jedes SmartPI-Lernen pausiert und der Integralanteil gehalten; der gesendete Befehl bleibt unverändert. Schalten Sie ihn aus, sobald der Heizkörper wieder liefert: Der Integralanteil bleibt für die wirksame Totzeit des Antwortmodells gehalten (die Totzeit plus die Hälfte des restlichen Verzögerungsanteils des Heizkörpers). Nur der Zustand „on“ zählt: off, unavailable, unknown oder eine fehlende Entität gelten als off."
+        }
+      },
+      "thermostat_valve_curve": {
+        "title": "Ventilkurve",
+        "data": {
+          "smart_pi_min_valve": "Letzte kalte Öffnung",
+          "smart_pi_knee_valve": "Öffnung bei warmem Heizkörper",
+          "smart_pi_max_valve": "Maximale Ventilöffnung"
+        }
+      },
+      "thermostat_water_curve": {
+        "title": "Kessel / Vorlaufwasser",
+        "description": "Die Leistung eines Warmwasser-Heizkörpers folgt seiner Wassertemperatur. Mit einem Wassertemperatursensor teilt SmartPI seinen Befehl durch den Anteil der Referenzleistung, den der Heizkörper bei der gemessenen Wassertemperatur liefert, und lernt den Raum in dieser Referenzleistung. Ohne Sensor ist die Vorsteuerung über die Außentemperatur deaktiviert, da die Heizkurve bereits der Außentemperatur folgt: Verwenden Sie die Option ohne Sensor nur zusammen mit einer Heizkurve.",
+        "data": {
+          "smart_pi_water_emitter": "Emittertyp",
+          "smart_pi_water_use_sensor": "Wassertemperatursensor verwenden",
+          "smart_pi_water_sensor": "Wassertemperatursensor"
+        },
+        "data_description": {
+          "smart_pi_water_emitter": "Der Heizkörper, den das Heizwasser in diesem Raum versorgt: Radiatoren (Gusseisen, Stahlpaneele, Handtuchheizkörper) oder eine Fußbodenheizung.",
+          "smart_pi_water_use_sensor": "Aktivieren, wenn ein Sensor die Vorlauftemperatur des Heizkörpers misst.",
+          "smart_pi_water_sensor": "Temperatursensor des Vorlaufwassers, gemeinsam für die Heizkörper des Kreislaufs: vor dem eigenen Ventil oder Thermostatkopf des Raums, nicht danach. Solange er keinen Wert liefert, behält SmartPI den letzten Faktor und pausiert sein Lernen."
+        }
+      }
+    },
+    "error": {
+      "invalid_valve_curve": "Die Ventilkurve muss die Bedingung letzte kalte Öffnung < Öffnung bei warmem Heizkörper < maximale Öffnung erfüllen.",
+      "valve_min_not_below_knee": "Die letzte kalte Öffnung muss kleiner sein als die Öffnung bei warmem Heizkörper.",
+      "valve_knee_not_below_max": "Die Öffnung bei warmem Heizkörper muss kleiner sein als die maximale Ventilöffnung.",
+      "invalid_entity": "Die ausgewählte Entität ist kein gültiges Thermostat."
+    },
+    "abort": {
+      "already_configured": "Dieses Thermostat besitzt bereits eine eigene SmartPI-Konfiguration."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SmartPI-Einstellungen",
+        "data": {
+          "minimal_activation_delay": "Minimale Aktivierungsverzögerung",
+          "minimal_deactivation_delay": "Minimale Deaktivierungsverzögerung",
+          "smart_pi_deadband": "Totband",
+          "smart_pi_hysteresis_on": "Hysterese Ein",
+          "smart_pi_hysteresis_off": "Hysterese Aus",
+          "smart_pi_deadband_integral": "Integralgeschwindigkeit im Totband",
+          "smart_pi_deadband_proportional": "Proportionalanteil im Totband",
+          "smart_pi_allow_pwm_cycle_force": "PWM-Zyklus-Neustart bei Bandwechseln erlauben",
+          "smart_pi_learning_start": "Start des Lernens",
+          "smart_pi_room_model": "Raummodell (experimentell)",
+          "smart_pi_debug": "Vollständige Diagnose aufzeichnen (Debug)",
+          "smart_pi_enable_valve_linearization": "Linearisierung der Ventilkurve aktivieren",
+          "smart_pi_water_curve": "Warmwasserheizung",
+          "smart_pi_disturbance_entity": "Störungs-Entität (optional)",
+          "smart_pi_heating_unavailable_entity": "Entität „Heizung nicht verfügbar“ (optional)"
+        },
+        "data_description": {
+          "smart_pi_deadband_proportional": "Aus (Standard): Im Totband ist der Proportionalanteil 0, und allein der Integralanteil mit der oben eingestellten Geschwindigkeit gleicht eine kleine Abweichung aus; in einem eingeschwungenen Raum kann diese über Stunden langsam von einem Rand des Totbands zum anderen pendeln. Ein: Der Proportionalanteil wirkt im Totband mit der Quadratwurzel dieser Geschwindigkeit (bei 25 % die Hälfte davon). Das dämpft das Pendeln, bewegt ein Ventil aber häufiger. Geeignet für Ein/Aus-Schalter; bei einem batteriebetriebenen Ventil bedeutet es mehr Ventilbewegungen. Ohne Wirkung bei einer Integralgeschwindigkeit von 0 %.",
+          "smart_pi_learning_start": "Der Bootstrap fährt Heizzyklen mit voller Leistung, bis das Modell gelernt ist, und regelt danach. Der direkte Start regelt ab der ersten Minute und vermisst den Raum mit höchstens drei leichten Impulsen nahe dem Sollwert; er benötigt täglich geplante Sollwertänderungen, um weiter zu lernen, und funktioniert am besten mit einem genauen Sensor mit 0,01 °C. Die Auswahl gilt, wenn das Lernen von einem leeren Zustand aus beginnt (neues Thermostat oder Zurücksetzen des Lernens); ein Thermostat, das bereits gelernt hat, behält sein Modell.",
+          "smart_pi_room_model": "Experimentell, standardmäßig aus. Zeichnet den Verlauf des Raums auf und baut daraus ein Raummodell: Es beobachtet nur (Prognosen, Wände, Energiebilanz in der Diagnose) und ändert nie den Befehl. Die Identifikation läuft im Hintergrund und benötigt Rechenzeit. Benötigt numpy und scipy, den Heizbetrieb und einen Schalter-Heizkörper (kein Ventil). Beim Ausschalten bleiben die gespeicherten Raumdaten auf dem Datenträger erhalten; sie werden wieder geladen, wenn die Option erneut eingeschaltet wird.",
+          "smart_pi_water_curve": "Für einen Warmwasser-Heizkörper oder eine Warmwasser-Fußbodenheizung aktivieren: mit einem Vorlauftemperatursensor, sobald die Vorlauftemperatur schwankt (Heizkurve, oder ein Kessel bzw. Speicher mit fester Temperatur, dessen Wasser absinken kann); ohne Sensor nur mit einer Heizkurve, da die Vorsteuerung über die Außentemperatur dann deaktiviert ist. Ein zweiter Bildschirm legt den Emittertyp und den Wassertemperatursensor fest. Ohne Wirkung im Kühlbetrieb.",
+          "smart_pi_disturbance_entity": "Ein binärer Sensor oder ein Umschalter-Helfer, der eingeschaltet ist, während ein nicht gemessener Wärmeeintrag oder -verlust den Raum stört (Gäste, Kamin, Sonne, Zusatzheizung). Solange er eingeschaltet ist, wird jedes SmartPI-Lernen pausiert und die Regelung läuft unverändert weiter. Nur der Zustand „on“ zählt: off, unavailable, unknown oder eine fehlende Entität gelten als off.",
+          "smart_pi_heating_unavailable_entity": "Ein binärer Sensor oder ein Umschalter-Helfer, der eingeschaltet ist, während der von diesem Thermostat gesteuerte Heizkörper nicht liefern kann (Kessel aus, Warmwasservorrang, Abtauung der Wärmepumpe, Tarifabschaltung, Umwälzpumpe gestoppt), beim Heizen wie beim Kühlen. Solange er eingeschaltet ist, wird jedes SmartPI-Lernen pausiert und der Integralanteil gehalten; der gesendete Befehl bleibt unverändert. Schalten Sie ihn aus, sobald der Heizkörper wieder liefert: Der Integralanteil bleibt für die wirksame Totzeit des Antwortmodells gehalten (die Totzeit plus die Hälfte des restlichen Verzögerungsanteils des Heizkörpers). Nur der Zustand „on“ zählt: off, unavailable, unknown oder eine fehlende Entität gelten als off."
+        }
+      },
+      "valve_curve": {
+        "title": "Ventilkurve",
+        "data": {
+          "smart_pi_min_valve": "Letzte kalte Öffnung",
+          "smart_pi_knee_valve": "Öffnung bei warmem Heizkörper",
+          "smart_pi_max_valve": "Maximale Ventilöffnung"
+        }
+      },
+      "water_curve": {
+        "title": "Kessel / Vorlaufwasser",
+        "description": "Die Leistung eines Warmwasser-Heizkörpers folgt seiner Wassertemperatur. Mit einem Wassertemperatursensor teilt SmartPI seinen Befehl durch den Anteil der Referenzleistung, den der Heizkörper bei der gemessenen Wassertemperatur liefert, und lernt den Raum in dieser Referenzleistung. Ohne Sensor ist die Vorsteuerung über die Außentemperatur deaktiviert, da die Heizkurve bereits der Außentemperatur folgt: Verwenden Sie die Option ohne Sensor nur zusammen mit einer Heizkurve.",
+        "data": {
+          "smart_pi_water_emitter": "Emittertyp",
+          "smart_pi_water_use_sensor": "Wassertemperatursensor verwenden",
+          "smart_pi_water_sensor": "Wassertemperatursensor"
+        },
+        "data_description": {
+          "smart_pi_water_emitter": "Der Heizkörper, den das Heizwasser in diesem Raum versorgt: Radiatoren (Gusseisen, Stahlpaneele, Handtuchheizkörper) oder eine Fußbodenheizung.",
+          "smart_pi_water_use_sensor": "Aktivieren, wenn ein Sensor die Vorlauftemperatur des Heizkörpers misst.",
+          "smart_pi_water_sensor": "Temperatursensor des Vorlaufwassers, gemeinsam für die Heizkörper des Kreislaufs: vor dem eigenen Ventil oder Thermostatkopf des Raums, nicht danach. Solange er keinen Wert liefert, behält SmartPI den letzten Faktor und pausiert sein Lernen."
+        }
+      }
+    },
+    "error": {
+      "invalid_valve_curve": "Die Ventilkurve muss die Bedingung letzte kalte Öffnung < Öffnung bei warmem Heizkörper < maximale Öffnung erfüllen.",
+      "valve_min_not_below_knee": "Die letzte kalte Öffnung muss kleiner sein als die Öffnung bei warmem Heizkörper.",
+      "valve_knee_not_below_max": "Die Öffnung bei warmem Heizkörper muss kleiner sein als die maximale Ventilöffnung."
+    }
+  },
+  "selector": {
+    "smart_pi_learning_start": {
+      "options": {
+        "bootstrap": "Bootstrap",
+        "direct": "Direkter Start"
+      }
+    },
+    "smart_pi_water_emitter": {
+      "options": {
+        "radiator": "Heizkörper",
+        "floor": "Fußbodenheizung"
+      }
+    }
+  },
+  "services": {
+    "reset_smartpi_learning": {
+      "name": "SmartPI-Lernen zurücksetzen",
+      "description": "Setzt den SmartPI-Lernzustand für ein Thermostat zurück."
+    },
+    "set_smartpi_learning": {
+      "name": "SmartPI-Lernen festlegen",
+      "description": "Veraltet, wird entfernt: Schalten Sie die Störungs-Entität ein, um das Lernen auszusetzen. Aktiviert oder pausiert das SmartPI-Wärmelernen für ein Thermostat. Die Pause wird gespeichert; die Entitäten für Störung und Heizung nicht verfügbar pausieren das Lernen ebenfalls, ohne diese Einstellung zu ändern.",
+      "fields": {
+        "learning_enabled": {
+          "name": "Lernen aktiviert",
+          "description": "Ob SmartPI lernen darf: thermisches Modell, Totzeiten, Verzögerung des Heizkörpers, Antwortmodell und Raummodell. Die Regelung läuft während der Pause unverändert weiter."
+        }
+      }
+    },
+    "force_smartpi_calibration": {
+      "name": "SmartPI-Kalibrierung erzwingen",
+      "description": "Startet eine SmartPI-Kalibrierung für ein Thermostat: bis zu drei Messimpulse nahe dem Sollwert, sobald das erste Modell veröffentlicht ist; das gelernte Modell wird dort korrigiert, wo die Messung um mehr als 30 % abweicht, und bei der Aufheizgeschwindigkeit dort, wo die eigenen Messungen des Lernens sie bestätigen. Kann aus einer Automatisierung aufgerufen werden: Eine Anfrage wird abgelehnt, solange das erste Modell mit dem Bootstrap-Start gelernt wird (beim direkten Start verlangt sie einen zusätzlichen Messimpuls des Lernens), solange das Lernen pausiert ist oder das Thermostat ausgeschaltet ist; während eine Kalibrierung läuft, wird sie ignoriert."
+    },
+    "reset_smartpi_integral": {
+      "name": "SmartPI-Integralanteil zurücksetzen",
+      "description": "Setzt den SmartPI-Integralspeicher für ein Thermostat zurück."
+    }
+  },
+  "exceptions": {
+    "no_smartpi_target": {
+      "message": "Keine der angesprochenen Entitäten ist ein Versatile Thermostat mit SmartPI."
+    }
+  },
+  "issues": {
+    "vtherm_version": {
+      "title": "SmartPI kann nicht starten",
+      "description": "SmartPI benötigt Versatile Thermostat {minimum_version} oder neuer. Installierte Version: {installed_version}.\n\nSmartPI kann nicht starten, weil diese Version zu alt ist oder nicht geprüft werden konnte. Aktualisieren Sie Versatile Thermostat und starten Sie anschließend Home Assistant neu."
+    },
+    "opening_remap": {
+      "title": "Die SmartPI-Ventillinearisierung steht im Konflikt mit den Öffnungseinstellungen von {name}",
+      "description": "Das Thermostat {name} verwendet die SmartPI-Ventillinearisierung, aber seine Öffnungseinstellungen in Versatile Thermostat (\"Öffnungsschwelle\", \"Minimaler Öffnungsweite\", \"Maximale Öffnungsweite\" oder \"Maximale Schließweite\") verändern die Öffnung, bevor sie das Ventil erreicht. SmartPI invertiert seine Ventilkurve auf einen Wert, der nicht mehr der physischen Ventilöffnung entspricht, daher wird sein Modell mit einem falschen Befehl gelernt.\n\nZur Behebung deaktivieren Sie entweder die Ventillinearisierung in den SmartPI-Einstellungen von {name}, oder stellen Sie die Standardöffnungseinstellungen von Versatile Thermostat wieder her (Schwelle 0, Minimum 0, Maximum 100, maximales Schließen 100), aber nur, wenn Ihr Gerät das zulässt. Bei direkter Ventilsteuerung im Modus over_climate hebt der Regelschwellenwert auch den Öffnungsschwellenwert an. Wenn Ihr Gerät einen Schwellenwert ungleich null verlangt, behalten Sie ihn und deaktivieren Sie die SmartPI-Ventillinearisierung. Wenn der Heizkörper erst oberhalb einer bestimmten Öffnung zu heizen beginnt und Ihr Gerät die Standardöffnungseinstellungen von Versatile Thermostat erlaubt, tragen Sie die letzte Öffnung, bei der er kalt bleibt, unter \"Letzte kalte Öffnung\" in der SmartPI-Ventilkurve ein."
+    },
+    "calibration_report": {
+      "title": "SmartPI-Kalibrierung von {name}",
+      "description": "Kalibrierung von {name}: {result}.\n\nUnterbrechungen der Impulse:\n{interruptions}\n\nEin Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts, oder fordern Sie die Kalibrierung später erneut an."
+    },
+    "calibration_result_agreed": {
+      "title": "die Messwerte stimmen überein",
+      "description": "die Messwerte stimmen überein"
+    },
+    "calibration_result_pulses_done": {
+      "title": "die Impulse sind abgeschlossen, ohne zwei übereinstimmende Messwerte",
+      "description": "die Impulse sind abgeschlossen, ohne zwei übereinstimmende Messwerte"
+    },
+    "calibration_result_time_limit": {
+      "title": "die Zeitgrenze von 48 Stunden wurde erreicht",
+      "description": "die Zeitgrenze von 48 Stunden wurde erreicht"
+    },
+    "calibration_result_cancelled": {
+      "title": "die Kalibrierung wurde abgebrochen",
+      "description": "die Kalibrierung wurde abgebrochen"
+    },
+    "calibration_reason_setpoint_change": {
+      "title": "Sollwertänderung",
+      "description": "Sollwertänderung"
+    },
+    "calibration_reason_thermostat_stopped": {
+      "title": "Thermostat gestoppt",
+      "description": "Thermostat gestoppt"
+    },
+    "calibration_reason_mode_change": {
+      "title": "Moduswechsel",
+      "description": "Moduswechsel"
+    },
+    "calibration_reason_learning_paused": {
+      "title": "Lernen pausiert",
+      "description": "Lernen pausiert"
+    },
+    "calibration_reason_heating_unavailable": {
+      "title": "Heizung nicht verfügbar",
+      "description": "Heizung nicht verfügbar"
+    },
+    "calibration_reason_disturbance": {
+      "title": "Störung",
+      "description": "Störung"
+    },
+    "calibration_reason_water_temperature_missing": {
+      "title": "Wassertemperatur fehlt",
+      "description": "Wassertemperatur fehlt"
+    },
+    "calibration_none": {
+      "title": "keine",
+      "description": "keine"
+    }
+  }
+}

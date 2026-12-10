@@ -1,0 +1,43 @@
+name: Dashboard UI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+
+jobs:
+  ui:
+    name: Build and test the dashboard module
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # The release zips custom_components without building: the committed module must be the build of the sources.
+      - name: Committed module matches the sources
+        working-directory: .
+        run: git diff --exit-code -- custom_components/vtherm_smartpi/www/

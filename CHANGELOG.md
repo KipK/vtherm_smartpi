@@ -4,9 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### VTherm dashboard
+
+- SmartPI adds its screens to the VTherm dashboard (`vtherm_dashboard` 0.3 or later) when that integration is installed; without it nothing changes. On the overview of a SmartPI thermostat: a **SmartPI** widget (learning step and its progress, what SmartPI does now, what the learning waits for, with a Resume button when the learning is paused) and a **Heating** widget (heating power, deviation from the setpoint, typical deviation and largest overshoot over 24 hours outside setpoint changes). In the menu of the thermostat and in the general configuration: the SmartPI settings, the switch between the defaults and settings of its own, and the actions (resume the learning when it is paused, start a calibration, reset the learning). Texts in English, French and German.
+- The settings saved from the dashboard go through the same validation and the same reload as the options of the integration.
+
 ### Diagnostics
 
 - `live.summary`: plain summary for dashboards (`step`, `step_progress_percent`, `activity`, `waiting_for`), derived from the other published blocks. Additive: no existing path changes.
+
+### Requirements
+
+- `vtherm_api` 0.14.1 or later (the requirement declared before, 0.7.0, was already too low for the installed code).
 
 ### Regulation
 

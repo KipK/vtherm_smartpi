@@ -7,6 +7,11 @@
     - [Ajouter l'intégration SmartPI](#ajouter-lintégration-smartpi)
     - [Sélectionner SmartPI dans Versatile Thermostat](#sélectionner-smartpi-dans-versatile-thermostat)
       - [Configuration par thermostat](#configuration-par-thermostat)
+  - [Tableau de bord VTherm](#tableau-de-bord-vtherm)
+    - [Les deux widgets d'un thermostat SmartPI](#les-deux-widgets-dun-thermostat-smartpi)
+    - [Réglages SmartPI d'un thermostat](#réglages-smartpi-dun-thermostat)
+    - [Réglages par défaut dans la configuration générale](#réglages-par-défaut-dans-la-configuration-générale)
+    - [Actions](#actions)
   - [Vannes de radiateur et linéarisation](#vannes-de-radiateur-et-linéarisation)
     - [Pourquoi une vanne peut être difficile à réguler](#pourquoi-une-vanne-peut-être-difficile-à-réguler)
     - [Ce que fait la linéarisation](#ce-que-fait-la-linéarisation)
@@ -126,6 +131,51 @@ Pour ajouter SmartPI à un thermostat supplémentaire, ouvrez la configuration d
 Les paramètres disponibles sont identiques à ceux des valeurs par défaut globales, avec en plus l'option de chauffage à eau chaude (voir [Chauffage à eau chaude](#chauffage-à-eau-chaude)) et deux entités facultatives propres à ce thermostat qui suspendent l'apprentissage (voir [Suspendre l'apprentissage](#suspendre-lapprentissage)). Tout paramètre défini ici remplace la valeur globale correspondante pour ce thermostat uniquement.
 
 Une entrée SmartPI désactivée est ignorée. Un thermostat dont l'entrée dédiée est désactivée utilise l'entrée de valeurs par défaut activée, ou les valeurs intégrées s'il n'en existe pas, et les thermostats qui dépendent d'une entrée sont rechargés lorsqu'elle est désactivée ou supprimée. Si l'entrée de valeurs par défaut a été supprimée, elle est recréée lorsque vous réajoutez l'intégration SmartPI.
+
+## Tableau de bord VTherm
+
+Le tableau de bord VTherm (intégration `vtherm_dashboard`, version 0.3 ou ultérieure) est un compagnon facultatif. Lorsqu'il est installé, SmartPI y ajoute ses écrans automatiquement, sans réglage. Si le tableau de bord est installé après SmartPI, redémarrez Home Assistant. Sans lui, rien ne change.
+
+### Les deux widgets d'un thermostat SmartPI
+
+La vue d'un thermostat SmartPI affiche deux widgets, juste après les alertes.
+
+**Widget SmartPI.** Il dit où en est l'apprentissage et ce que SmartPI fait.
+
+- **Les trois étapes.** *Découverte* : SmartPI observe comment la pièce réagit. *Apprentissage* : SmartPI régule et affine son modèle de la pièce à chaque mesure valable. *Maîtrisé* : le modèle est fiable, SmartPI le surveille et l'ajuste si la pièce change. *Maîtrisé, à confirmer* : le modèle est complet, SmartPI attend encore quelques mesures concordantes pour le confirmer.
+- **Progression.** Une barre suit l'étape en cours. Pendant les impulsions de mesure de la découverte, le widget indique le nombre d'impulsions faites à la place.
+- **En ce moment.** Ce que fait le chauffage : thermostat éteint, chauffe en tout-ou-rien (découverte), impulsion de mesure, calibration en cours, puissance maximale pour rejoindre la consigne, chauffe coupée parce que la pièce dépasse la consigne, à la consigne (maintien), ou rejoint la consigne.
+- **Ce que SmartPI attend.** Ce bloc n'apparaît que lorsque l'apprentissage attend quelque chose. Il donne la cause en mots simples et ce qu'il faut faire, par exemple : *Température extérieure absente* (vérifiez le capteur extérieur du thermostat), *Un temps plus froid* (l'écart entre l'intérieur et l'extérieur est trop faible : les mesures reprendront par temps plus froid), *Une nuit ou un temps couvert* (le soleil fausse les mesures), *Des changements de consigne* (la pièce reste à la consigne : SmartPI apprend surtout lors des montées et baisses de consigne programmées), *Perturbation signalée* ou *Chauffage indisponible* (l'entité configurée est active, voir [Suspendre l'apprentissage](#suspendre-lapprentissage)). Les codes sont décrits dans la [synthèse des diagnostics](diagnostics.md#synthèse).
+- **Reprendre l'apprentissage.** Lorsque l'apprentissage a été mis en pause par le service, le bloc affiche *Apprentissage en pause* et un bouton **Reprendre l'apprentissage**. Le widget n'a pas de bouton de pause.
+
+Tant que les diagnostics sont indisponibles, le widget l'indique au lieu d'afficher des valeurs vides.
+
+**Widget Chauffe.** Il montre la puissance de chauffe appliquée, l'écart à la consigne (température de la pièce moins consigne) et un bilan des dernières 24 heures en deux chiffres :
+
+- **Écart habituel** : l'écart typique entre la pièce et la consigne (médiane de l'écart absolu, pondérée par la durée) ;
+- **Plus grand dépassement** : le plus haut dépassement de la consigne ; en refroidissement, le plus grand passage sous la consigne. *aucun* s'il n'y a pas eu de dépassement.
+
+Les deux chiffres sont calculés hors changements de consigne : une période commence à un changement de consigne et dure jusqu'à ce que la pièce atteigne la nouvelle consigne, donc une montée programmée ne fausse pas le bilan. Le thermostat éteint, la découverte et la calibration sont aussi exclus. Avec moins d'une heure de temps retenu, le widget affiche *Pas encore assez de temps stabilisé* ; pendant la découverte, *Bilan disponible après la découverte*.
+
+### Réglages SmartPI d'un thermostat
+
+Le menu d'un thermostat SmartPI contient une section **SmartPI** (groupe des paramètres). Elle reprend les paramètres de la configuration, par blocs : *Essentiel* (bande morte, démarrage de l'apprentissage) et *Réglages avancés* (repliés) ; avec des réglages propres, s'ajoutent *Suspendre l'apprentissage quand…* (entités de perturbation et de chauffage indisponible), *Vanne* (pour un thermostat à vanne) et *Chauffage à eau chaude*. Les explications de chaque champ sont celles de la configuration de l'intégration.
+
+- **Réglages par défaut ou propres.** Un bandeau indique si le thermostat utilise les réglages SmartPI par défaut (champs en lecture seule) ou ses propres réglages. **Personnaliser ce thermostat** crée des réglages propres, copiés des valeurs en vigueur : la régulation ne change pas. **Revenir aux réglages par défaut** supprime ces réglages propres après confirmation ; les valeurs par défaut peuvent être différentes. Ces deux boutons agissent immédiatement.
+- **Enregistrer.** Les modifications restent un brouillon jusqu'à **Enregistrer** (ou **Annuler** pour les abandonner). Elles sont vérifiées comme dans la configuration de l'intégration, puis le ou les thermostats concernés sont rechargés (quelques secondes), ce que la carte annonce avant l'enregistrement. Une valeur refusée est signalée sous son champ.
+- **Administrateur.** Seul un administrateur Home Assistant peut lire et modifier ces réglages ; les autres utilisateurs voient un message à la place.
+
+### Réglages par défaut dans la configuration générale
+
+La configuration générale du tableau de bord contient une section **SmartPI : réglages par défaut**. Elle modifie l'entrée de valeurs par défaut (voir [Installation et mise en place](#installation-et-mise-en-place)) avec les mêmes règles d'enregistrement, et indique combien de thermostats l'utilisent. Les paramètres propres à un thermostat (vanne, eau chaude, entités de suspension) n'y figurent pas.
+
+### Actions
+
+Sous les champs de la section d'un thermostat, trois actions utilisent les services de SmartPI :
+
+- **Reprendre l'apprentissage**, visible seulement lorsque l'apprentissage est en pause ;
+- **Lancer une calibration** (voir [Calibration](#calibration)), après confirmation : SmartPI fait des impulsions de mesure et la température de la pièce peut bouger un peu ;
+- **Réinitialiser l'apprentissage…**, après confirmation : tout ce que SmartPI a appris sur la pièce est effacé et l'apprentissage reprend depuis le début. Cette action est irréversible.
 
 ## Vannes de radiateur et linéarisation
 

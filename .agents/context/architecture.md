@@ -28,7 +28,7 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 | File | Role |
 |---|---|
 | `__init__.py` | `async_setup`: registers the factory with `VThermAPI` (`_register_factory`, kept alive by `_keep_factory_registered`), registers services (`_register_services`), reloads affected VTherms on options change; setup/unload/remove of entries |
-| `config_flow.py` | `SmartPIConfigFlow` / `SmartPIOptionsFlow`: global defaults entry and per-thermostat entries; schema builders (`build_main_options_schema`, `build_valve_curve_schema`), valve linearization validation |
+| `config_flow.py` | `SmartPIConfigFlow` / `SmartPIOptionsFlow`: global defaults entry and per-thermostat entries; schema builders (`build_main_options_schema`, `build_valve_curve_schema`) whose number bounds and valve validation come from `smartpi/config_fields.py`; step `dashboard` creates a thermostat entry for the dashboard |
 | `const.py` | Domain, `CONF_*` keys, `DEFAULT_*` values, `DEFAULT_*` option dict, service names, dispatcher signals |
 | `factory.py` | `SmartPIHandlerFactory` (VT plugin factory); builds `SmartPIHandler` |
 | `handler.py` | `SmartPIHandler`: VT runtime bridge. Merges config (`_resolve_effective_config`), builds `SmartPI` (`init_algorithm`), loads/saves state, drives `control_heating`, scheduler hooks (`on_scheduler_ready`, receipts), learning-job exclusions, diagnostics publication, `service_*` methods |
@@ -104,6 +104,8 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 - `diagnostics.py`: `build_published_diagnostics`: live tree, one `_build_*` per section.
 - `diagnostic_history.py`: `build_diagnostic_attributes` / `build_history_diagnostics`: HA attribute envelope.
 - `diagnostic_summary.py`: `build_summary`, the plain `live.summary` block, a pure function of the published tree.
+- `config_fields.py`: `FIELDS` table of the entry settings and `validate_patch`, shared by the config flow and the dashboard.
+- `dashboard.py` / `dashboard_api.py`: VTherm dashboard UI plugin declaration (static path, `register_ui_plugin`) and the admin WebSocket commands `vtherm_smartpi/config/get|save|scope`. The UI sources are in `ui/` (TypeScript, Lit, Vite); the built module `www/vtherm-smartpi.js` is committed and checked by the `Dashboard UI` workflow.
 
 **VT glue / misc**
 - `device_link.py`: device-registry helpers for config entries.
@@ -154,7 +156,7 @@ Support files:
 | Add a published diagnostic field | builder in `smartpi/diagnostics.py` (`_build_*`); regenerate `tests/fixtures/published_diagnostics_paths.json`; document in `documentation/{en,fr}/diagnostics.md` and `cards/` if shown; keep user-facing values plain (see `room_model/public.py`) |
 | Change what the sensor attributes contain | `smartpi/diagnostic_history.py`, `sensor.py`, `test_diagnostic_history.py`, `test_sensor.py` |
 | Add or change an assistant (LLM) tool | `llm/tools.py` (class and schema), logic in a small `llm/` module, registration in `llm/__init__.py::async_get_tools`, prompt fragment there; `test_llm_tools.py`; docs section "Assistant tools (LLM)" in `documentation/{en,fr}/vtherm_smartpi.md`. A new recorded `history` series is picked up by `get_history` by itself (`llm/history.py::HISTORY_PATHS`); presets and `explain.py` read named series |
-| Add a config option | key and default in `const.py`; form field in `config_flow.py`; read in `handler.py::_resolve_effective_config` / `init_algorithm`, pass to `SmartPI`; labels in `translations/en.json` and `fr.json`; docs `documentation/{en,fr}/vtherm_smartpi.md`; tests `test_config_flow.py`, `test_handler_effective_config.py` |
+| Add a config option | key and default in `const.py`; field in `smartpi/config_fields.py::FIELDS` (bounds, section, scope); form field in `config_flow.py`; read in `handler.py::_resolve_effective_config` / `init_algorithm`, pass to `SmartPI`; labels in `translations/en.json` and `fr.json`; docs `documentation/{en,fr}/vtherm_smartpi.md`; tests `test_config_flow.py`, `test_handler_effective_config.py` |
 | Change a gain rule | `smartpi/gains.py` (and constants in `smartpi/const.py`); tests `test_smartpi_gain_transfer.py` |
 | Change learning acceptance / governance | `smartpi/learning_window.py`, `smartpi/governance.py` (matrix in `smartpi/const.py`) |
 | Change a/b estimation | `smartpi/ab_estimator.py`, `ab_window_balance.py`, `ab_aggregator.py` |

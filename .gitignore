@@ -7,3 +7,6 @@ dev_tests/
 tools/
 .agents/.local-blocklist
 .agents/local/
+
+# SmartPI dashboard module sources: installed dependencies
+ui/node_modules/

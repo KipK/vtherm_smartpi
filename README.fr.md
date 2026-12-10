@@ -34,6 +34,7 @@ SmartPI est un algorithme de contrôle thermique avancé basé sur un modèle de
 - **Linéarisation de courbe de vanne** : Traduit la demande SmartPI en position de vanne adaptée au comportement non linéaire des vannes thermostatiques (TRV)
 - **Chauffage à eau chaude** : Pour des radiateurs ou un plancher chauffant à eau chaude, régule en puissance à une température d'eau de référence : avec une sonde de température d'eau dès que la température de l'eau de départ varie (loi d'eau, ou chaudière ou ballon dont l'eau peut baisser), sans sonde pour une loi d'eau seulement (Home Assistant 2026.11 ou plus récent)
 - **Diagnostics détaillés** : Publie l'état de l'apprentissage, l'état du modèle et les données de régulation — consultable via une carte Markdown Home Assistant dédiée ou le panel de régulation [Equinox](https://github.com/KipK/equinox)
+- **Tableau de bord VTherm** : Lorsque le [tableau de bord VTherm](https://github.com/bontiv/vtherm_dashboard) facultatif (0.3 ou supérieur) est installé, SmartPI y ajoute un widget d'état de l'apprentissage, un bilan de chauffe sur 24 heures ainsi que ses réglages et ses actions, sans configuration (voir [Tableau de bord VTherm](documentation/fr/vtherm_smartpi.md#tableau-de-bord-vtherm))
 - **Outils de l'assistant** : Outils en lecture seule pour l'API LLM de Home Assistant (Assist, serveur MCP) pour lire la régulation et l'historique d'un thermostat, expliquer pourquoi sa commande a bougé et lister ce qui retient l'apprentissage
 
 ## 🔗 Intégration avec Versatile Thermostat

@@ -7,6 +7,11 @@
     - [Adding the SmartPI integration](#adding-the-smartpi-integration)
     - [Selecting SmartPI in Versatile Thermostat](#selecting-smartpi-in-versatile-thermostat)
       - [Per-thermostat configuration](#per-thermostat-configuration)
+  - [VTherm dashboard](#vtherm-dashboard)
+    - [The two widgets of a SmartPI thermostat](#the-two-widgets-of-a-smartpi-thermostat)
+    - [SmartPI settings of a thermostat](#smartpi-settings-of-a-thermostat)
+    - [Defaults in the general configuration](#defaults-in-the-general-configuration)
+    - [Actions](#actions)
   - [Radiator valves and curve linearization](#radiator-valves-and-curve-linearization)
     - [Why a valve can be hard to regulate](#why-a-valve-can-be-hard-to-regulate)
     - [What linearization does](#what-linearization-does)
@@ -126,6 +131,51 @@ To add SmartPI to an additional thermostat, open the SmartPI integration configu
 The parameters available are the same as for global defaults, plus the hot-water heating option (see [Hot-water heating](#hot-water-heating)) and two optional entities of that thermostat that pause the learning (see [Pausing the learning](#pausing-the-learning)). Any parameter set here overrides the corresponding global default for the selected thermostat only.
 
 A disabled SmartPI entry is ignored. A thermostat whose dedicated entry is disabled uses the enabled defaults entry, or the built-in defaults when there is none, and the thermostats depending on an entry are reloaded when it is disabled or removed. If the defaults entry has been deleted, it is recreated when you add the SmartPI integration again.
+
+## VTherm dashboard
+
+The VTherm dashboard (integration `vtherm_dashboard`, version 0.3 or later) is an optional companion. When it is installed, SmartPI adds its screens to it automatically, with no setting. If the dashboard is installed after SmartPI, restart Home Assistant. Without it, nothing changes.
+
+### The two widgets of a SmartPI thermostat
+
+The view of a SmartPI thermostat shows two widgets, right after the alerts.
+
+**SmartPI widget.** It says where the learning stands and what SmartPI is doing.
+
+- **The three steps.** *Discovery*: SmartPI observes how the room responds. *Learning*: SmartPI regulates and refines its model of the room with each valid measurement. *Mastered*: the model is reliable, SmartPI monitors it and adjusts it if the room changes. *Mastered, to confirm*: the model is complete, SmartPI still waits for a few consistent measurements to confirm it.
+- **Progress.** A bar follows the current step. During the measurement pulses of the discovery, the widget shows the number of pulses done instead.
+- **Right now.** What the heating is doing: thermostat off, on/off heating (discovery), measurement pulse, calibration in progress, full power to reach the setpoint, heating cut because the room is above the setpoint, at the setpoint (holding), or moving toward the setpoint.
+- **What SmartPI is waiting for.** This block appears only when the learning is waiting for something. It gives the cause in plain words and what to do, for example: *No outdoor temperature* (check the outdoor sensor of the thermostat), *Colder weather* (the indoor-outdoor difference is too small: measurements resume in colder weather), *A night or a cloudy period* (sunshine distorts the measurements), *Setpoint changes* (the room stays at the setpoint: SmartPI learns mostly when the setpoint goes up or down on a schedule), *Disturbance reported* or *Heating unavailable* (the configured entity is on, see [Pausing the learning](#pausing-the-learning)). The codes are described in the [diagnostics summary](diagnostics.md#summary).
+- **Resume the learning.** When the learning was paused by the service, the block shows *Learning paused* and a **Resume learning** button. The widget has no pause button.
+
+While the diagnostics are unavailable, the widget says so instead of showing empty values.
+
+**Heating widget.** It shows the applied heating power, the deviation from the setpoint (room temperature minus setpoint) and a summary of the last 24 hours in two figures:
+
+- **Typical deviation**: the usual gap between the room and the setpoint (time-weighted median of the absolute deviation);
+- **Largest overshoot**: the highest excess over the setpoint; in cooling, the largest drop below the setpoint. *none* when there was no overshoot.
+
+Both figures are computed outside setpoint changes: a period starts at a setpoint change and lasts until the room reaches the new setpoint, so a scheduled rise does not distort the summary. Time with the thermostat off, in discovery or in calibration is also excluded. With less than one hour of kept time, the widget shows *Not enough settled time yet*; during the discovery, *Summary available after the discovery*.
+
+### SmartPI settings of a thermostat
+
+The menu of a SmartPI thermostat contains a **SmartPI** section (settings group). It carries the settings of the configuration, in blocks: *Essentials* (deadband, learning start) and *Advanced settings* (collapsed); with its own settings, *Suspend the learning when…* (disturbance and heating unavailable entities), *Valve* (for a valve thermostat) and *Hot-water heating* are added. The help text of each field is the one of the integration configuration.
+
+- **Defaults or own settings.** A banner says whether the thermostat uses the SmartPI defaults (read-only fields) or its own settings. **Customize this thermostat** creates its own settings, copied from the values in force: the regulation does not change. **Use the defaults** deletes these own settings after a confirmation; the defaults may differ. Both buttons act immediately.
+- **Saving.** Changes stay a draft until **Save** (or **Discard** to drop them). They are validated as in the integration configuration, then the thermostat or thermostats concerned are reloaded (a few seconds), which the card announces before saving. A refused value is shown under its field.
+- **Administrator.** Only a Home Assistant administrator can read and change these settings; other users see a message instead.
+
+### Defaults in the general configuration
+
+The general configuration of the dashboard contains a **SmartPI defaults** section. It edits the defaults entry (see [Setup](#setup)) with the same saving rules, and shows how many thermostats use it. The settings specific to a thermostat (valve, hot water, suspension entities) are not part of it.
+
+### Actions
+
+Under the fields of a thermostat section, three actions use the SmartPI services:
+
+- **Resume the learning**, shown only while the learning is paused;
+- **Start a calibration** (see [Calibration](#calibration)), after a confirmation: SmartPI runs measurement pulses and the room temperature may move a little;
+- **Reset the learning…**, after a confirmation: everything SmartPI learned about the room is erased and the learning starts again from the beginning. This cannot be undone.
 
 ## Radiator valves and curve linearization
 
