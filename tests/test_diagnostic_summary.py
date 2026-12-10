@@ -101,6 +101,19 @@ def test_missing_outdoor_temperature_is_named():
     assert build_summary(_tree(temperature__outdoor=None))["waiting_for"] == "outdoor temperature"
 
 
+@pytest.mark.parametrize("integral_mode", ["I:FREEZE(hvac_off)", "I:FREEZE(missing_sensor)"])
+def test_an_idle_thermostat_does_not_report_its_empty_temperatures(integral_mode):
+    """Off or without room temperature, nothing is computed: the empty outdoor reading is no cause."""
+    tree = _tree(temperature__integral_mode=integral_mode, temperature__outdoor=None)
+    assert build_summary(tree)["waiting_for"] is None
+
+
+def test_an_off_thermostat_still_reports_an_explicit_block():
+    tree = _tree(temperature__integral_mode="I:FREEZE(hvac_off)", temperature__outdoor=None,
+                 learning__block_reason="disturbance")
+    assert build_summary(tree)["waiting_for"] == "disturbance"
+
+
 def test_discovery_without_response_model_names_its_last_reason():
     tree = _tree(learning__stage="measurement pulses")
     tree["analysis"]["learning"]["response_model"] = {"events": 0, "last_reason": "fit too far from the room temperature"}
