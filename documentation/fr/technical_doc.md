@@ -343,7 +343,8 @@ Un détecteur unique (`measure_event.py`, `MeasureEventDetector`, détenu par la
 d'apprentissage) surveille la puissance appliquée à l'émetteur et la température de la pièce, en
 chauffage et en refroidissement. Un événement est un repos, une phase de puissance supérieure à
 1 % et une coupure, puis la recherche du pic de température. Les chauffes séparées de moins de
-`EVENT_PHASE_MIN_OFF_S` (10 minutes) appartiennent à la même phase. Un repos plus court que
+`EVENT_PHASE_MIN_OFF_S` (10 minutes) appartiennent à la même phase, sauf l'étape de chauffe
+d'une impulsion, qui ouvre toujours sa propre phase. Un repos plus court que
 `EVENT_MIN_REST_S = 1800 s` avant la phase marque l'événement comme tel (les événements de la
 régulation ne sont alors pas lus). Une référence, la droite des moindres carrés des échantillons
 de température sur la fin du repos (au plus `EVENT_BASELINE_SPAN_S = 3600 s`, au moins 4
@@ -354,7 +355,9 @@ le pic, confirmé lorsqu'une tranche fermée se trouve au moins `EVENT_PEAK_CONF
 après elle ; la recherche est abandonnée lorsque la chauffe reprend alors que la meilleure tranche
 est la dernière à contenir des échantillons, ou après `EVENT_PEAK_MAX_S = 4 h`. Chaque événement
 porte la source qui commandait au début de sa phase : impulsion de mesure, hystérésis du
-bootstrap, impulsion d'une calibration ou régulation. Le lecteur ci-dessous lit ceux du bootstrap
+bootstrap, impulsion d'une calibration ou régulation. Une impulsion n'est la source que pendant
+son étape de chauffe : la puissance vue pendant son repos (la fin de la commande qui la précède)
+relève de la régulation. Le lecteur ci-dessous lit ceux du bootstrap
 et des impulsions ; le lecteur du modèle de réponse les lit tous (3.7, Modèle de réponse). La
 phase de chauffe en cours, ou le repos qui la précède, est sauvegardée (`lw_state.event_restart`),
 reprise après un redémarrage ponté et abandonnée sinon.

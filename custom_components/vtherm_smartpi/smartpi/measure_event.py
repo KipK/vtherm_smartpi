@@ -2,8 +2,10 @@
 
 The detector watches the power applied to the emitter and the room temperature samples of the dead-time estimator.
 An event is a rest, then a phase of power above ``_POWER_ON``, then a cut. Cuts shorter than
-``EVENT_PHASE_MIN_OFF_S`` belong to the same phase. After the cut the peak of the temperature is
-searched with ``peak_search.PeakSearch`` (a maximum in HEAT, a minimum in COOL). While the phase runs the
+``EVENT_PHASE_MIN_OFF_S`` belong to the same phase, unless the heating that follows the cut is driven by a pulse
+(source ``pulse`` or ``calibration``) and the phase is not: the heating step of a pulse always starts its own phase.
+After the cut the peak of the temperature is searched with ``peak_search.PeakSearch`` (a maximum in HEAT, a minimum in
+COOL). While the phase runs the
 detector accumulates what its consumers need: the baseline fitted over the rest, the area between the temperature
 and that baseline, the temperature at the cut and the energy applied.
 
@@ -16,10 +18,10 @@ Each observation returns the events that closed or were dropped during it:
 
 Every event carries the ``mode`` it was observed in, the ``context`` given at the start of its phase (the learning
 phase of the caller) and a ``source`` read from a callable of the owner at the start of the phase: ``pulse``
-(a measurement pulse of the start drives the command), ``bootstrap`` (the hysteresis drives it), ``calibration`` (a
-pulse of a calibration drives it) or ``regulation``, and a ``requested`` flag read the same way (True when the pulse
-driving the phase was asked for by the user: a requested calibration or the pulse the service starts in the learning
-stage). The detector does not use them; each consumer picks the events it reads.
+(the heating step of a measurement pulse of the start drives the command), ``bootstrap`` (the hysteresis drives it),
+``calibration`` (the heating step of a pulse of a calibration drives it) or ``regulation``, and a ``requested`` flag
+read the same way (True when the pulse driving the phase was asked for by the user: a requested calibration or the
+pulse the service starts in the learning stage). The detector does not use them; each consumer picks the events it reads.
 
 The phase in progress is saved with the rest it follows and resumed after a restart that the restart bridge
 bridges (``resolve_restart``).
@@ -543,7 +545,7 @@ class MeasureEventDetector:
         self._phase = {
             "stage": _HEATING,
             "context": context,
-            "source": self.source() if self.source is not None else SOURCE_REGULATION,
+            "source": self._source_now(),
             "requested": bool(self.requested()) if self.requested is not None else False,
             "reason": reason,
             "t_start": t_start,
@@ -589,7 +591,7 @@ class MeasureEventDetector:
     ) -> None:
         t_cut = phase["t_cut"]
         search = phase["search"]
-        if on and t_step - t_cut < EVENT_PHASE_MIN_OFF_S:
+        if on and t_step - t_cut < EVENT_PHASE_MIN_OFF_S and not self._pulse_takes_over(phase):
             # The cut was short: the same heating phase continues.
             phase["stage"] = _HEATING
             for key in ("t_cut", "area_cut", "cut_temp", "search"):
@@ -605,6 +607,14 @@ class MeasureEventDetector:
             self._end_phase(phase, search.cut_short(phase["area"]), "still rising at the next heating", events)
         elif search.expired(now):
             self._end_phase(phase, PEAK_NONE, "no peak within the wait", events)
+
+    def _source_now(self) -> str:
+        return self.source() if self.source is not None else SOURCE_REGULATION
+
+    def _pulse_takes_over(self, phase: dict) -> bool:
+        """True when the heating after a cut is the heating step of a pulse that did not drive the phase."""
+        source = self._source_now()
+        return source != phase["source"] and source in (SOURCE_PULSE, SOURCE_CALIBRATION)
 
     @staticmethod
     def _temperature_at(history: Iterable[Tuple[float, float]], t_cut: float) -> float | None:

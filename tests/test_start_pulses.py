@@ -24,7 +24,7 @@ from custom_components.vtherm_smartpi.smartpi.calibration import (
     REQUEST_PULSE_STARTED,
     RESULT_AGREED,
 )
-from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SOURCE_PULSE
+from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SOURCE_PULSE, SOURCE_REGULATION
 from custom_components.vtherm_smartpi.smartpi.measure_pulse import (
     PULSE_EXTRA_GAP_S,
     PULSE_MAX_COUNT,
@@ -37,6 +37,7 @@ from custom_components.vtherm_smartpi.smartpi.measure_pulse import (
 )
 
 from .test_pulse_timing import DAY_S, NIGHT, NOON, POSITION, H, _auto, _prime
+from .test_smartpi_measure_event import _Rig
 from .test_smartpi_calibration import TARGET, _calibration, _learned, clock  # noqa: F401
 
 KEPT = {"mode": "heat", "a_per_min": 0.08, "lag_s": 300.0, "b_per_min": 0.0004, "pulses": [1, 2], "at_s": 0.0}
@@ -347,10 +348,38 @@ def test_the_service_in_the_learning_stage_of_the_direct_start_starts_a_pulse_wi
     _look(algo, 1030.0, temp=over)
     assert start.pulse.active and not start.pulse.for_calibration and not start.pulse.forced
     assert start.pulse.count_for("heat") == 2            # it counts as a pulse of the learning stage
-    assert start.event_source() == SOURCE_PULSE          # its event is read with the start readings
+    assert start.event_source() == SOURCE_REGULATION    # its rest drives no event
+    start.pulse._enter_heat(1040.0, "test", TARGET)
+    assert start.event_source() == SOURCE_PULSE          # its heating step's event is read with the start readings
     assert start.event_requested() is True               # asked for by the user: read by the response model in daylight
     assert algo.get_published_diagnostics()["learning"]["start"]["pulses_done"] == 2
     assert algo.get_published_diagnostics()["calibration"]["state"] == "idle"
+
+
+@pytest.mark.parametrize("rest_min", [5, 50])
+def test_power_left_in_the_rest_of_a_pulse_opens_no_reading_and_its_heating_step_opens_one(clock, rest_min):
+    """The tail of the command before a pulse, seen in its rest, is no event of the pulse: its heating step alone gives
+    the pulse's reading, from that step, whether the rest after the tail is shorter or longer than a cut that ends a
+    phase."""
+    algo = _direct()
+    start = algo._start
+    rig = _Rig()
+    rig.detector = algo.learn_win.events
+    _look(algo, rig.now)
+    assert start.pulse.active and start.pulse.state == "rest"
+    rig.run(0.05, 1)                        # the tail of the previous command, with no rest seen before it
+    rig.run(0.0, rest_min)
+    heat_start = rig.now
+    start.pulse._enter_heat(heat_start, "test", TARGET)
+    rig.run(1.0, 40)
+    start.pulse.interrupt(rig.now, "test")
+    rig.run(0.0, 300)
+    closed = [e for e in rig.events if e.closed]
+    assert [e.source for e in closed] == ["regulation", "pulse"]
+    assert closed[0].reason == "rest before heating too short"
+    assert closed[1].phase["t_start"] == heat_start
+    readings = start.reading._readings
+    assert len(readings) == 1 and readings[0]["heat_start_s"] == heat_start
 
 
 def test_a_request_while_a_pulse_runs_or_is_awaited_is_ignored_and_the_other_refusals_stand(clock):

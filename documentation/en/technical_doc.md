@@ -396,7 +396,8 @@ One detector (`measure_event.py`, `MeasureEventDetector`, owned by the learning
 window) watches the power applied to the emitter and the room temperature, in
 heating and in cooling. An event is a rest, a phase of power above 1 % and a cut,
 then the search of the temperature peak. Heating runs separated by less than
-`EVENT_PHASE_MIN_OFF_S` (10 minutes) belong to the same phase. A rest shorter
+`EVENT_PHASE_MIN_OFF_S` (10 minutes) belong to the same phase, except the heating
+step of a pulse, which always starts its own phase. A rest shorter
 than `EVENT_MIN_REST_S = 1800 s` before the phase marks the event as such (the
 regulation events are then not read). A baseline, the least-squares line of the
 temperature samples over the rest tail (at most `EVENT_BASELINE_SPAN_S = 3600 s`,
@@ -408,7 +409,8 @@ at least `EVENT_PEAK_CONFIRM_S = 1800 s` after it; the search is abandoned when
 the heating restarts while the best bin is the last one holding samples, or after
 `EVENT_PEAK_MAX_S = 4 h`. Each event carries the source that drove the command
 when its phase began: measurement pulse, bootstrap hysteresis, pulse of a
-calibration or regulation. The reader below reads those of the bootstrap and of
+calibration or regulation. A pulse is the source during its heating step only:
+power seen during its rest (the tail of the command before it) is regulation. The reader below reads those of the bootstrap and of
 the pulses; the reader of the response model reads all of them (3.7, Response model). The heating
 phase in progress, or the rest before it, is saved (`lw_state.event_restart`),
 resumed after a bridged restart and dropped otherwise.

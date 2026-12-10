@@ -26,6 +26,10 @@ All notable changes to this project will be documented in this file.
 
 - The guard kick re-arms with the same margin as the guard cut: at least 1.5 observed sensor steps above its threshold (0.05 °C minimum). With a 0.1 °C sensor whose reading flickers between two levels around the kick threshold, each drop to the lower level no longer restarts the PWM cycle. Precise sensors (0.01 °C) keep the 0.05 °C margin: their behaviour is unchanged.
 
+### Learning
+
+- Direct start: power left from the command before a measurement pulse, seen during the pulse's rest, no longer opens a reading of its own. Such a short burst gave an absurd heating rate that disagreed with the real reading of the pulse, so no starting values were kept and the measurement pulses went on. The heating step of a pulse always starts its own measurement event.
+
 ### Diagnostics sensor
 
 - Adding settings of its own to a thermostat that used the SmartPI defaults, while Home Assistant runs, no longer leaves its diagnostics sensor unavailable with a "does not generate unique IDs" error: the defaults entry hands the sensor over to the thermostat entry.

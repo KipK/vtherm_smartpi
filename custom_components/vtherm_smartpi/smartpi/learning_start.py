@@ -223,9 +223,13 @@ class LearningStart:
         return self.pulse.active or self._owner.command_is_hysteresis
 
     def event_source(self) -> str:
-        """What drives the command at the start of a measurement event (read by the event detector)."""
+        """What drives the command at the start of a measurement event (read by the event detector). A pulse drives it
+        during its heating step only: power seen in its rest step (the tail of the command before the pulse) is not the
+        pulse's heating."""
         owner = self._owner
         if self.pulse.active:
+            if self.pulse.state != STATE_HEAT:
+                return SOURCE_REGULATION
             return SOURCE_CALIBRATION if self.pulse.for_calibration else SOURCE_PULSE
         if owner.command_is_hysteresis:
             return SOURCE_BOOTSTRAP
