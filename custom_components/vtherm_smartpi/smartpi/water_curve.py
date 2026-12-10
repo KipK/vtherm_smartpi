@@ -26,9 +26,12 @@ Modes (set by the configuration):
   period, so short on times are sampled in their second half), then filtered by a first-order filter.
   One ``phi`` is used per commit: a switch adopts a new value at the calculation that opens a new cycle and holds it
   over that cycle, so the command of the cycle and its conversion back to power use the same value; a valve adopts a
-  new value per calculation when it moves by more than the deadband (the first value is adopted at once). While the value is missing the last ``phi`` is held and the learning is
-  blocked (smartpi/learning_block.py), as long as no first value was sampled the division is inactive and only the
-  learning of ``a`` is skipped.
+  new value per calculation when it moves by more than the deadband. While the value is missing the last ``phi`` is
+  held and the learning is blocked (smartpi/learning_block.py).
+  The first ``phi`` waits for ``HEATING_SAMPLES`` heating samples taken at least ``HEATING_SAMPLE_SPACING_S`` apart
+  (one sample of the water can be standing water cooling down while the boiler is stopped); until then the division is
+  inactive and the learning of ``a`` is skipped (``b`` keeps learning). The median of the last heating samples
+  (``heating_factor``) is the factor at which the learned state changes its unit (smartpi/water_transition.py).
 - ``without sensor``: the outdoor feed-forward is off (the emitter power is unknown), the division is inactive.
 
 Thresholds that mean a share of the actuator (start of a dead-time measurement, start of a pulse, full and zero
@@ -87,6 +90,10 @@ TOO_COLD_ENTER_K = 4.0
 TOO_COLD_CLEAR_K = 5.0
 # A valve adopts a new factor when it moves by more than this share of the factor in force.
 VALVE_DEADBAND = 0.02
+# Heating samples: the factor of a water sample is kept at most once per spacing, the last ones are kept and their
+# median is the heating factor; the first factor waits for that many of them.
+HEATING_SAMPLES = 3
+HEATING_SAMPLE_SPACING_S = 3600.0
 
 # Published modes (live.water.mode), plain words.
 MODE_OFF = "off"
@@ -147,6 +154,8 @@ class WaterCurve:
         self._on_since: float | None = None
         self._on_until: float | None = None   # end of the on period (infinite for an open valve)
         self._cycle_end: float | None = None  # end of the committed cycle of a switch
+        self._heating: list[float] = []  # factors of the last heating samples, oldest first
+        self._heating_ts: float | None = None  # time of the last heating sample (not saved)
 
     # -- configuration ---------------------------------------------------------------------------------------
     def configure(self, hass: Any, config: Mapping[str, Any]) -> None:
@@ -181,8 +190,8 @@ class WaterCurve:
 
     @property
     def waiting(self) -> bool:
-        """The sensor gives a number but no factor is known yet: the first sample waits for the emitter to have been
-        commanded on for the start grace."""
+        """The sensor gives a number but no factor is known yet: the first factor waits for ``HEATING_SAMPLES`` heating
+        samples (each one taken once the emitter has been commanded on for the start grace)."""
         return self._active and self.mode == MODE_WITH_SENSOR and not self._value_missing and self._phi is None
 
     @property
@@ -267,7 +276,8 @@ class WaterCurve:
             return
         value = water_value(self._hass, self._sensor)
         self._value_missing = value is None
-        if value is not None and self._flow_valid(now):
+        sampled = value is not None and self._flow_valid(now)
+        if sampled:
             self._filter(now, value)
         if self._t_w is None or room_temp is None:
             return
@@ -280,6 +290,11 @@ class WaterCurve:
         raw = (excess / reference) ** EXPONENT if excess > 0.0 else 0.0
         self._limited = raw <= PHI_FLOOR or raw > 1.0
         self._candidate = clamp(raw, PHI_FLOOR, 1.0)
+        if sampled and (self._heating_ts is None or now - self._heating_ts >= HEATING_SAMPLE_SPACING_S):
+            self._heating = [*self._heating, self._candidate][-HEATING_SAMPLES:]
+            self._heating_ts = now
+        if self._phi is None and self.heating_factor is None:
+            return
         if valve_mode:
             adopt = self._phi is None or abs(self._candidate - self._phi) > VALVE_DEADBAND * self._phi
         else:  # a switch: at the first value and at the calculation that opens a new cycle
@@ -320,6 +335,13 @@ class WaterCurve:
         self.track(now, actuator, valve_mode, cycle_s)
         self._cycle_end = None if valve_mode else now + cycle_s
 
+    @property
+    def heating_factor(self) -> float | None:
+        """Median of the last heating samples, None while fewer than ``HEATING_SAMPLES`` were taken."""
+        if len(self._heating) < HEATING_SAMPLES:
+            return None
+        return sorted(self._heating)[len(self._heating) // 2]
+
     # -- persistence -------------------------------------------------------------------------------------------
     @property
     def last_phi(self) -> float | None:
@@ -328,11 +350,11 @@ class WaterCurve:
         return self._phi
 
     def save_state(self) -> dict:
-        """The last factor and filtered water temperature of a configuration with a sensor; empty while none was known
-        and in the other modes (a later start with a sensor then waits for a first value)."""
-        if self.mode != MODE_WITH_SENSOR or (self._phi is None and self._t_w is None):
+        """The last factor, filtered water temperature and heating samples of a configuration with a sensor; empty
+        while none was known and in the other modes (a later start with a sensor then waits for first samples)."""
+        if self.mode != MODE_WITH_SENSOR or (self._phi is None and self._t_w is None and not self._heating):
             return {}
-        return {STATE_KEY: {"phi": self._phi, "water_temperature": self._t_w}}
+        return {STATE_KEY: {"phi": self._phi, "water_temperature": self._t_w, "heating_factors": list(self._heating)}}
 
     def load_state(self, state: Mapping[str, Any] | None) -> None:
         """Restore the saved values; a state without them leaves the option as at a first start."""
@@ -344,6 +366,10 @@ class WaterCurve:
             self._phi = float(phi)
         if isinstance(t_w, (int, float)) and math.isfinite(t_w):
             self._t_w = float(t_w)
+        heating = saved.get("heating_factors")
+        if isinstance(heating, list):
+            self._heating = [float(f) for f in heating if isinstance(f, (int, float)) and not isinstance(f, bool)
+                             and math.isfinite(f) and PHI_FLOOR <= f <= 1.0][-HEATING_SAMPLES:]
 
     # -- diagnostics -------------------------------------------------------------------------------------------
     def public(self) -> dict:

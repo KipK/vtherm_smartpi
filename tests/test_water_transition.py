@@ -13,10 +13,14 @@ from custom_components.vtherm_smartpi.smartpi.ab_drift import DriftCandidate
 from custom_components.vtherm_smartpi.smartpi.ab_estimator import ABEstimator
 from custom_components.vtherm_smartpi.smartpi.restart_bridge import RestartBridge
 from custom_components.vtherm_smartpi.smartpi.room_model.manager import RoomModelManager
-from custom_components.vtherm_smartpi.smartpi.water_curve import START_GRACE_S
+from custom_components.vtherm_smartpi.smartpi.water_curve import (
+    HEATING_SAMPLE_SPACING_S,
+    HEATING_SAMPLES,
+    START_GRACE_S,
+)
 
 from .test_smartpi_calibration import TARGET, T_EXT, _learned, _Room, clock  # noqa: F401
-from .test_water_curve import CYCLE_S, SENSOR, _States, _config
+from .test_water_curve import CYCLE_S, SENSOR, _States, _config, _phi
 
 HEAT = str(VThermHvacMode_HEAT)
 A0 = 0.05
@@ -88,30 +92,62 @@ def _tick(algo, clock, target=TARGET + 1.0, temp=TARGET - 1.0):  # noqa: F811
     algo.calculate(target_temp=target, current_temp=temp, ext_current_temp=T_EXT, hvac_mode=VThermHvacMode_HEAT)
 
 
+def _heating_sample(algo, states, clock, value: str) -> None:  # noqa: F811
+    """A heating-sample spacing later, the emitter is commanded on for the start grace and a calculation reads the
+    water at ``value``."""
+    clock.advance(HEATING_SAMPLE_SPACING_S)
+    states.values[SENSOR] = value
+    algo.water.commit(clock.mono, 1.0, True, CYCLE_S)
+    clock.advance(START_GRACE_S + 1.0)
+    _tick(algo, clock)
+
+
+def _heating_samples_but_one(algo, value: float, now: float) -> None:
+    """All the heating samples but the last one, at the water temperature ``value``, taken a spacing before ``now``."""
+    algo.water._heating = [_phi(value)] * (HEATING_SAMPLES - 1)
+    algo.water._heating_ts = now - HEATING_SAMPLE_SPACING_S
+
+
 # -- activation ------------------------------------------------------------------------------------------------
-def test_the_activation_waits_for_the_first_factor_and_converts_once(clock):  # noqa: F811
+def test_the_activation_waits_for_the_heating_samples_and_converts_once_at_their_median(clock):  # noqa: F811
+    """The option is set on while the boiler is stopped: the first sample reads standing water cooling down. The
+    learned state is converted at the median of the heating samples, not at that first reading."""
     source = _learned()
     _teach(source)
     state = source.save_state()
     assert "water_unit" not in state                       # saved in actuator units: no marker
     algo, states = _loaded(state, _config(), sensor=None)
-    calls: list[float] = []
+    calls: list[tuple[float, float]] = []
     original = algo.water_transition._convert
-    algo.water_transition._convert = lambda *a, **k: (calls.append(a[1]), original(*a, **k))[1]
+    algo.water_transition._convert = lambda *a, **k: (calls.append((a[1], a[2])), original(*a, **k))[1]
     for _ in range(3):
         _tick(algo, clock)
     assert calls == [] and not algo.water_transition.power_unit and algo.est.a == pytest.approx(A0)
-    states.values[SENSOR] = "60.0"
-    algo.water.commit(clock.mono, 1.0, True, CYCLE_S)
-    clock.advance(START_GRACE_S + 1.0)
-    _tick(algo, clock)
+    _heating_sample(algo, states, clock, "30.0")         # standing water
+    for _ in range(HEATING_SAMPLES - 2):
+        _heating_sample(algo, states, clock, "60.0")
+    assert calls == [] and not algo.water.dividing and algo.est.a == pytest.approx(A0)
+    _heating_sample(algo, states, clock, "60.0")
     assert algo.water.dividing and len(calls) == 1 and algo.water_transition.power_unit
-    assert calls[0] == pytest.approx(algo.water.phi)
-    assert algo.est.a == pytest.approx(A0 / calls[0], rel=1e-3)
+    learned, command = calls[0]
+    standing, heating = algo.water._heating[0], algo.water._heating[-1]   # the samples at 30 and 60 C
+    assert learned == pytest.approx(heating, rel=1e-3) and learned > 1.3 * standing
+    assert command == algo.water.phi
+    assert algo.est.a == pytest.approx(A0 / learned, rel=1e-3)
     for _ in range(3):
         _tick(algo, clock)
     assert len(calls) == 1
     assert algo.save_state()["water_unit"] == {"power_unit": True, "holding_power_off": False}
+
+
+def test_the_activation_converts_what_was_learned_at_the_heating_factor_and_the_command_at_the_factor_in_force():
+    algo = _learned()
+    _teach(algo, integral=0.3)
+    algo.water.configure(SimpleNamespace(states=_States()), _config())
+    algo.water._heating, algo.water._phi, algo.water._active = [0.4, 0.5, 0.45], 0.25, True
+    algo.water_transition.activate(algo)
+    assert algo.est.a == pytest.approx(A0 / 0.45)
+    assert algo.ctl.integral == pytest.approx(0.3 * 0.25)
 
 
 def test_the_activation_keeps_the_command_continuous(clock):  # noqa: F811
@@ -124,6 +160,7 @@ def test_the_activation_keeps_the_command_continuous(clock):  # noqa: F811
     room.run(3)                                          # no value yet: the command is in actuator units
     before = algo.on_percent
     states.values[SENSOR] = "60.0"
+    _heating_samples_but_one(algo, 60.0, clock.mono)
     algo.water.commit(clock.mono, 1.0, True, CYCLE_S)
     clock.advance(START_GRACE_S + 1.0)
     room.tick()
@@ -192,6 +229,16 @@ def test_with_off_with_keeps_a_b_and_the_pi_state():
     on, _ = _loaded(off.save_state(), _config(), sensor=None)
     assert on.est.a == pytest.approx(A0) and not on.water_transition.power_unit and not on.water.dividing
     assert "water_state" not in off.save_state()
+
+
+def test_off_converts_back_what_was_learned_at_the_saved_heating_factor():
+    """Switched off after the last factor in force fell on standing water: the learned state goes back at the heating
+    factor, the PI state at the factor in force."""
+    state_power, a_power = _with_sensor_state()
+    state_power["water_state"] = {"phi": 0.25, "water_temperature": 40.0, "heating_factors": [0.5, 0.45, 0.55]}
+    off, _ = _loaded(state_power, _config(enabled=False))
+    assert off.est.a == pytest.approx(a_power * 0.5)
+    assert off.ctl.integral == pytest.approx(0.3 * PHI / 0.25)
 
 
 def test_a_state_that_stays_with_a_sensor_is_not_converted():
@@ -308,11 +355,13 @@ def test_out_of_without_sensor_the_holding_power_leaves_the_integral(clock):  # 
     assert saved["water_unit"]["holding_power_off"] is True
     algo, states = _loaded(saved, _config())
     absorbed = _spy_absorb(algo)
+    _heating_samples_but_one(algo, 60.0, clock.mono)
     algo.water.commit(clock.mono, 1.0, True, CYCLE_S)
     clock.advance(START_GRACE_S + 1.0)
     algo.calculate(target_temp=TARGET, current_temp=TARGET - 1.0, ext_current_temp=T_EXT, hvac_mode=VThermHvacMode_HEAT)
     assert algo.water.dividing and len(absorbed) == 1
-    assert absorbed[0] == pytest.approx(algo.water.phi * reference, rel=1e-3)     # the holding power, in power
+    # the holding power, in power at the heating factor of the conversion
+    assert absorbed[0] == pytest.approx(algo.water.heating_factor * reference, rel=1e-3)
     assert absorbed[0] > 0.0 and algo.water_transition._move is None
 
 
@@ -423,8 +472,10 @@ def test_the_committed_command_saved_for_a_restart_follows_the_unit():
 # -- persistence of the water state -------------------------------------------------------------------------------------
 def test_the_factor_is_saved_only_with_a_sensor():
     algo, _ = _loaded(None, _config())
-    algo.water._phi, algo.water._t_w = 0.6, 55.0
-    assert algo.save_state()["water_state"] == {"phi": 0.6, "water_temperature": 55.0}
+    algo.water._phi, algo.water._t_w, algo.water._heating = 0.6, 55.0, [0.6, 0.55]
+    assert algo.save_state()["water_state"] == {"phi": 0.6, "water_temperature": 55.0, "heating_factors": [0.6, 0.55]}
+    restored, _ = _loaded(algo.save_state(), _config())
+    assert restored.water._heating == [0.6, 0.55] and restored.water.heating_factor is None
     off, _ = _loaded(algo.save_state(), _config(enabled=False))
     assert "water_state" not in off.save_state()
     without, _ = _loaded(algo.save_state(), _config(use_sensor=False))

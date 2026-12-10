@@ -28,6 +28,8 @@ from custom_components.vtherm_smartpi.smartpi.water_curve import (
     FF_REASON_NO_SENSOR,
     FILTER_TAU_S,
     HALF_DROP_K,
+    HEATING_SAMPLE_SPACING_S,
+    HEATING_SAMPLES,
     PHI_FLOOR,
     START_GRACE_S,
     WaterCurve,
@@ -73,10 +75,13 @@ def _water(water_temp: float | None = 60.0, **kwargs) -> tuple[WaterCurve, _Stat
 
 
 def _establish(water: WaterCurve, t0: float = 1000.0, valve: bool = True) -> float:
-    """The emitter is commanded on and read once the start grace has passed; return the time of that reading."""
-    water.commit(t0, 1.0, valve, CYCLE_S)
-    now = t0 + START_GRACE_S + 1.0
-    water.read(now, VThermHvacMode_HEAT, ROOM, valve)
+    """The emitter is commanded on and read once the start grace has passed, once per heating-sample spacing until the
+    first factor is known; return the time of the last reading."""
+    for k in range(HEATING_SAMPLES):
+        start = t0 + k * HEATING_SAMPLE_SPACING_S
+        water.commit(start, 1.0, valve, CYCLE_S)
+        now = start + START_GRACE_S + 1.0
+        water.read(now, VThermHvacMode_HEAT, ROOM, valve)
     return now
 
 
@@ -151,16 +156,15 @@ def test_the_water_is_sampled_only_once_the_emitter_has_been_on_for_the_start_gr
     water.read(1000.0 + START_GRACE_S - 1.0, VThermHvacMode_HEAT, ROOM, True)
     assert water.waiting
     water.read(1000.0 + START_GRACE_S, VThermHvacMode_HEAT, ROOM, True)
-    assert water.dividing and not water.missing and not water.waiting
-    first = water.phi
+    assert water._t_w == pytest.approx(60.0) and not water.missing
     # off, then on again: the cold supply of the new start is not sampled before the grace
     water.commit(2000.0, 0.0, True, CYCLE_S)
     states.values[SENSOR] = "30.0"
     water.commit(2100.0, 0.5, True, CYCLE_S)
     water.read(2100.0 + START_GRACE_S - 1.0, VThermHvacMode_HEAT, ROOM, True)
-    assert water.phi == first
+    assert water._t_w == pytest.approx(60.0)
     water.read(2100.0 + START_GRACE_S + 60.0, VThermHvacMode_HEAT, ROOM, True)
-    assert water.phi < first
+    assert water._t_w < 60.0
 
 
 def test_a_short_on_time_is_sampled_in_its_second_half():
@@ -171,8 +175,7 @@ def test_a_short_on_time_is_sampled_in_its_second_half():
     water.read(1000.0 + 0.5 * on_s - 1.0, VThermHvacMode_HEAT, ROOM, False)
     assert water.waiting
     water.read(1000.0 + 0.5 * on_s + 1.0, VThermHvacMode_HEAT, ROOM, False)
-    water.commit(1000.0 + CYCLE_S, 0.3, False, CYCLE_S)
-    assert water.dividing and not water.missing and not water.waiting
+    assert water._t_w == pytest.approx(60.0) and not water.missing
 
 
 def test_a_switch_samples_inside_the_on_time_of_its_cycles_only():
@@ -182,7 +185,6 @@ def test_a_switch_samples_inside_the_on_time_of_its_cycles_only():
     assert water._t_w is None                         # the cycle is off by then
     water.read(400.0, VThermHvacMode_HEAT, ROOM, False)
     assert water._t_w == pytest.approx(60.0)
-    assert water.dividing and water.phi == pytest.approx(_phi(60.0))
 
 
 def test_back_to_back_full_cycles_are_one_continuous_period():
@@ -191,6 +193,28 @@ def test_back_to_back_full_cycles_are_one_continuous_period():
     water.commit(CYCLE_S + 3.0, 1.0, False, CYCLE_S)
     water.read(CYCLE_S + 4.0, VThermHvacMode_HEAT, ROOM, False)
     assert water._t_w == pytest.approx(60.0)
+
+
+def test_the_first_factor_is_the_median_of_heating_samples_taken_an_hour_apart():
+    """A first reading on standing water that cools down while the boiler is stopped does not set the factor: it
+    waits for several heating samples, at least an hour apart, and takes their median."""
+    water, states = _water(30.0)                       # standing water at the first sample
+    water.commit(0.0, 1.0, True, CYCLE_S)
+    water.read(START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.waiting and not water.dividing and water.heating_factor is None
+    assert water.a_learning_block_reason == A_SKIP_WAITING
+    states.values[SENSOR] = "60.0"                     # the boiler heats again
+    water.read(HEATING_SAMPLE_SPACING_S - 60.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water._heating == [pytest.approx(_phi(30.0))]   # closer than the spacing: not a heating sample
+    water.read(HEATING_SAMPLE_SPACING_S + START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.waiting and len(water._heating) == 2
+    water.read(2 * HEATING_SAMPLE_SPACING_S + START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.dividing and not water.waiting
+    assert water.heating_factor == pytest.approx(_phi(60.0), rel=1e-3) and water.phi == pytest.approx(_phi(60.0))
+    # the last samples stay the heating factor: a later cold one alone does not move it
+    states.values[SENSOR] = "30.0"
+    water.read(3 * HEATING_SAMPLE_SPACING_S + START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.heating_factor == pytest.approx(_phi(60.0), rel=1e-3) and len(water._heating) == HEATING_SAMPLES
 
 
 def test_the_filter_is_first_order_over_the_time_between_samples():
@@ -303,18 +327,18 @@ def test_cooling_leaves_everything_as_without_the_option():
 
 def test_the_factor_of_a_switch_is_held_over_the_cycle_and_a_valve_has_a_deadband():
     switch, states = _water(60.0)
-    switch.commit(0.0, 1.0, False, CYCLE_S)
-    switch.read(START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, False)   # the first value is adopted at once
+    now = _establish(switch, valve=False)              # the first value is adopted at once
+    start = now - START_GRACE_S - 1.0                  # the cycle of the last reading
     held = switch.phi
     assert held == pytest.approx(_phi(60.0))
     states.values[SENSOR] = "70.0"
-    switch.read(CYCLE_S - 60.0, VThermHvacMode_HEAT, ROOM, False)
+    switch.read(start + CYCLE_S - 60.0, VThermHvacMode_HEAT, ROOM, False)
     assert switch._t_w > 60.0 and switch.phi == held   # held over the cycle
-    switch.read(CYCLE_S, VThermHvacMode_HEAT, ROOM, False)            # the calculation that opens the next cycle
+    switch.read(start + CYCLE_S, VThermHvacMode_HEAT, ROOM, False)    # the calculation that opens the next cycle
     assert switch.phi == pytest.approx(_phi(switch._t_w)) and switch.phi > held
     # the command of the new cycle and its conversion back to power at the commit use the same factor
     actuator = switch.apply(CURVE, 0.3)
-    switch.commit(CYCLE_S, actuator, False, CYCLE_S)
+    switch.commit(start + CYCLE_S, actuator, False, CYCLE_S)
     assert switch.invert(CURVE, actuator) == pytest.approx(0.3, abs=1e-9)
 
     valve, states = _water(60.0)
@@ -368,7 +392,7 @@ def _with_sensor(algo, water_temp: float | None = 50.0, valve: bool = True) -> _
 
 
 def _until_factor(room, limit: int = 240) -> None:
-    """Run the room until the first factor divides."""
+    """Run the room until the first factor divides (it waits for heating samples taken an hour apart)."""
     assert room.run(limit, until=lambda: room.algo.water.dividing)
 
 
@@ -433,7 +457,8 @@ def test_the_power_limit_is_phi_and_the_actuator_goes_to_full_before_the_command
     _with_sensor(algo, 50.0)
     room = _Room(algo, clock)
     room.target = TARGET + 5.0
-    room.run(12)
+    _until_factor(room)
+    room.run(1)
     phi = algo.water.phi
     assert 0.3 < phi < 0.7
     assert algo._linear_max_on() == phi
@@ -461,6 +486,10 @@ def test_the_learning_of_a_is_skipped_while_too_cold_or_clamped_and_b_goes_on(cl
     room.target = TARGET + 2.0
     room.run(12)
     assert seen and seen[-1]["a_learning_allowed"] is False
+    assert seen[-1]["a_learning_block_reason"] == A_SKIP_WAITING
+    _until_factor(room)
+    room.run(1)
+    assert seen[-1]["a_learning_allowed"] is False
     assert seen[-1]["a_learning_block_reason"] == A_SKIP_LIMITED
     states.values[SENSOR] = "60.0"
     room.run(20)
@@ -480,7 +509,7 @@ def test_the_published_block_has_plain_values(clock):  # noqa: F811
     _with_sensor(algo, 60.0)
     room = _Room(algo, clock)
     room.target = TARGET + 2.0
-    room.run(12)
+    _until_factor(room)
     water = algo.get_published_diagnostics()["water"]
     assert water["mode"] == "with sensor" and water["emitter"] == "radiator" and water["water_temperature"] == 60.0
     assert water["heat_output_factor"] == round(algo.water.phi, 3)
@@ -493,7 +522,7 @@ def test_the_factor_and_the_water_temperature_are_saved_and_restored(clock):  # 
     _with_sensor(algo, 60.0)
     room = _Room(algo, clock)
     room.target = TARGET + 2.0
-    room.run(12)
+    _until_factor(room)
     state = algo.save_state()
     assert state["water_state"]["phi"] == algo.water.phi
     assert state["water_state"]["water_temperature"] == pytest.approx(60.0)
@@ -503,7 +532,7 @@ def test_the_factor_and_the_water_temperature_are_saved_and_restored(clock):  # 
     assert restored.water.phi == algo.water.phi and restored.water.dividing
     assert restored.water.public()["water_temperature"] == 60.0
     # a restart keeps the division, and the gap until a first value is read is a gap with the last factor held
-    restored.water.read(clock.mono, VThermHvacMode_HEAT, ROOM, True)
+    restored.water.read(clock.mono, VThermHvacMode_HEAT, round(room.temp, 2), True)
     assert restored.water.missing and restored.water.phi == algo.water.phi
 
 
@@ -598,7 +627,8 @@ def test_smartpi_passes_the_factor_to_the_learning_window_and_the_gains(clock): 
     algo.learn_win.update, algo.gain_scheduler.calculate = spy_window, spy_gains
     room = _Room(algo, clock)
     room.target = TARGET + 2.0
-    room.run(12)
+    _until_factor(room)
+    room.run(1)
     phi = algo.water.phi
     assert phi < 1.0
     assert windows[-1]["power_scale"] == phi and gains[-1]["kp_min_scale"] == phi
@@ -619,10 +649,12 @@ def test_the_on_off_control_keeps_its_full_command_once_the_factor_divides(clock
     assert algo.command_is_hysteresis
     algo.calculate(target_temp=TARGET, current_temp=TARGET - 1.0, ext_current_temp=T_EXT, hvac_mode=VThermHvacMode_HEAT)
     assert algo.on_percent == 1.0 and not algo.water.dividing
-    for _ in range(4):                                 # inside the band, after the start grace: the factor divides
+    for _ in range(100):                               # inside the band, after the heating samples: the factor divides
         clock.advance(120.0)
         algo.calculate(target_temp=TARGET, current_temp=TARGET - 0.1, ext_current_temp=T_EXT,
                        hvac_mode=VThermHvacMode_HEAT)
+        if algo.water.dividing:
+            break
     assert algo.water.dividing and algo.water.phi < 1.0
     assert algo.on_percent == 1.0
     assert algo._hysteresis_output_context()["on"] is True

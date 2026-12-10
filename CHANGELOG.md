@@ -21,6 +21,7 @@ All notable changes to this project will be documented in this file.
 ### Hot-water heating
 
 - Before the first heat output factor, while the sensor gives a value, `learning.block_reason` (and `live.summary.waiting_for`) is `waiting for water sample` instead of `water temperature missing`, and only the learning of `a` waits (`skip: waiting for water sample`): `b`, the dead time and the measurement pulses go on. `water temperature missing` now means only that the sensor gives no value; it still pauses every learning.
+- The first heat output factor waits for three heating samples taken at least an hour apart (each once the emitter has been commanded on for 5 minutes in a row), and a change of the option converts the learned heating rate at their median, the PI state at the factor in force; removing the option or its sensor converts back at the saved median. The conversion took one reading of the water, which could be standing water cooling down while the boiler was stopped, and left the learned heating rate far too high.
 
 ### Regulation
 

@@ -114,9 +114,9 @@ learning
 - `start.mode`: `bootstrap` or `direct`; `start.pulse`: `none`, `rest`, `full power`, `stop`.
 - `block_reason` (null while learning; else every learning is paused, in this priority): `heating unavailable`
   (entity on), `disturbance` (entity on), `paused` (set_smartpi_learning service), `water temperature missing`
-  (hot-water sensor without value); otherwise `waiting for water sample` (no hot-water sample yet: taken once the
-  emitter has been commanded on for 5 minutes in a row, or half of a shorter switch on time); only the learning of a
-  waits then, b and the rest go on.
+  (hot-water sensor without value); otherwise `waiting for water sample` (no hot-water factor yet: it waits for three
+  samples taken at least an hour apart, each once the emitter has been commanded on for 5 minutes in a row, or half
+  of a shorter switch on time); only the learning of a waits then, b and the rest go on.
 - `last_reason` (latest decision only; window_outcomes_24h has the 24 h counts): `skip: ...` the window or measure was
   ignored, the rest says why, for example `skip: governance (<reason>)`, `skip: setpoint transient`, `skip: response
   transient`, `skip: power instability (...)`, `skip: observation gap (...)`, `skip: delta too small`, `skip: low
@@ -333,9 +333,10 @@ _FINDINGS = (
      "Hot-water heating with a sensor that gives no value: all learning is paused.",
      "Read water.mode and water.water_temperature; the sensor entity must report a value."),
     ("water_sample_waiting", "info",
-     "Hot-water heating with a sensor: no water sample yet, the learning of a waits for the first one (b goes on).",
-     "Normal until the first sample after the option is set up: it is taken once the emitter has been commanded on "
-     "for 5 minutes in a row (half of a shorter switch on time); a reload or a restart before it restarts the count."),
+     "Hot-water heating with a sensor: no heat output factor yet, the learning of a waits for it (b goes on).",
+     "Normal after the option is set up: the first factor waits for three water samples taken at least an hour "
+     "apart, each once the emitter has been commanded on for 5 minutes in a row (half of a shorter switch on time); "
+     "an emitter that seldom heats takes longer."),
     ("learning_paused", "warning",
      "Every learning is paused (heating unavailable entity, disturbance entity, or the set_smartpi_learning service).",
      "Read learning.block_reason; ask the user whether the entity is on on purpose or the learning was paused by hand."),

@@ -343,13 +343,13 @@ feed-forward):
 | `mode` | `off` (option not checked), `with sensor` or `without sensor` |
 | `emitter` | `radiator` or `floor`; `null` when `mode` is `off` |
 | `water_temperature` | Filtered supply water temperature in °C, one decimal; `null` without a sensor and before the first value |
-| `heat_output_factor` | Share of the reference power that the emitter delivers at the water temperature, between 0.05 and 1; the command is divided by it. `1` while the command is not divided: option off, `without sensor`, cooling, or no first value yet |
+| `heat_output_factor` | Share of the reference power that the emitter delivers at the water temperature, between 0.05 and 1; the command is divided by it. `1` while the command is not divided: option off, `without sensor`, cooling, or no first factor yet |
 | `water_too_cold` | `true` while the mean water of the emitter is less than 4 K above the room (until it exceeds 5 K); `false` when the command is not divided |
 
 The reasons that go with the option:
 
 - `learning.last_reason` and `analysis.learning.window_outcomes_24h.a`: `skip: water too cold` while `water_too_cold` is `true`, `skip: water output limited` while the factor is at its floor or the water is above the reference temperature, `skip: waiting for water sample` before the first factor. The learning of `b` is not concerned;
-- `learning.block_reason`: `water temperature missing` while the sensor gives no value (every learning is paused, the integral stays free); `waiting for water sample` while it gives one but no sample has been taken yet (the emitter must have been commanded on for the start grace): only the learning of `a` waits;
+- `learning.block_reason`: `water temperature missing` while the sensor gives no value (every learning is paused, the integral stays free); `waiting for water sample` while it gives one but the first factor is not known yet: it waits for three heating samples taken at least an hour apart (each once the emitter has been commanded on for 5 minutes in a row) and only the learning of `a` waits;
 - `analysis.feedforward.reason`: `no water sensor` without a sensor.
 
 With a sensor, `model.a` and the holding power are expressed in power at the reference water temperature.

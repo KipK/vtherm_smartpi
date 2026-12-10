@@ -347,13 +347,13 @@ feed-forward structurel) :
 | `mode` | `off` (option décochée), `with sensor` ou `without sensor` |
 | `emitter` | `radiator` ou `floor` ; `null` quand `mode` vaut `off` |
 | `water_temperature` | Température filtrée de l'eau de départ en °C, une décimale ; `null` sans sonde et avant la première valeur |
-| `heat_output_factor` | Part de la puissance de référence que l'émetteur fournit à la température d'eau, entre 0,05 et 1 ; la commande est divisée par lui. `1` tant que la commande n'est pas divisée : option décochée, `without sensor`, refroidissement, ou pas encore de première valeur |
+| `heat_output_factor` | Part de la puissance de référence que l'émetteur fournit à la température d'eau, entre 0,05 et 1 ; la commande est divisée par lui. `1` tant que la commande n'est pas divisée : option décochée, `without sensor`, refroidissement, ou pas encore de premier facteur |
 | `water_too_cold` | `true` tant que l'eau moyenne de l'émetteur est à moins de 4 K au-dessus de la pièce (jusqu'à ce qu'elle dépasse 5 K) ; `false` quand la commande n'est pas divisée |
 
 Les raisons qui accompagnent l'option :
 
 - `learning.last_reason` et `analysis.learning.window_outcomes_24h.a` : `skip: water too cold` tant que `water_too_cold` vaut `true`, `skip: water output limited` tant que le facteur est à son plancher ou que l'eau est au-dessus de la température de référence, `skip: waiting for water sample` avant le premier facteur. L'apprentissage de `b` n'est pas concerné ;
-- `learning.block_reason` : `water temperature missing` tant que la sonde ne donne pas de valeur (tout apprentissage est suspendu, l'intégrale reste libre) ; `waiting for water sample` tant qu'elle en donne une mais qu'aucun échantillon n'a encore été pris (l'émetteur doit avoir été commandé en marche pendant le délai de démarrage) : seul l'apprentissage de `a` attend ;
+- `learning.block_reason` : `water temperature missing` tant que la sonde ne donne pas de valeur (tout apprentissage est suspendu, l'intégrale reste libre) ; `waiting for water sample` tant qu'elle en donne une mais que le premier facteur n'est pas encore connu : il attend trois échantillons de chauffe pris à au moins une heure d'intervalle (chacun une fois l'émetteur commandé en marche depuis 5 minutes d'affilée) et seul l'apprentissage de `a` attend ;
 - `analysis.feedforward.reason` : `no water sensor` sans sonde.
 
 Avec une sonde, `model.a` et la puissance de maintien sont exprimées en puissance à la température d'eau de référence.

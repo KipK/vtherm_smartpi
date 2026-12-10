@@ -126,6 +126,7 @@ unless they start with `tests/`. Format: symptom/trap -> why -> what to do.
 - A heartbeat repeats a value: it carries no information. The room-model observer corrects only on a new, different value; `dt_est.tin_history` adds a point on change or after 60 s.
 - `ab_window_balance.py` pools raw-step integral balances for coarse sensors; a window must be monotone and last `AB_BALANCE_MIN_SEGMENT_MIN`; its uncertainty model (half a step per end) breaks with noise at the scale of a step.
 - Sensor noise bound is separate from quantisation: never widen gates after observing a result; keep 0.1 C a separate bench axis from bounded noise.
+- A hot-water supply sensor can read standing water cooling down while the boiler is stopped, even with the emitter commanded on: one water reading is not a factor to convert learned values at. The unit change uses the median of spaced heating samples (`smartpi/water_curve.py::WaterCurve.heating_factor`), and before the first factor only `a` waits: blocking every learning froze `b` for days on emitters that seldom heat.
 
 ## Removed code (do not look for it)
 

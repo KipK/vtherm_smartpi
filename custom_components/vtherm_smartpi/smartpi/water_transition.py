@@ -3,14 +3,17 @@
 With a water sensor the regulation works in power at the reference water temperature (smartpi/water_curve.py), in
 which the heating rate ``a`` is ``a_actuator / phi`` and a command of the actuator share ``s`` is the power
 ``phi s``. Without it, and with the option off, the command is the actuator share itself. A state saved in one unit and
-loaded (or, when the first factor is only known later, run) in the other is converted once, at the factor in force at
-that moment:
+loaded (or, when the first factor is only known later, run) in the other is converted once:
 
 - the heating rate of the heating mode wherever it lives (the active channel or the one set aside while cooling is
   active), its measurements, history, drift state, starting value and observations, the heating rates read by the
-  calibration and the readings of the events (``ABEstimator.scale_a_channel``, ``LearningStart.scale_a``);
-- the state of the PI and the previous commands, so that the power of the command does not jump (the integral term is
-  kept bumpless by the gains recalculated at the next calculation);
+  calibration and the readings of the events (``ABEstimator.scale_a_channel``, ``LearningStart.scale_a``), at the
+  heating factor (``WaterCurve.heating_factor``, the median of heating samples taken at least an hour apart): what
+  was learned over many heating periods is converted at a factor corroborated by several samples, never at one
+  reading of the water, which can be standing water cooling down while the boiler is stopped. A state saved before
+  the heating samples existed is converted at the last factor in force;
+- the state of the PI and the previous commands, at the factor in force, so that the power of the command does not
+  jump (the integral term is kept bumpless by the gains recalculated at the next calculation);
 - what holds the power of the command for a short time is forgotten (windows, balance pools, command history, phase of
   the event detector, record of the events); the room model, which identified its parameters on that power, starts
   again.
@@ -72,17 +75,18 @@ class WaterTransition:
         self.power_unit = False
         if phi is None:
             return
-        self._convert(algo, phi, to_power=False, loaded=True)
+        self._convert(algo, water.heating_factor or phi, phi, to_power=False, loaded=True)
         if water.mode == MODE_WITHOUT_SENSOR:
             self._move = _INTO_INTEGRAL
 
     # -- the first factor ----------------------------------------------------------------------------------------
     def activate(self, algo: SmartPI) -> None:
-        """At a calculation: the first factor of a state saved in actuator units is known, the state is converted with it."""
+        """At a calculation: the first factor of a state saved in actuator units is known (it waits for the heating
+        samples, smartpi/water_curve.py), the state is converted."""
         water = algo.water
         if self.power_unit or not water.dividing:
             return
-        self._convert(algo, water.phi, to_power=True, loaded=False)
+        self._convert(algo, water.heating_factor or water.phi, water.phi, to_power=True, loaded=False)
         self.power_unit = True
         if self.holding_power_off:
             self.holding_power_off = False
@@ -100,10 +104,12 @@ class WaterTransition:
         return 0.0
 
     # -- conversion --------------------------------------------------------------------------------------------
-    def _convert(self, algo: SmartPI, phi: float, *, to_power: bool, loaded: bool) -> None:
-        """Express the heating state in power (``to_power``) or in actuator share, at the factor ``phi``."""
+    def _convert(self, algo: SmartPI, learned_phi: float, command_phi: float, *, to_power: bool, loaded: bool) -> None:
+        """Express the heating state in power (``to_power``) or in actuator share: what was learned at the factor
+        ``learned_phi``, the commands at ``command_phi``."""
         heat = str(VThermHvacMode_HEAT)
-        rate, power = (1.0 / phi, phi) if to_power else (phi, 1.0 / phi)
+        rate = 1.0 / learned_phi if to_power else learned_phi
+        power = command_phi if to_power else 1.0 / command_phi
         clamped = algo.est.scale_a_channel(rate, heat)
         algo._start.scale_a(rate, heat)
         algo.learn_win.clear_power_stores()
@@ -117,6 +123,7 @@ class WaterTransition:
             algo.scale_power_state(power)
         algo.restart.scale_committed(power, heat)
         _LOGGER.info(
-            "%s - Hot-water curve: the learned heating state is expressed in %s (heat output factor %.2f)%s",
-            algo._name, "power at the reference water temperature" if to_power else "share of the actuator", phi,
+            "%s - Hot-water curve: the learned heating state is expressed in %s (heating factor %.2f, factor in force "
+            "%.2f)%s", algo._name, "power at the reference water temperature" if to_power else "share of the actuator",
+            learned_phi, command_phi,
             "; a learned heating rate reached its bound" if clamped else "")
