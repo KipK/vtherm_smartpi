@@ -231,6 +231,10 @@
     "calibration_none": {
       "title": "none",
       "description": "none"
+    },
+    "deprecated_learning_pause": {
+      "title": "SmartPI: deprecated learning pause",
+      "description": "The SmartPI learning of {name} was paused with the action vtherm_smartpi.set_smartpi_learning. This action is deprecated and will be removed in a future version.\n\nTo suspend the learning, set a disturbance entity in the SmartPI settings and turn it on instead, for example from the automation that calls this action."
     }
   }
 }

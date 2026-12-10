@@ -18,6 +18,7 @@ from .smartpi.room_history.const import HISTORY_SAVE_DELAY_S
 from .smartpi.room_history.deps import dependencies_importable
 from .smartpi.const import SMARTPI_RECALC_INTERVAL_SEC, SmartPIPhase
 from .smartpi.calibration_report import schedule_report
+from .smartpi.deprecated_pause import async_notify_deprecated_pause
 from .const import (
     CONF_TARGET_VTHERM,
     CONF_MINIMAL_ACTIVATION_DELAY,
@@ -764,6 +765,8 @@ class SmartPIHandler:
             t.async_write_ha_state()
             async_dispatcher_send(t.hass, diag_update_signal(t.unique_id))
             await self._async_save()
+            if not enabled:
+                await async_notify_deprecated_pause(t.hass, t.entity_id, t.name)
 
     async def service_force_smartpi_calibration(self):
         """Request a calibration (measurement pulses near the setpoint)."""

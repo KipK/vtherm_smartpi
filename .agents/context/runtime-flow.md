@@ -217,7 +217,7 @@ Pipeline inside `calculate`, in execution order:
   `_algo_handler`); all fire `vtherm_smartpi_event` with `entity_id` and a `type`:
   - `reset_smartpi_learning`: `SmartPI.reset_learning` (model, controller, FF, room history, room model; a calibration in progress is cancelled), type
     `learning_reset`, forced tick, attributes, state write, `save_now`.
-  - `set_smartpi_learning` (`learning_enabled`: bool, required; deprecated, to be removed: the disturbance entity replaces it, each call logs a warning): `set_learning_enabled` (the pause of
+  - `set_smartpi_learning` (`learning_enabled`: bool, required; deprecated, to be removed: the disturbance entity replaces it, each call logs a warning and a pause publishes the persistent notification `vtherm_smartpi_deprecated_learning_pause_<entity_id>` through `smartpi/deprecated_pause.py`; the dashboard Resume button still calls it until its removal): `set_learning_enabled` (the pause of
     `smartpi/learning_block.py`, independent of the two entities), type `learning_enabled_changed`, attributes,
     diagnostic refresh, `save_now`.
 - Learning-block entities: optional per-thermostat config keys `smart_pi_disturbance_entity`,

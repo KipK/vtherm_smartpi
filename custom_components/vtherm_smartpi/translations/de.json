@@ -231,6 +231,10 @@
     "calibration_none": {
       "title": "keine",
       "description": "keine"
+    },
+    "deprecated_learning_pause": {
+      "title": "SmartPI: veraltete Lernpause",
+      "description": "Das SmartPI-Lernen von {name} wurde mit der Aktion vtherm_smartpi.set_smartpi_learning pausiert. Diese Aktion ist veraltet und wird in einer zukünftigen Version entfernt.\n\nUm das Lernen auszusetzen, legen Sie in den SmartPI-Einstellungen eine Störungs-Entität fest und schalten Sie diese stattdessen ein, zum Beispiel aus der Automatisierung, die diese Aktion aufruft."
     }
   }
 }

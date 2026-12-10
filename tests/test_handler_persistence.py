@@ -261,6 +261,7 @@ async def test_service_writes_immediately():
 
     with (
         patch("custom_components.vtherm_smartpi.handler.async_dispatcher_send"),
+        patch("custom_components.vtherm_smartpi.handler.async_notify_deprecated_pause", AsyncMock()),
         patch.object(handler, "update_attributes"),
     ):
         await handler.service_set_smartpi_learning(False)

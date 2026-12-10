@@ -871,7 +871,7 @@ Each service uses the standard Home Assistant `target:` and accepts Versatile Th
 
 ### `set_smartpi_learning`
 
-> **Deprecated.** This service will be removed in a future version. To suspend the learning by hand, turn the [disturbance entity](#pausing-the-learning) on (an `input_boolean` works), then off again. Each call logs a warning.
+> **Deprecated.** This service will be removed in a future version. To suspend the learning by hand, turn the [disturbance entity](#pausing-the-learning) on (an `input_boolean` works), then off again. Each call logs a warning, and each call that pauses the learning publishes a persistent notification that names the thermostat and points to the disturbance entity (one per thermostat, replaced by the next one). A call that resumes the learning publishes no notification.
 
 Use this service to pause or resume the learning of one SmartPI thermostat. Set the required `learning_enabled` field to `false` to pause learning or `true` to resume it.
 

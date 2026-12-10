@@ -54,6 +54,10 @@ async def test_set_learning_service_publishes_and_persists(monkeypatch, caplog):
         "custom_components.vtherm_smartpi.handler.async_dispatcher_send",
         dispatcher_send,
     )
+    monkeypatch.setattr(
+        "custom_components.vtherm_smartpi.handler.async_notify_deprecated_pause",
+        AsyncMock(),
+    )
 
     thermostat = MagicMock()
     thermostat.hass = MagicMock()

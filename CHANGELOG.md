@@ -23,7 +23,7 @@ All notable changes to this project will be documented in this file.
 
 ### Services
 
-- The `set_smartpi_learning` service is deprecated and will be removed in a future version: the disturbance entity suspends the learning (an `input_boolean` turned on by hand works). It still works and logs a warning at each call; its description in Home Assistant says it is deprecated.
+- The `set_smartpi_learning` service is deprecated and will be removed in a future version: the disturbance entity suspends the learning (an `input_boolean` turned on by hand works). It still works and logs a warning at each call; its description in Home Assistant says it is deprecated. Each call that pauses the learning also publishes a persistent notification that names the thermostat and points to the disturbance entity (one per thermostat, replaced by the next call); a call that resumes the learning publishes none.
 
 ## [1.0.2]
 

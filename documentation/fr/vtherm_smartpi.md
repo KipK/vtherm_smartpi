@@ -865,7 +865,7 @@ Chaque service utilise le paramètre standard `target:` de Home Assistant et acc
 
 ### `set_smartpi_learning`
 
-> **Obsolète.** Ce service sera supprimé dans une version future. Pour suspendre l'apprentissage à la main, passez l'[entité de perturbation](#suspendre-lapprentissage) à on (un `input_boolean` convient), puis de nouveau à off. Chaque appel inscrit un avertissement dans le journal.
+> **Obsolète.** Ce service sera supprimé dans une version future. Pour suspendre l'apprentissage à la main, passez l'[entité de perturbation](#suspendre-lapprentissage) à on (un `input_boolean` convient), puis de nouveau à off. Chaque appel inscrit un avertissement dans le journal, et chaque appel qui met l'apprentissage en pause publie une notification persistante qui nomme le thermostat et renvoie vers l'entité de perturbation (une par thermostat, remplacée par la suivante). Un appel qui reprend l'apprentissage ne publie aucune notification.
 
 Utilisez ce service pour mettre en pause ou reprendre l'apprentissage d'un thermostat SmartPI. Réglez le champ obligatoire `learning_enabled` sur `false` pour suspendre l'apprentissage ou sur `true` pour le reprendre.
 

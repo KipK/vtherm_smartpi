@@ -231,6 +231,10 @@
     "calibration_none": {
       "title": "aucune",
       "description": "aucune"
+    },
+    "deprecated_learning_pause": {
+      "title": "SmartPI : pause de l'apprentissage obsolète",
+      "description": "L'apprentissage SmartPI de {name} a été mis en pause avec l'action vtherm_smartpi.set_smartpi_learning. Cette action est obsolète et sera supprimée dans une prochaine version.\n\nPour suspendre l'apprentissage, renseignez une entité de perturbation dans les réglages SmartPI et mettez-la à on à la place, par exemple depuis l'automatisation qui appelle cette action."
     }
   }
 }
