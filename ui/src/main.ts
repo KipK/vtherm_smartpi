@@ -2,10 +2,10 @@
  * The entry point of the SmartPI UI plugin of the Versatile Thermostat dashboard.
  *
  * Two read-only widgets on the overview of a thermostat, shown only for a thermostat that regulates with SmartPI and whose
- * diagnostics sensor is found: the status of the learning, then the heating. A read-only analysis page right under the overview in
- * the menu of the thermostat: the room model, the learning and the charts of the last 24 hours. Two settings sections at the end of
- * their menu, under a SmartPI heading, one in the menu of a thermostat that regulates with SmartPI and one in the general
- * configuration for the defaults, drawn by the same element. The elements are defined before the plugin registers: the dashboard
+ * diagnostics sensor is found: the status of the learning, then the heating. A regulation page right under the overview in
+ * the menu of the thermostat: the two widgets, the room model, the learning and the charts of the last 24 hours. Two settings
+ * sections at the end of their menu, under a SmartPI heading, one in the menu of a thermostat that regulates with SmartPI and one
+ * in the general configuration for the defaults, drawn by the same element. The elements are defined before the plugin registers: the dashboard
  * creates them when it shows a contribution.
  */
 

@@ -1,9 +1,9 @@
 /**
- * The analysis page of a SmartPI thermostat, an entry of the menu of the thermostat: the room model and the learning, then the
- * charts of the last 24 hours.
+ * The regulation page of a SmartPI thermostat, an entry of the menu of the thermostat: the two widgets of the overview (status of
+ * the learning, heating), the room model and the learning, then the charts of the last 24 hours.
  *
- * Read-only. The values come from the published diagnostics; the charts read the recorded `history` attribute through the history
- * element of `ha-better-history`, defined by the plugin under its own tag.
+ * Read-only, except the Resume button of the status widget. The values come from the published diagnostics; the charts read the
+ * recorded `history` attribute through the history element of `ha-better-history`, defined by the plugin under its own tag.
  */
 
 import { css, html } from "lit";
@@ -36,8 +36,18 @@ export class SmartPiAnalysisPage extends SmartPiElement {
   static override styles = [
     sharedStyles,
     css`
+      h1 {
+        font-size: 1.5rem;
+        font-weight: 400;
+        margin: 0 0 16px;
+      }
       .cards {
         display: grid;
+        gap: 16px;
+      }
+      .summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
         gap: 16px;
       }
       .card-content {
@@ -106,28 +116,38 @@ export class SmartPiAnalysisPage extends SmartPiElement {
     const sensor = this.smartPiEntities.sensor;
     const values = sensor === undefined ? undefined : readAnalysis(this.hass?.states[sensor]);
     if (sensor === undefined || values === undefined) {
-      return html`<ha-card style=${CARD_FRAME}><div class="card-content">${this.renderUnavailable(t("analysis.title"))}</div></ha-card>`;
+      return html`<h1>${t("analysis.heading")}</h1>
+        <ha-card style=${CARD_FRAME}><div class="card-content"><p class="note" role="status">${t("status.unavailable")}</p></div></ha-card>`;
     }
     const charts = this._chartsFor(sensor);
-    return html`<div class="cards">
-      <ha-card style=${CARD_FRAME}><div class="card-content">${this._renderModel(values)}${this._renderLearning(values)}</div></ha-card>
-      <ha-card style=${CARD_FRAME}>
-        <div class="card-content">
-          <h2>${t("analysis.charts.model")}</h2>
-          ${this._renderChart(charts.model)}
-          <p class="note">${t("analysis.charts.model_note")}</p>
+    return html`<h1>${t("analysis.heading")}</h1>
+      <div class="cards">
+        <div class="summary">
+          <ha-card style=${CARD_FRAME}>
+            <vtherm-smartpi-status-widget .hass=${this.hass} .thermostatId=${this.thermostatId} .narrow=${this.narrow} .language=${this.language}></vtherm-smartpi-status-widget>
+          </ha-card>
+          <ha-card style=${CARD_FRAME}>
+            <vtherm-smartpi-heating-widget .hass=${this.hass} .thermostatId=${this.thermostatId} .narrow=${this.narrow} .language=${this.language}></vtherm-smartpi-heating-widget>
+          </ha-card>
         </div>
-      </ha-card>
-      <ha-card style=${CARD_FRAME}>
-        <div class="card-content">
-          <h2>${t("analysis.charts.regulation")}</h2>
-          ${this._renderChart(charts.gains)}
-          <p class="note">${t("analysis.charts.gains_note")}</p>
-          ${this._renderChart(charts.integral)}
-          <p class="note">${t("analysis.charts.integral_note")}</p>
-        </div>
-      </ha-card>
-    </div>`;
+        <ha-card style=${CARD_FRAME}><div class="card-content">${this._renderModel(values)}${this._renderLearning(values)}</div></ha-card>
+        <ha-card style=${CARD_FRAME}>
+          <div class="card-content">
+            <h2>${t("analysis.charts.model")}</h2>
+            ${this._renderChart(charts.model)}
+            <p class="note">${t("analysis.charts.model_note")}</p>
+          </div>
+        </ha-card>
+        <ha-card style=${CARD_FRAME}>
+          <div class="card-content">
+            <h2>${t("analysis.charts.regulation")}</h2>
+            ${this._renderChart(charts.gains)}
+            <p class="note">${t("analysis.charts.gains_note")}</p>
+            ${this._renderChart(charts.integral)}
+            <p class="note">${t("analysis.charts.integral_note")}</p>
+          </div>
+        </ha-card>
+      </div>`;
   }
 
   private _renderModel(values: AnalysisValues): TemplateResult {

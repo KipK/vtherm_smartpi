@@ -94,7 +94,8 @@ export const en = {
 
   // Analysis page
   "menu.group": "SmartPI",
-  "analysis.title": "Analysis",
+  "analysis.title": "Regulation",
+  "analysis.heading": "SmartPI regulation",
   "analysis.model.title": "Room model",
   "analysis.model.a": "A – heating rate at full power",
   "analysis.model.b": "B – heat loss coefficient",
@@ -125,7 +126,7 @@ export const en = {
   "unit.hours": "{n} h",
 
   // Settings sections of the dashboard (thermostat and defaults)
-  "section.title": "SmartPI",
+  "section.title": "SmartPI settings",
   "section.defaults_title": "SmartPI defaults",
 
   "settings.section.essential": "Essentials",
@@ -252,7 +253,8 @@ const fr = {
 
   // Analysis page
   "menu.group": "SmartPI",
-  "analysis.title": "Analyse",
+  "analysis.title": "Régulation",
+  "analysis.heading": "Régulation SmartPI",
   "analysis.model.title": "Modèle de la pièce",
   "analysis.model.a": "A – vitesse de chauffe à pleine puissance",
   "analysis.model.b": "B – coefficient de pertes",
@@ -282,7 +284,7 @@ const fr = {
   "unit.minutes": "{n} min",
   "unit.hours": "{n} h",
 
-  "section.title": "SmartPI",
+  "section.title": "Paramètres SmartPI",
   "section.defaults_title": "SmartPI : réglages par défaut",
 
   "settings.section.essential": "Essentiel",
@@ -406,7 +408,8 @@ const de = {
 
   // Analysis page
   "menu.group": "SmartPI",
-  "analysis.title": "Analyse",
+  "analysis.title": "Regelung",
+  "analysis.heading": "SmartPI-Regelung",
   "analysis.model.title": "Raummodell",
   "analysis.model.a": "A – Aufheizrate bei voller Leistung",
   "analysis.model.b": "B – Wärmeverlustkoeffizient",
@@ -436,7 +439,7 @@ const de = {
   "unit.minutes": "{n} min",
   "unit.hours": "{n} h",
 
-  "section.title": "SmartPI",
+  "section.title": "SmartPI-Einstellungen",
   "section.defaults_title": "SmartPI-Standardeinstellungen",
 
   "settings.section.essential": "Grundlegendes",

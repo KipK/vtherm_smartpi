@@ -157,9 +157,9 @@ Tant que les diagnostics sont indisponibles, le widget l'indique au lieu d'affic
 
 Les deux chiffres sont calculés hors changements de consigne : une période commence à un changement de consigne et dure jusqu'à ce que la pièce atteigne la nouvelle consigne, donc une montée programmée ne fausse pas le bilan. Le thermostat éteint, la découverte et la calibration sont aussi exclus. Avec moins d'une heure de temps retenu, le widget affiche *Pas encore assez de temps stabilisé* ; pendant la découverte, *Bilan disponible après la découverte*.
 
-### Page d'analyse
+### Page Régulation
 
-Le menu d'un thermostat SmartPI contient une entrée **Analyse**, juste sous **Vue d'ensemble**. La page est en lecture seule et compte trois cartes :
+Le menu d'un thermostat SmartPI contient une entrée **Régulation**, juste sous **Vue d'ensemble**. La page, intitulée **Régulation SmartPI**, reprend d'abord les deux widgets de la vue d'ensemble, **SmartPI** et **Chauffe** (voir plus haut), côte à côte, puis affiche trois cartes en lecture seule :
 
 - **Modèle de la pièce** : A (vitesse à laquelle le chauffage réchauffe la pièce à pleine puissance, en °C/h), B (vitesse à laquelle la pièce perd sa chaleur, par heure), la constante de temps de la pièce en heures (*pas encore fiable* tant que SmartPI ne la juge pas fiable), le temps mort et la constante de réponse du [modèle de réponse](#glossaire). Sous **Apprentissage** : l'apprentissage actif ou suspendu (et par quoi), l'étape, et les mesures de A et de B par rapport à leur objectif : les échantillons du bootstrap pendant le bootstrap, les mises à jour acceptées ensuite.
 - **A et B sur 24 heures** : un graphique de A et de B, chacun avec son échelle, avec des bandes pour l'étape d'apprentissage et la cause d'une suspension.
@@ -169,7 +169,7 @@ Les graphiques couvrent les dernières 24 heures, sans sélecteur de dates ni ou
 
 ### Réglages SmartPI d'un thermostat
 
-Le menu d'un thermostat SmartPI contient une section **SmartPI**, à la fin du menu sous un titre **SmartPI** : ces réglages appartiennent à l'intégration SmartPI, qui les enregistre et les applique, et non à la configuration de Versatile Thermostat. Elle reprend les paramètres de la configuration, par blocs : *Essentiel* (bande morte, démarrage de l'apprentissage) et *Réglages avancés* (repliés) ; avec des réglages propres, s'ajoutent *Suspendre l'apprentissage quand…* (entités de perturbation et de chauffage indisponible), *Vanne* (pour un thermostat à vanne) et *Chauffage à eau chaude*. Les explications de chaque champ sont celles de la configuration de l'intégration.
+Le menu d'un thermostat SmartPI contient une section **Paramètres SmartPI**, à la fin du menu sous un titre **SmartPI** : ces réglages appartiennent à l'intégration SmartPI, qui les enregistre et les applique, et non à la configuration de Versatile Thermostat. Elle reprend les paramètres de la configuration, par blocs : *Essentiel* (bande morte, démarrage de l'apprentissage) et *Réglages avancés* (repliés) ; avec des réglages propres, s'ajoutent *Suspendre l'apprentissage quand…* (entités de perturbation et de chauffage indisponible), *Vanne* (pour un thermostat à vanne) et *Chauffage à eau chaude*. Les explications de chaque champ sont celles de la configuration de l'intégration.
 
 - **Réglages par défaut ou propres.** Un bandeau indique si le thermostat utilise les réglages SmartPI par défaut (champs en lecture seule) ou ses propres réglages. **Personnaliser ce thermostat** crée des réglages propres, copiés des valeurs en vigueur : la régulation ne change pas. **Revenir aux réglages par défaut** supprime ces réglages propres après confirmation ; les valeurs par défaut peuvent être différentes. Ces deux boutons agissent immédiatement.
 - **Enregistrer.** Les modifications restent un brouillon jusqu'à **Enregistrer** (ou **Annuler** pour les abandonner). Elles sont vérifiées comme dans la configuration de l'intégration, puis le ou les thermostats concernés sont rechargés (quelques secondes), ce que la carte annonce avant l'enregistrement. Une valeur refusée est signalée sous son champ.

@@ -130,6 +130,20 @@ describe("the page", () => {
     vi.restoreAllMocks();
   });
 
+  it("shows the two widgets of the overview at the top, with the thermostat", async () => {
+    registerThermostat(hass, modelLive());
+    const element = await mount<SmartPiAnalysisPage>(PAGE, hass);
+    const summary = element.shadowRoot?.querySelector(".summary");
+    for (const tag of ["vtherm-smartpi-status-widget", "vtherm-smartpi-heating-widget"]) {
+      const widget = summary?.querySelector(tag) as unknown as { thermostatId: string; hass: unknown } | null;
+      expect(widget?.thermostatId).toBe(THERMOSTAT_ID);
+      expect(widget?.hass).toBe(hass);
+    }
+    expect(element.shadowRoot?.querySelector("h1")?.textContent).toBe("SmartPI regulation");
+    // The summary comes first, before the room model.
+    expect(element.shadowRoot?.querySelector(".cards")?.firstElementChild?.classList.contains("summary")).toBe(true);
+  });
+
   it("shows the room model, the learning and three charts", async () => {
     registerThermostat(hass, modelLive());
     const element = await mount<SmartPiAnalysisPage>(PAGE, hass);
@@ -145,8 +159,8 @@ describe("the page", () => {
     const charts = [...(element.shadowRoot?.querySelectorAll("vtherm-smartpi-history") ?? [])] as unknown as Array<{ config: { hours: number } }>;
     expect(charts).toHaveLength(3);
     expect(charts.every((chart) => chart.config.hours === 24)).toBe(true);
-    // Each card draws its own frame: the dashboard adds none around a menu page.
-    expect(element.shadowRoot?.querySelectorAll("ha-card")).toHaveLength(3);
+    // Each card draws its own frame: the dashboard adds none around a menu page. Two widgets, the model, two chart cards.
+    expect(element.shadowRoot?.querySelectorAll("ha-card")).toHaveLength(5);
   });
 
   it("says the time constant is not reliable yet, and names the cause of a suspended learning", async () => {
@@ -172,6 +186,7 @@ describe("the page", () => {
     registerThermostat(hass, null);
     const element = await mount<SmartPiAnalysisPage>(PAGE, hass);
     expect(element.shadowRoot?.querySelectorAll("ha-card")).toHaveLength(1);
+    expect(element.shadowRoot?.querySelector("h1")?.textContent).toBe("SmartPI regulation");
     expect(element.shadowRoot?.querySelector("vtherm-smartpi-history")).toBeNull();
   });
 });
