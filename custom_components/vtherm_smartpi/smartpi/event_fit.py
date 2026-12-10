@@ -21,7 +21,7 @@ import time
 from typing import Any
 
 from . import job_abort
-from .sensor_step import SENSOR_STEP_FLOOR_C
+from .sensor_step import SENSOR_STEP_FLOOR_C, step_of
 
 READING_AGREE_REL = 0.20
 
@@ -252,10 +252,10 @@ def crossings(st, sv, t0: float, t1: float) -> tuple[list[float], list[float], f
 
     A sensor publishing on change reports a one-step change (at most 1.5 sensor steps) when the temperature crosses the
     boundary of two levels: the value there is the midpoint of the two levels. A change of several steps comes from a
-    sampling instant: the value is the new one. The sensor step is the smallest change of the series.
+    sampling instant: the value is the new one. The sensor step is the smallest change of the series that comes back
+    (``sensor_step.step_of``): a single odd change does not make a coarse sensor look fine.
     """
-    steps = [abs(b - a) for a, b in zip(sv, sv[1:]) if b != a]
-    step = min(steps) if steps else 0.0
+    step = step_of(list(sv))
     times, values = [], []
     for i in range(1, len(st)):
         prev, v = sv[i - 1], sv[i]

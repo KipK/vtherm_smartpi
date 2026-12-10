@@ -15,10 +15,12 @@ from custom_components.vtherm_smartpi.smartpi.event_fit import (
     REJECT_CROSSINGS,
     REJECT_RISE,
     REJECT_RMS,
+    THETA_FLOOR_S,
     crossings,
     run_response_fit,
 )
 from custom_components.vtherm_smartpi.smartpi.learning_start import LearningStart
+from custom_components.vtherm_smartpi.smartpi.sensor_step import sensor_step, step_of
 from custom_components.vtherm_smartpi.smartpi.measure_event import (
     MODE_COOL,
     MODE_HEAT,
@@ -37,7 +39,9 @@ from custom_components.vtherm_smartpi.smartpi.response_model import (
     OUTCOME_DAYTIME,
     OUTCOME_DAYTIME_FIRST,
     OUTCOME_LOWER_LIMIT,
+    OUTCOME_NOT_CLEARER,
     OUTCOME_OUTLIER,
+    OUTCOME_TOO_FAST,
     OUTLIERS_KEPT,
     RESPONSE_MODEL_HISTORY,
     ResponseModel,
@@ -114,8 +118,12 @@ def test_the_fit_rejects_a_room_it_cannot_follow_and_flags_a_time_constant_on_th
     assert fast["reject"] is None and fast["tau_e_lower_limit"] is True
     assert fast["tau_e_s"] == pytest.approx(60.0, rel=0.03) and fast["rms_c"] <= 2 * 0.01
     model = ResponseModel()
-    assert model.add(MODE_HEAT, SOURCE_PULSE, fast, 0.0) == OUTCOME_LOWER_LIMIT
-    assert model.values(MODE_HEAT) is not None and model.last["outcome"] == OUTCOME_LOWER_LIMIT
+    assert fast["theta_s"] < THETA_FLOOR_S                                 # both on their lower bounds: too fast
+    assert model.add(MODE_HEAT, SOURCE_PULSE, fast, 0.0) == OUTCOME_TOO_FAST
+    assert model.values(MODE_HEAT) is not None and model.last["outcome"] == OUTCOME_TOO_FAST
+    slow = ResponseModel()                                                 # a dead time told apart: only flagged
+    assert slow.add(MODE_HEAT, SOURCE_PULSE, dict(fast, theta_s=120.0, s_s=fast["tau_e_s"] + 120.0), 0.0) == \
+        OUTCOME_LOWER_LIMIT
     assert run_response_fit(_trace(300.0, 1200.0, 0.01))["tau_e_lower_limit"] is False
 
 
@@ -155,6 +163,26 @@ def test_crossings_take_the_midpoint_of_a_one_step_change_and_the_value_of_a_jum
     assert step == pytest.approx(0.1)
     assert times == [10.0, 30.0, 40.0]
     assert values == pytest.approx([20.05, 20.4, 20.35])
+
+
+def test_one_odd_change_does_not_make_a_coarse_sensor_look_fine():
+    """A 0.1 C sensor whose series holds one odd change of 0.04 C: the step stays 0.1 C, its one-step changes are
+    level crossings, and a rise of two levels is too small to fit (with a 0.04 C step it gave a rise threshold of
+    0.12 C and a fit)."""
+    times, values, step = crossings([0.0, 10.0, 20.0, 30.0, 40.0, 50.0],
+                                    [19.71, 19.67, 19.77, 19.87, 19.77, 19.87], 0.0, 50.0)
+    assert step == pytest.approx(0.1)
+    assert values == pytest.approx([19.69, 19.72, 19.82, 19.82, 19.82])     # one-step changes: midpoints
+    assert sensor_step([(0.0, 19.71), (60.0, 19.67), (120.0, 19.77), (180.0, 19.87), (240.0, 19.77)]) == \
+        pytest.approx(0.1)
+    assert sensor_step([(0.0, 19.71), (60.0, 19.67), (120.0, 19.77)]) == pytest.approx(0.04)   # nothing comes back
+    assert sensor_step([(0.0, 20.0), (60.0, 20.01), (120.0, 20.03), (180.0, 20.04)]) == pytest.approx(0.01)
+    assert step_of([20.0, 20.0]) == 0.0 and sensor_step([(0.0, 20.0)]) == 0.01
+    snap = _trace(300.0, 1200.0, 0.1, a=0.012, on_s=1200.0, total=4 * 3600.0, ext=17.0, noise=0.02)
+    room = snap["room"]
+    result = run_response_fit(dict(snap, room=[[0.0, round(room[0][1] + 0.04, 2)], [30.0, room[0][1]]] + room[1:]))
+    assert result["step_c"] == pytest.approx(0.1) and result["rise_c"] == pytest.approx(0.2)
+    assert result["crossings"] >= 8 and result["reject"] == REJECT_RISE
 
 
 # -- aggregation -----------------------------------------------------------------------------------------------------
@@ -329,6 +357,87 @@ def test_calibration_events_skip_the_outlier_rule():
     model.start_calibration()
     assert model.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(400.0, 1600.0), 0.0) == OUTCOME_ACCEPTED
     assert model.event_count(MODE_HEAT) == 1 and model.pending_count(MODE_HEAT) == 0
+
+
+def test_events_too_fast_for_the_sensor_confirm_nothing():
+    """A calibration on a coarse sensor whose two fits end on the lower bounds of the grid (theta 0, tau_e 60 s): they
+    do not agree with each other, the seed stands, and the outlier rule is not passed by two of them either."""
+    model = ResponseModel()
+    model.seed(MODE_HEAT, 300.0, 300.0)
+    model.start_calibration()
+    assert model.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(0.0, 60.0), 0.0) == OUTCOME_TOO_FAST
+    assert model.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(0.0, 60.0), 1.0) == OUTCOME_TOO_FAST
+    assert model.carried(MODE_HEAT) and model.event_count(MODE_HEAT) == 2
+    assert model.values(MODE_HEAT) == {"theta_s": 300.0, "tau_e_s": 300.0, "source": "previous",
+                                       "confidence": CONFIDENCE_PROVISIONAL}
+    restored = ResponseModel()
+    restored.load(model.save())
+    assert restored.carried(MODE_HEAT)
+    pending = ResponseModel()
+    pending.seed(MODE_HEAT, 300.0, 300.0)
+    assert pending.add(MODE_HEAT, SOURCE_REGULATION, _fit(0.0, 60.0), 0.0) == OUTCOME_OUTLIER
+    assert pending.add(MODE_HEAT, SOURCE_REGULATION, _fit(10.0, 60.0), 1.0) == OUTCOME_OUTLIER
+    assert pending.carried(MODE_HEAT) and pending.pending_count(MODE_HEAT) == 2
+    blank = ResponseModel()                    # without a seed they publish, never as measured
+    blank.add(MODE_HEAT, SOURCE_PULSE, _fit(0.0, 60.0), 0.0)
+    blank.add(MODE_HEAT, SOURCE_PULSE, _fit(0.0, 60.0), 1.0)
+    assert blank.values(MODE_HEAT)["confidence"] == CONFIDENCE_ASSUMED
+    blank.add(MODE_HEAT, SOURCE_PULSE, _fit(60.0, 60.0), 2.0)                 # agrees on S, dead time told apart
+    assert blank.values(MODE_HEAT)["confidence"] == CONFIDENCE_PROVISIONAL
+    blank.add(MODE_HEAT, SOURCE_PULSE, _fit(50.0, 70.0), 3.0)
+    assert blank.values(MODE_HEAT)["confidence"] == CONFIDENCE_MEASURED
+
+
+def test_the_published_response_time_constant_is_never_zero():
+    """The median theta of the events that tell it apart can exceed the median S, when the S of those events is above
+    it: tau_e keeps the first value of the grid (half of S below it)."""
+    model = ResponseModel()
+    model.add(MODE_HEAT, SOURCE_PULSE, _fit(0.0, 60.0), 0.0)
+    model.add(MODE_HEAT, SOURCE_PULSE, _fit(0.0, 60.0), 1.0)
+    model.add(MODE_HEAT, SOURCE_PULSE, _fit(60.0, 1000.0), 2.0)
+    values = model.values(MODE_HEAT)
+    assert values["theta_s"] + values["tau_e_s"] == 60.0 and values["tau_e_s"] == 30.0
+    other = ResponseModel()
+    for k, (theta, tau) in enumerate(((1200.0, 600.0), (100.0, 900.0), (1300.0, 700.0))):
+        other.add(MODE_HEAT, SOURCE_REGULATION, _fit(theta, tau), float(k))
+    values = other.values(MODE_HEAT)                                           # median S 1800, median theta 1200
+    assert values["theta_s"] == 1200.0 and values["tau_e_s"] == 600.0
+    for theta, s_s in ((1200.0, 1000.0), (90.0, 100.0)):
+        capped = ResponseModel()
+        capped.add(MODE_HEAT, SOURCE_REGULATION, dict(_fit(theta, 0.0), s_s=s_s), 0.0)
+        assert capped.values(MODE_HEAT)["tau_e_s"] == min(60.0, s_s / 2.0)
+
+
+def test_a_calibration_event_replaces_the_seed_only_when_it_explains_the_room_clearly_better():
+    """Two calibration events that agree but fit their windows barely better than the seed (rms 0.04 against 0.05,
+    0.05 against 0.06 C) keep the seed, across a restart, and confirm no other event; events that halve the rms of
+    the seed replace it."""
+    def _cal(theta, tau, rms, prediction):
+        return dict(_fit(theta, tau), rms_c=rms, prediction_rms_c=prediction)
+
+    model = ResponseModel()
+    model.seed(MODE_HEAT, 300.0, 300.0)
+    model.start_calibration()
+    assert model.add(MODE_HEAT, SOURCE_CALIBRATION, _cal(200.0, 400.0, 0.04, 0.05), 0.0) == OUTCOME_NOT_CLEARER
+    assert model.add(MODE_HEAT, SOURCE_CALIBRATION, _cal(210.0, 420.0, 0.05, 0.06), 1.0) == OUTCOME_NOT_CLEARER
+    assert model.carried(MODE_HEAT) and model.values(MODE_HEAT)["source"] == "previous"
+    restored = ResponseModel()
+    restored.load(model.save())
+    assert restored.carried(MODE_HEAT)
+    assert restored.add(MODE_HEAT, SOURCE_REGULATION, _fit(220.0, 400.0), 2.0) == OUTCOME_ACCEPTED
+    assert restored.carried(MODE_HEAT)                                        # they confirm no other event
+    restored.add(MODE_HEAT, SOURCE_REGULATION, _fit(230.0, 410.0), 3.0)
+    assert not restored.carried(MODE_HEAT) and restored.values(MODE_HEAT)["confidence"] == CONFIDENCE_MEASURED
+    clear = ResponseModel()
+    clear.seed(MODE_HEAT, 300.0, 300.0)
+    clear.start_calibration()
+    assert clear.add(MODE_HEAT, SOURCE_CALIBRATION, _cal(300.0, 900.0, 0.02, 0.05), 0.0) == OUTCOME_ACCEPTED
+    assert clear.add(MODE_HEAT, SOURCE_CALIBRATION, _cal(310.0, 920.0, 0.03, 0.06), 1.0) == OUTCOME_ACCEPTED
+    assert not clear.carried(MODE_HEAT) and clear.values(MODE_HEAT)["source"] == SOURCE_CALIBRATION
+    unseeded = ResponseModel()                 # without a seed a calibration event is not compared
+    unseeded.add(MODE_HEAT, SOURCE_REGULATION, _fit(200.0, 800.0), 0.0)
+    unseeded.start_calibration()
+    assert unseeded.add(MODE_HEAT, SOURCE_CALIBRATION, _cal(210.0, 820.0, 0.05, 0.05), 1.0) == OUTCOME_ACCEPTED
 
 
 def test_the_pending_outliers_are_saved_and_loaded_back():

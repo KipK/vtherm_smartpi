@@ -556,7 +556,7 @@ d'autre de la logique des impulsions ne change.
 
 `LearningStart._auto_calibrate` (règles dans `auto_calibration.py`) s'exécute à chaque calcul en HEAT ou COOL.
 `AutoCalibration.observe` enregistre l'instant (temps mural) où le modèle de réponse du mode a été vu repris pour la
-première fois (source `previous version`, `ResponseModel.carried`) et l'oublie dès que deux événements du mode concordent. Il demande une
+première fois (source `previous version`, `ResponseModel.carried`) et l'oublie dès que deux événements du mode se confirment. Il demande une
 calibration (`request_calibration(automatic=True)`, les refus du service) lorsque `due` (vu depuis
 `AUTO_CALIBRATION_WAIT_S = 3 jours`, ou, pour un mode dont l'étape d'apprentissage s'est terminée sans valeurs conservées par les
 lectures du démarrage (`AutoCalibration.observe_stage` : `staged` pendant l'étape, `lost` à sa fin, effacé par des valeurs
@@ -629,6 +629,9 @@ L'ajustement (`event_fit.fit_response`) explique la pièce avec la chaîne du le
 ci-dessus, avec des résidus seulement aux franchissements de niveau de la pièce : un
 changement d'un pas de sonde (au plus 1.5 pas) est pris au milieu des deux niveaux, un
 changement plus grand à sa nouvelle valeur, et le modèle est interpolé à ces instants.
+Le pas de sonde est le plus petit changement de la fenêtre qui revient au moins une fois
+(le plus petit changement si aucun ne revient) : un changement isolé, comme 0.04 °C sur une
+sonde à 0.1 °C, ne fait pas paraître la sonde plus fine qu'elle ne l'est.
 Une grille de profils de $\theta$ (0 à 1200 s par pas de 60 s, puis 1500 à 5400 s par pas
 de 300 s) et de $\tau_e$ (24 valeurs sur échelle logarithmique, de 60 s à 4 h) cherche $b$
 par une recherche scalaire bornée pour chaque cellule ($a$ et la température de départ par
@@ -644,16 +647,23 @@ sa borne haute (5400 s, 4 h), ou une racine de la moyenne des carrés des résid
 2 pas de sonde (0.01 °C au moins) : `fit too far from the room temperature`. Un ajustement
 dont $\tau_e$ est sur sa borne basse (60 s, un émetteur rapide dont la vraie valeur peut
 être plus courte) est accepté à 60 s et montré comme `accepted, response time constant at
-its lower limit`.
+its lower limit`. Un ajustement dont $\tau_e$ est sur cette borne et $\theta$ sous
+`THETA_FLOOR_S` est plus rapide que ce que la sonde peut distinguer (une petite hausse lue
+sur une sonde grossière finit aussi là) : il est conservé et compté, montré comme
+`accepted, faster than the sensor can tell: confirms no other event`, et ne confirme aucun
+autre événement (ci-dessous).
 
 Par mode, les 7 derniers événements acceptés sont conservés. $S$ est leur médiane, $\theta$
-la médiane des événements qui le distinguent (au plus $S$), sinon $S/2$ (le milieu de
-$[0, S]$ : temps mort effectif $3S/4$) ; $\tau_e = S - \theta$. Un $\theta$ sous `THETA_FLOOR_S`
+la médiane des événements qui le distinguent, sinon $S/2$ (le milieu de
+$[0, S]$ : temps mort effectif $3S/4$) ; $\tau_e = S - \theta$, au moins 60 s (la première
+valeur de la grille ; $S/2$ quand $S$ est sous 120 s). Un $\theta$ sous `THETA_FLOOR_S`
 (30 s, la moitié du premier pas de la grille) est sur la borne basse de l'ajustement et ne le distingue
-pas : l'ajustement l'a seulement trouvé plus court que sa grille. Un événement publie le modèle en `provisional`, deux événements dont les $S$
-concordent à 20 % près le rendent `measured`, et aucun événement qui distingue $\theta$
-le rend `dead time assumed`. Les événements d'une calibration rejoignent l'historique ;
-lorsque deux d'entre eux concordent sur $S$ et que leur moyenne s'écarte de plus de 30 %
+pas : l'ajustement l'a seulement trouvé plus court que sa grille. Un événement publie le modèle en `provisional`, deux événements qui
+se confirment (leurs $S$ concordent à 20 % près) le rendent `measured`, et aucun événement qui distingue $\theta$
+le rend `dead time assumed`. Un événement plus rapide que ce que la sonde peut distinguer ne
+confirme aucun autre événement : deux d'entre eux ne concordent pas, quel que soit leur $S$.
+Les événements d'une calibration rejoignent l'historique ;
+lorsque deux d'entre eux se confirment et que leur moyenne s'écarte de plus de 30 %
 du $S$ de l'historique, ces deux-là le remplacent. Grandeurs dérivées : temps mort
 effectif $\theta + \tau_e/2$, retard de l'émetteur $\theta + \tau_e$, attentes de
 stabilisation de l'apprentissage de a/b (3.7). Chaque pic confirmé après une coupure donne aussi un
@@ -668,7 +678,7 @@ $S_{ref}$ publié : la médiane de ses événements, ou l'amorçage tant qu'il n
 attente, 3 au plus par mode (le plus ancien abandonné), et ne change rien : `not used: far
 from the model in force, waiting for a confirming event`. Un événement ultérieur hors de la
 bande du même côté, dont le $S$ concorde à 20 % près avec un événement en attente, le
-confirme : les deux remplacent l'historique du mode (`accepted with an earlier event far
+confirme (aucun des deux n'étant plus rapide que ce que la sonde peut distinguer) : les deux remplacent l'historique du mode (`accepted with an earlier event far
 from the model, both replace it`) et les événements en attente du mode sont abandonnés, de
 sorte qu'un changement durable de la pièce, comme un nouvel émetteur, déplace encore le
 modèle. Un mode sans référence (ni événement, ni amorçage) prend son premier événement tel
@@ -689,9 +699,14 @@ chaque mode (`dt_est_state`) et du retard de l'émetteur $S$ retenu par les lect
 $\theta = \mathrm{clamp}(2L - S, 0, L)$, ou $2L/3$ sans $S$ (la séparation en
 moitiés de $S = 4L/3$), et $\tau_e = 2(L - \theta)$, de sorte que le temps mort effectif égale $L$. L'amorçage est
 publié en `previous version`, `provisional` (valeurs reprises d'un état sauvegardé sans modèle de
-réponse), jusqu'à ce que deux événements donnés au mode concordent sur $S$ à 20 % près : un événement seul est
+réponse), jusqu'à ce que deux événements donnés au mode se confirment : un événement seul est
 conservé, compté et affiché mais ne remplace pas les valeurs avec lesquelles la pièce était régulée, et l'amorçage
 reste la référence de la règle des événements éloignés en attendant ; un mode sans $L$ fiable n'a pas d'amorçage.
+Un événement de calibration, qui échappe à la règle des événements éloignés, ne confirme aucun autre événement tant
+que l'amorçage tient, sauf si la racine de la moyenne des carrés de ses résidus vaut au plus la moitié de celle de
+l'amorçage sur sa fenêtre (`prediction_rms_c`, `CALIBRATION_CLEARER_RATIO = 0.5`) : `accepted, not clearer than the
+values in force: does not replace them`. Sur une sonde grossière, un ajustement et l'amorçage restent tous deux dans
+l'escalier des lectures, et deux impulsions d'une même calibration ne sont pas des mesures indépendantes.
 
 ### 3.8 Périodes calmes du modèle de pièce
 
@@ -1026,7 +1041,7 @@ Cette séparation évite de garder P et I gelés uniquement parce que l'hystér�
 | `ab_window_balance.py` | bilan intégral des fenêtres sans pente robuste et pools `a/b` |
 | `power_steps.py`       | `PowerSteps` : échelons de puissance de l'apprentissage de a/b (épisodes, phases de chauffe), puissance délivrée et portes de stabilisation issues du modèle de réponse |
 | `peak_search.py`       | recherche du pic de température après une coupure |
-| `sensor_step.py`       | pas de la sonde, lu sur la dernière heure d'échantillons |
+| `sensor_step.py`       | pas de la sonde, lu sur la dernière heure d'échantillons (plus petit changement qui revient) |
 | `measure_event.py`     | détecteur des événements de mesure et enregistrement de la puissance et des températures |
 | `event_reading.py`     | lecture des événements du bootstrap et des impulsions, valeurs retenues par mode ; lecteur de chaque événement pour le modèle de réponse |
 | `measure_pulse.py`     | impulsions de mesure du démarrage direct                 |

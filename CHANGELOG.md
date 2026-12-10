@@ -28,6 +28,10 @@ All notable changes to this project will be documented in this file.
 
 ### Learning
 
+- Response model, sensor step: the step of the sensor is the smallest change that comes back, no longer the smallest change seen. A single odd change (for example 0.04 °C on a 0.1 °C sensor) made a coarse sensor look fine: a rise of two levels then passed the minimum rise and was fitted. The pulses read the same step.
+- Response model: a fit whose dead time and response time constant both sit on the lower bounds of the grid (faster than the sensor can tell, the usual end of a small rise on a coarse sensor) is kept but confirms no other event (`accepted, faster than the sensor can tell: confirms no other event`). Two such events agreed with each other, made the model `measured` and replaced the values carried over by an upgrade, which also stopped the automatic calibration.
+- Response model: while the values carried over by an upgrade stand, a calibration event confirms no other event unless its residual is at most half the residual of those values on its window (`accepted, not clearer than the values in force: does not replace them`). The pulses of a calibration skip the outlier rule; two of them that fitted their windows barely better than the values in force replaced them.
+- Response model: the published response time constant is at least 60 s (half the emitter lag below 120 s). It could be 0 when the median dead time of the events that tell it apart reached the median emitter lag.
 - Direct start: power left from the command before a measurement pulse, seen during the pulse's rest, no longer opens a reading of its own. Such a short burst gave an absurd heating rate that disagreed with the real reading of the pulse, so no starting values were kept and the measurement pulses went on. The heating step of a pulse always starts its own measurement event.
 
 ### Diagnostics sensor

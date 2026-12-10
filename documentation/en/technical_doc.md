@@ -643,7 +643,7 @@ for by the user. Nothing else of the pulse logic changes.
 calculation in HEAT or COOL. `AutoCalibration.observe` records the wall time at
 which the response model of the mode was first seen carried over (source
 `previous version`, `ResponseModel.carried`) and forgets it when two events of the
-mode agree. It asks for a
+mode confirm each other. It asks for a
 calibration (`request_calibration(automatic=True)`, the refusals of the service)
 when `due` (seen for `AUTO_CALIBRATION_WAIT_S = 3 days`, or, for a mode whose learning
 stage ended with no values kept by the start readings (`AutoCalibration.observe_stage`:
@@ -719,7 +719,10 @@ The fit (`event_fit.fit_response`) explains the room with the chain of the
 reader above, with residuals only at the level crossings of the room: a change
 of one sensor step (at most 1.5 steps) is taken at the midpoint of the two
 levels, a larger change at its new value, the model is interpolated at those
-instants. A profile grid of $\theta$ (0 to 1200 s by 60 s, then 1500 to 5400 s
+instants. The sensor step is the smallest change of the window that comes back
+at least once (the smallest change when none comes back): a single odd change,
+such as 0.04 °C on a 0.1 °C sensor, does not make the sensor look finer than it
+is. A profile grid of $\theta$ (0 to 1200 s by 60 s, then 1500 to 5400 s
 by 300 s) and $\tau_e$ (24 values on a log scale, 60 s to 4 h) searches $b$ by
 a bounded scalar search for each cell ($a$ and the start temperature by least
 squares), then Nelder-Mead polishes the best cell within the bounds of the
@@ -735,16 +738,22 @@ its upper bound (5400 s, 4 h), or a root mean square residual above 2 sensor
 steps (0.01 °C at least): `fit too far from the room temperature`. A fit with
 $\tau_e$ on its lower bound (60 s, a fast emitter whose true value may be
 shorter) is accepted at 60 s and shown as `accepted, response time constant at
-its lower limit`.
+its lower limit`. A fit with $\tau_e$ on that bound and $\theta$ under
+`THETA_FLOOR_S` is faster than the sensor can tell (a small rise read on a
+coarse sensor ends there too): it is kept and counted, shown as `accepted,
+faster than the sensor can tell: confirms no other event`, and confirms no other
+event (below).
 
 Per mode the last 7 accepted events are kept. $S$ is their median, $\theta$ the
-median of the events that tell it apart (at most $S$), else $S/2$ (the middle
-of $[0, S]$: effective dead time $3S/4$); $\tau_e = S - \theta$. A $\theta$ under
+median of the events that tell it apart, else $S/2$ (the middle
+of $[0, S]$: effective dead time $3S/4$); $\tau_e = S - \theta$, at least 60 s
+(the first value of the grid; $S/2$ when $S$ is under 120 s). A $\theta$ under
 `THETA_FLOOR_S` (30 s, half the first step of the grid) sits on the lower bound
-of the fit and does not tell it apart: the fit only found it shorter than its grid. One event publishes the model as `provisional`, two events whose
-$S$ agree within 20 % make it `measured`, no event that tells $\theta$ apart
-makes it `dead time assumed`. The events of a calibration join the history;
-when two of them agree on $S$ and their mean is off the $S$ of the history by
+of the fit and does not tell it apart: the fit only found it shorter than its grid. One event publishes the model as `provisional`, two events that
+confirm each other (their $S$ agree within 20 %) make it `measured`, no event that tells $\theta$ apart
+makes it `dead time assumed`. An event faster than the sensor can tell
+confirms no other event: two of them do not agree, whatever their $S$. The events of a calibration join the history;
+when two of them confirm each other and their mean is off the $S$ of the history by
 more than 30 %, those two replace it. Derived values: effective dead time
 $\theta + \tau_e/2$, emitter lag $\theta + \tau_e$, settling waits of the a/b
 learning (3.7). Each confirmed peak after a cut also gives a peak sample
@@ -759,7 +768,7 @@ while it has none. An event (not of a calibration) whose $S$ lies outside
 $[S_{ref}/2, 2\,S_{ref}]$ is kept pending, at most 3 per mode (the oldest
 dropped), and changes nothing: `not used: far from the model in force, waiting
 for a confirming event`. A later event outside the band on the same side whose
-$S$ agrees with a pending one within 20 % confirms it: both replace the history
+$S$ agrees with a pending one within 20 % confirms it (neither faster than the sensor can tell): both replace the history
 of the mode (`accepted with an earlier event far from the model, both replace
 it`) and the pending events of the mode are dropped, so that a durable change of
 the room, such as a new emitter, still moves the model. A mode without a
@@ -780,11 +789,17 @@ state saved without it is seeded from the active dead time $L$ of each mode
 $\theta = \mathrm{clamp}(2L - S, 0, L)$, or $2L/3$ without $S$ (the split in
 halves of $S = 4L/3$), and $\tau_e = 2(L - \theta)$, so that the effective dead time equals $L$. The seed is
 published as `previous version`, `provisional` (values carried over from a saved
-state without a response model), until two events fed to the mode agree on $S$
-within 20 %: a single event is kept, counted and shown but does not replace the
+state without a response model), until two events fed to the mode confirm each other:
+a single event is kept, counted and shown but does not replace the
 values the room was regulated with, and the seed stays the reference of the
 outlier rule meanwhile; a mode
-without a reliable $L$ has no seed.
+without a reliable $L$ has no seed. An event of a calibration, which skips the
+outlier rule, confirms no other event while the seed stands unless its root mean
+square residual is at most half that of the seed on its window
+(`prediction_rms_c`, `CALIBRATION_CLEARER_RATIO = 0.5`): `accepted, not clearer
+than the values in force: does not replace them`. On a coarse sensor a fit and
+the seed both stay within the staircase of the readings, and two pulses of one
+calibration are not independent measures.
 
 ### 3.8 Quiet periods of the room model
 
@@ -1321,7 +1336,7 @@ This separation avoids keeping P and I frozen only because the hysteresis still 
 | `ab_window_balance.py` | integral balance of windows without a robust slope and `a/b` pools |
 | `power_steps.py`       | `PowerSteps`: power steps of the a/b learning (episodes, heating phases), delivered power and settling gates from the response model |
 | `peak_search.py`       | the search of the temperature peak after a cut |
-| `sensor_step.py`       | the step of the sensor, read on the last hour of samples |
+| `sensor_step.py`       | the step of the sensor, read on the last hour of samples (smallest change that comes back) |
 | `measure_event.py`     | detector of the measurement events and record of the power and temperatures |
 | `event_reading.py`     | reading of the events of the bootstrap and of the pulses, kept values per mode; reader of every event for the response model |
 | `measure_pulse.py`     | measurement pulses of the direct start                      |

@@ -10,18 +10,26 @@ Per mode the last ``RESPONSE_MODEL_HISTORY`` accepted events are kept (theta, ta
 fit tells theta apart, source, daylight, time). An event in daylight (sun on the room) is shown, not kept, unless the
 mode has no event yet: it is then kept until the first event in darkness replaces it. Published values:
 
-- S: the median S of the events; theta: the median theta of the events that tell it apart (at most S), else S / 2
-  (the middle of [0, S]: effective dead time 3 S / 4); tau_e = S - theta. A theta on the lower bound of the fit
-  (under ``THETA_FLOOR_S``) does not tell it apart: the fit could not place it, it only found it shorter than the grid;
-- confidence: ``dead time assumed`` without an event that tells theta apart, ``measured`` when two events agree on S
-  within ``READING_AGREE_REL``, else ``provisional`` (one event is enough to publish);
-- the events of a calibration enter the history; when two of them agree on S and their mean S is off the S published
-  before them by more than ``CALIBRATION_CORRECT_REL``, those two replace the history of the mode.
+- S: the median S of the events; theta: the median theta of the events that tell it apart, else S / 2 (the middle
+  of [0, S]: effective dead time 3 S / 4); tau_e = S - theta, at least the first value of ``PROFILE_TAU_S`` (half of
+  S below it). A theta on the lower bound of the fit (under ``THETA_FLOOR_S``) does not tell it apart: the fit could
+  not place it, it only found it shorter than the grid;
+- confidence: ``dead time assumed`` without an event that tells theta apart, ``measured`` when two events confirm
+  each other (they agree on S within ``READING_AGREE_REL``), else ``provisional`` (one event is enough to publish);
+- the events of a calibration enter the history; when two of them confirm each other and their mean S is off the S
+  published before them by more than ``CALIBRATION_CORRECT_REL``, those two replace the history of the mode.
+
+An event too fast for the sensor (``too_fast``: theta under ``THETA_FLOOR_S`` and tau_e on the first value of
+``PROFILE_TAU_S``, the lower bounds of the fit; a small rise read on a coarse sensor ends there too) is kept and counted
+but confirms no other event: two such events do not agree, whatever their S. So does an event of a calibration while
+the seed stands whose rms is over ``CALIBRATION_CLEARER_RATIO`` times the rms of the seed on its window (the prediction
+below): it does not explain the room clearly better than the values in force, which its pulses would otherwise replace
+without the outlier rule.
 
 Outliers need a confirming event. The reference of a mode is its published S (the median of its events, or the seed
 while it has none). Any other event whose S lies outside [S_ref / ``OUTLIER_RATIO``, ``OUTLIER_RATIO`` S_ref] is kept
 pending (at most ``OUTLIERS_KEPT`` per mode, the oldest dropped) and changes nothing. A later event outside the band
-on the same side that agrees with a pending one on S within ``READING_AGREE_REL`` confirms it: both replace the
+on the same side that confirms a pending one (they agree on S within ``READING_AGREE_REL``): both replace the
 history of the mode (a durable change of the room, such as a new emitter, still moves the model) and the pending
 events of the mode are dropped. A mode without a reference feeds its first event.
 
@@ -36,7 +44,7 @@ the cut (``settle_s``; the split does not change it, assumed or not): the delive
 A state saved without this model is seeded once (``seed_from_saved``) so that the effective dead time equals the saved
 active dead time L: with an emitter lag S of the earlier estimators theta = clamp(2L - S, 0, L), with L only
 theta = tau_e = 2 L / 3 (the split of S / 2 each). The seed is published as ``previous version``,
-``provisional``, until two events fed to the mode agree on S within ``READING_AGREE_REL``: a single event does not
+``provisional``, until two events fed to the mode confirm each other: a single event does not
 replace the values the room was regulated with (it is kept, counted and shown, and stands as soon as a second one
 confirms it). It stays the reference of the outlier rule meanwhile. A model saved without pending events (before the outlier
 rule) is repaired at load (``repair``): a mode whose seed can be computed again from the saved state and was dropped
@@ -63,7 +71,7 @@ import statistics
 from typing import Any
 
 from .calibration import CALIBRATION_CORRECT_REL
-from .event_fit import READING_AGREE_REL, THETA_FLOOR_S
+from .event_fit import PROFILE_TAU_S, READING_AGREE_REL, THETA_FLOOR_S
 from .measure_event import (
     MODE_COOL,
     MODE_HEAT,
@@ -82,6 +90,8 @@ PEAK_MIN_S = 600.0             # time from the dead time to the peak of a usable
 PEAK_SLOPE_MAX_S = 1800.0      # longest span of the slope before the cut
 OUTLIER_RATIO = 2.0            # an event with S off the published S by this factor needs a confirming event
 OUTLIERS_KEPT = 3              # pending events kept per mode
+CALIBRATION_CLEARER_RATIO = 0.5   # a calibration event replaces a seed only when its rms is at most this share of the
+                                  # rms of the seed on its window
 
 SOURCE_PREVIOUS = "previous"
 _SOURCES = {
@@ -96,6 +106,8 @@ OUTCOME_ACCEPTED = "accepted"
 OUTCOME_DAYTIME = "not used in daylight"
 OUTCOME_DAYTIME_FIRST = "used in daylight until an event in darkness"
 OUTCOME_LOWER_LIMIT = "accepted, response time constant at its lower limit"
+OUTCOME_TOO_FAST = "accepted, faster than the sensor can tell: confirms no other event"
+OUTCOME_NOT_CLEARER = "accepted, not clearer than the values in force: does not replace them"
 OUTCOME_OUTLIER = "not used: far from the model in force, waiting for a confirming event"
 OUTCOME_CONFIRMED = "accepted with an earlier event far from the model, both replace it"
 
@@ -110,9 +122,26 @@ def _agree(s1: float, s2: float) -> bool:
     return abs(s1 - s2) <= READING_AGREE_REL * max(s1, s2) + 1e-9
 
 
+def too_fast(theta_s: float, tau_e_s: float) -> bool:
+    """A fit on the lower bounds of its grid: theta under ``THETA_FLOOR_S`` and tau_e on the first value of
+    ``PROFILE_TAU_S``. The room answered faster than the sensor can tell: S is only an upper bound."""
+    return theta_s < THETA_FLOOR_S and tau_e_s <= PROFILE_TAU_S[0] * 1.02
+
+
+def _confirms(event: dict[str, Any]) -> bool:
+    """Whether ``event`` may confirm another: not too fast (``too_fast``) and not a calibration event that did not
+    explain its window clearly better than a seed in force."""
+    return event.get("confirms", True) and not too_fast(event["theta_s"], event["tau_e_s"])
+
+
+def _pair(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Two events that confirm each other: both may confirm and they agree on S."""
+    return _confirms(a) and _confirms(b) and _agree(a["s_s"], b["s_s"])
+
+
 def _agreed(events: list[dict[str, Any]]) -> bool:
-    """Whether two of ``events`` agree on S."""
-    return any(_agree(a["s_s"], b["s_s"]) for i, a in enumerate(events) for b in events[i + 1:])
+    """Whether two of ``events`` confirm each other (``_pair``)."""
+    return any(_pair(a, b) for i, a in enumerate(events) for b in events[i + 1:])
 
 
 class ResponseModel:
@@ -144,7 +173,9 @@ class ResponseModel:
             return None
         s_pub = statistics.median(e["s_s"] for e in events)
         split = [e["theta_s"] for e in events if e["split_ok"] and e["theta_s"] >= THETA_FLOOR_S]
-        theta = min(statistics.median(split), s_pub) if split else s_pub / 2.0
+        # tau_e keeps at least the first value of the grid (half of S below it): the median theta of the split
+        # events may come from events slower than the median S
+        theta = min(statistics.median(split), s_pub - min(PROFILE_TAU_S[0], s_pub / 2.0)) if split else s_pub / 2.0
         confidence = CONFIDENCE_ASSUMED if not split else CONFIDENCE_MEASURED if _agreed(events) else CONFIDENCE_PROVISIONAL
         return {"theta_s": theta, "tau_e_s": s_pub - theta, "source": events[-1]["source"], "confidence": confidence}
 
@@ -179,10 +210,18 @@ class ResponseModel:
 
     def add(self, mode: str, source: str, fit: dict[str, Any], now: float, daytime: bool = False) -> str:
         """A fitted event of ``mode``: accepted unless the fit rejects it or it ran in daylight while the mode has an
+        event. An event too fast for the sensor (``too_fast``), or of a calibration whose rms is over
+        ``CALIBRATION_CLEARER_RATIO`` times the rms of the seed in force on its window, is kept but confirms no other
         event. Returns the outcome in plain words."""
         events = self._events.setdefault(mode, [])
+        prediction = _number(fit.get("prediction_rms_c"))
+        rms = _number(fit.get("rms_c"))
+        fast = fit.get("reject") is None and too_fast(float(fit["theta_s"]), float(fit["tau_e_s"]))
+        unclear = (source == SOURCE_CALIBRATION and mode in self._seed and prediction is not None
+                   and (rms is None or rms > CALIBRATION_CLEARER_RATIO * prediction + 1e-12))
         outcome = fit.get("reject") or (
-            (OUTCOME_LOWER_LIMIT if fit.get("tau_e_lower_limit") else OUTCOME_ACCEPTED) if not daytime
+            (OUTCOME_TOO_FAST if fast else OUTCOME_NOT_CLEARER if unclear
+             else OUTCOME_LOWER_LIMIT if fit.get("tau_e_lower_limit") else OUTCOME_ACCEPTED) if not daytime
             else OUTCOME_DAYTIME if events else OUTCOME_DAYTIME_FIRST)
         self.last = {
             "source": plain_source(source),
@@ -191,13 +230,15 @@ class ResponseModel:
             "daytime": bool(daytime), "prediction_rms_c": None,
         }
         self.last_reason = outcome
-        if outcome not in (OUTCOME_ACCEPTED, OUTCOME_LOWER_LIMIT, OUTCOME_DAYTIME_FIRST):
+        if outcome not in (OUTCOME_ACCEPTED, OUTCOME_LOWER_LIMIT, OUTCOME_TOO_FAST, OUTCOME_NOT_CLEARER,
+                           OUTCOME_DAYTIME_FIRST):
             return outcome
-        prediction = _number(fit.get("prediction_rms_c"))
         if prediction is not None:
             self.last["prediction_rms_c"] = round(prediction, 4)
         event = {key: float(fit[key]) for key in _EVENT_KEYS}
         event.update(split_ok=bool(fit["split_ok"]), source=source, daytime=bool(daytime), at_wall=monotonic_to_wall_ts(now))
+        if unclear:
+            event["confirms"] = False
         placed = self._place(mode, event)
         if placed is not None:
             outcome = self.last["outcome"] = self.last_reason = placed
@@ -222,7 +263,7 @@ class ResponseModel:
         calibration = event["source"] == SOURCE_CALIBRATION
         side = 0 if calibration else self._side(mode, event["s_s"])
         pending = self._pending.setdefault(mode, [])
-        match = next((p for p in reversed(pending) if p["side"] == side and _agree(p["s_s"], event["s_s"])), None)
+        match = next((p for p in reversed(pending) if p["side"] == side and _pair(p, event)), None)
         if side and match is None:
             pending.append(dict(event, side=side))
             del pending[:-OUTLIERS_KEPT]
@@ -249,7 +290,7 @@ class ResponseModel:
         before = [e for e in events if e not in cal]
         events.append(event)
         cal.append(event)
-        if len(cal) < 2 or not _agree(cal[-2]["s_s"], cal[-1]["s_s"]):
+        if len(cal) < 2 or not _pair(cal[-2], cal[-1]):
             return
         self._cal[mode] = None
         reference = statistics.median(e["s_s"] for e in before) if before else None
@@ -356,6 +397,7 @@ def _load_event(e: object) -> dict[str, Any] | None:
         "daytime": e.get("daytime") is True,
         "source": e["source"] if isinstance(e.get("source"), str) else SOURCE_REGULATION,
         "at_wall": _number(e.get("at_wall")),
+        **({"confirms": False} if e.get("confirms") is False else {}),
     }
 
 
