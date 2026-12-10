@@ -145,12 +145,12 @@ def test_phi_is_clamped_to_the_floor_and_to_one_and_the_clamp_gates_a():
 def test_the_water_is_sampled_only_once_the_emitter_has_been_on_for_the_start_grace():
     water, states = _water(60.0)
     water.read(1000.0, VThermHvacMode_HEAT, ROOM, True)   # never commanded on
-    assert water.missing and not water.dividing
+    assert water.waiting and not water.missing and not water.dividing
     water.commit(1000.0, 0.5, True, CYCLE_S)
     water.read(1000.0 + START_GRACE_S - 1.0, VThermHvacMode_HEAT, ROOM, True)
-    assert water.missing
+    assert water.waiting
     water.read(1000.0 + START_GRACE_S, VThermHvacMode_HEAT, ROOM, True)
-    assert water.dividing and not water.missing
+    assert water.dividing and not water.missing and not water.waiting
     first = water.phi
     # off, then on again: the cold supply of the new start is not sampled before the grace
     water.commit(2000.0, 0.0, True, CYCLE_S)
@@ -168,10 +168,10 @@ def test_a_short_on_time_is_sampled_in_its_second_half():
     assert on_s < START_GRACE_S
     water.commit(1000.0, 0.3, False, CYCLE_S)
     water.read(1000.0 + 0.5 * on_s - 1.0, VThermHvacMode_HEAT, ROOM, False)
-    assert water.missing
+    assert water.waiting
     water.read(1000.0 + 0.5 * on_s + 1.0, VThermHvacMode_HEAT, ROOM, False)
     water.commit(1000.0 + CYCLE_S, 0.3, False, CYCLE_S)
-    assert water.dividing and not water.missing
+    assert water.dividing and not water.missing and not water.waiting
 
 
 def test_a_switch_samples_inside_the_on_time_of_its_cycles_only():
@@ -220,7 +220,7 @@ def test_an_absent_sensor_before_any_value_is_a_gap_with_no_division():
     water, _ = _water(None)
     water.commit(0.0, 1.0, True, CYCLE_S)
     water.read(START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, True)
-    assert water.missing and not water.dividing and water.phi == 1.0
+    assert water.missing and not water.waiting and not water.dividing and water.phi == 1.0
 
 
 # -- too cold --------------------------------------------------------------------------------------------------
@@ -377,7 +377,10 @@ def test_the_learning_is_blocked_until_the_first_sample_and_while_the_sensor_giv
     assert algo.ctl.last_integral_hold_source != "heating_unavailable"
     assert algo.water.phi == 1.0
     states.values[SENSOR] = "50.0"
-    room.run(12)
+    room.run(1)
+    assert block.blocked and algo.get_published_diagnostics()["learning"]["block_reason"] == "waiting for water sample"
+    assert algo.water.phi == 1.0
+    room.run(11)
     assert algo.water.dividing and not block.blocked
     states.values[SENSOR] = "unavailable"
     room.run(2)
@@ -481,7 +484,7 @@ def test_a_saved_state_without_the_keys_loads_as_before(clock):  # noqa: F811
     restored = _learned(saved_state=state)
     assert restored.water.mode == "off" and restored.water.phi == 1.0 and not restored.water.dividing
     restored.water.configure(SimpleNamespace(states=_States()), _config())
-    assert restored.water.missing and restored.water.phi == 1.0
+    assert (restored.water.missing or restored.water.waiting) and restored.water.phi == 1.0
     for junk in ({"water_state": "x"}, {"water_state": {"phi": 7.0, "water_temperature": "hot"}}):
         broken = _learned(saved_state={**state, **junk})
         assert broken.water.phi == 1.0 and not broken.water.dividing

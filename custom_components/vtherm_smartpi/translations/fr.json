@@ -228,6 +228,10 @@
       "title": "température d'eau absente",
       "description": "température d'eau absente"
     },
+    "calibration_reason_waiting_for_water_sample": {
+      "title": "attente du premier relevé d'eau",
+      "description": "attente du premier relevé d'eau"
+    },
     "calibration_none": {
       "title": "aucune",
       "description": "aucune"

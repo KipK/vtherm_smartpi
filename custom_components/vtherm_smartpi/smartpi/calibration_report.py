@@ -29,6 +29,7 @@ _KEYS = {   # plain word -> translation key (entries of the ``issues`` section t
     "mode change": "calibration_reason_mode_change", "learning paused": "calibration_reason_learning_paused",
     "heating unavailable": "calibration_reason_heating_unavailable", "disturbance": "calibration_reason_disturbance",
     "water temperature missing": "calibration_reason_water_temperature_missing",
+    "waiting for water sample": "calibration_reason_waiting_for_water_sample",
 }
 _TITLE = "SmartPI calibration of {name}"
 _MESSAGE = (

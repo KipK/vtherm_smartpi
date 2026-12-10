@@ -69,7 +69,7 @@
 
 {% set learning_enabled = learning.get('enabled') %}
 {% set block_reason = learning.get('block_reason') %}
-{% set block_reason_fr = {'paused': 'en pause', 'disturbance': 'perturbation', 'heating unavailable': 'chauffage indisponible', 'water temperature missing': "température d'eau absente"}.get(block_reason, block_reason) %}
+{% set block_reason_fr = {'paused': 'en pause', 'disturbance': 'perturbation', 'heating unavailable': 'chauffage indisponible', 'water temperature missing': "température d'eau absente", 'waiting for water sample': "attente du premier relevé d'eau"}.get(block_reason, block_reason) %}
 {% set stage = learning.get('stage', 'unknown') %}
 {% set bootstrap_progress = learning.get('bootstrap_progress_percent') %}
 {% set bootstrap_status = learning.get('bootstrap_status') %}

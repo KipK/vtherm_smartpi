@@ -174,8 +174,14 @@ class WaterCurve:
 
     @property
     def missing(self) -> bool:
-        """The water temperature is missing: no first factor yet, or no number from the sensor now."""
-        return self._active and self.mode == MODE_WITH_SENSOR and (self._phi is None or self._value_missing)
+        """The water temperature is missing: the sensor gives no number now."""
+        return self._active and self.mode == MODE_WITH_SENSOR and self._value_missing
+
+    @property
+    def waiting(self) -> bool:
+        """The sensor gives a number but no factor is known yet: the first sample waits for the emitter to have been
+        commanded on for the start grace."""
+        return self._active and self.mode == MODE_WITH_SENSOR and not self._value_missing and self._phi is None
 
     @property
     def no_sensor(self) -> bool:

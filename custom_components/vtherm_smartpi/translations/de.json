@@ -228,6 +228,10 @@
       "title": "Wassertemperatur fehlt",
       "description": "Wassertemperatur fehlt"
     },
+    "calibration_reason_waiting_for_water_sample": {
+      "title": "warten auf erste Wassermessung",
+      "description": "warten auf erste Wassermessung"
+    },
     "calibration_none": {
       "title": "keine",
       "description": "keine"

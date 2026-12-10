@@ -17,9 +17,17 @@ All notable changes to this project will be documented in this file.
 
 - `vtherm_api` 0.14.1 or later (the requirement declared before, 0.7.0, was already too low for the installed code).
 
+### Hot-water heating
+
+- Before the first water sample, while the sensor gives a value, `learning.block_reason` (and `live.summary.waiting_for`) is `waiting for water sample` instead of `water temperature missing`: the first sample waits for the emitter to have been commanded on for 5 minutes in a row. `water temperature missing` now means only that the sensor gives no value.
+
 ### Regulation
 
 - The guard kick re-arms with the same margin as the guard cut: at least 1.5 observed sensor steps above its threshold (0.05 °C minimum). With a 0.1 °C sensor whose reading flickers between two levels around the kick threshold, each drop to the lower level no longer restarts the PWM cycle. Precise sensors (0.01 °C) keep the 0.05 °C margin: their behaviour is unchanged.
+
+### Diagnostics sensor
+
+- Adding settings of its own to a thermostat that used the SmartPI defaults, while Home Assistant runs, no longer leaves its diagnostics sensor unavailable with a "does not generate unique IDs" error: the defaults entry hands the sensor over to the thermostat entry.
 
 ### Services
 

@@ -243,7 +243,10 @@ Pipeline inside `calculate`, in execution order:
 - Targets: the global entry serves SmartPI VT thermostats without a dedicated entry
   (`_get_default_target_unique_ids`); a dedicated entry serves its target. Both listen to
   `SIGNAL_SMARTPI_TARGET_UPDATED` to add a sensor when a thermostat becomes SmartPI; a thermostat that stops using
-  SmartPI loses its sensor (registry removal).
+  SmartPI loses its sensor (registry removal). A dedicated entry set up while the global entry's sensor of its
+  target is in HA first removes that sensor from HA, keeping its registry entry
+  (`sensor.py::_async_release_diagnostic_sensor`, live sensors in `hass.data[DOMAIN]`), then adds its own with the
+  same unique id: HA rejects a second entity with a unique id already in use.
 - Refresh: climate state changes and `diag_update_signal(unique_id)` (end of each publishing tick, after
   `set_smartpi_learning`). It reads `prop_algorithm` from the climate entity, builds
   `algo.get_published_diagnostics()` (`smartpi/diagnostics.py::build_published_diagnostics`) and writes HA state only

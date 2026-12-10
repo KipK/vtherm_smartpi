@@ -62,6 +62,7 @@ export const WAITING: Readonly<Record<string, WaitingEntry>> = {
   disturbance: { title: "wait.disturbance.title", hint: "wait.disturbance.hint", tone: "warning" },
   "heating unavailable": { title: "wait.heating_unavailable.title", hint: "wait.heating_unavailable.hint", tone: "warning" },
   "water temperature missing": { title: "wait.water_missing.title", hint: "wait.water_missing.hint", tone: "warning" },
+  "waiting for water sample": { title: "wait.water_waiting.title", hint: "wait.water_waiting.hint", tone: "info" },
   "outdoor temperature": { title: "wait.outdoor.title", hint: "wait.outdoor.hint", tone: "warning" },
   "larger temperature changes": { title: "wait.larger_changes.title", hint: "wait.larger_changes.hint", tone: "info" },
   "clearer heating response": { title: "wait.clearer_response.title", hint: "wait.clearer_response.hint", tone: "info" },

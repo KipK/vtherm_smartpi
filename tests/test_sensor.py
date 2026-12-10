@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -689,3 +690,66 @@ async def test_diagnostic_sensor_keeps_registry_entry_when_smartpi_runtime_is_no
         registry.async_get_entity_id("sensor", DOMAIN, "smartpi_diag_test-vtherm")
         == "sensor.smartpi_diag_test_vtherm"
     )
+
+
+@pytest.mark.asyncio
+async def test_dedicated_entry_added_at_runtime_takes_over_the_defaults_diagnostic_sensor(
+    hass, monkeypatch, caplog
+) -> None:
+    """A dedicated entry added while the defaults entry owns the sensor of its thermostat takes the sensor over,
+    and the defaults entry adds it back once the dedicated entry is removed."""
+    monkeypatch.setattr(
+        "custom_components.vtherm_smartpi._reload_affected_vtherms", AsyncMock()
+    )
+    vt_entry = MockConfigEntry(
+        domain=VT_DOMAIN,
+        unique_id="vt-takeover",
+        data={CONF_PROP_FUNCTION: PROP_FUNCTION_SMART_PI},
+    )
+    vt_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "climate",
+        VT_DOMAIN,
+        "vt-takeover",
+        suggested_object_id="vt_takeover",
+        config_entry=vt_entry,
+    )
+    global_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="SmartPI defaults",
+        unique_id=DOMAIN,
+        data=dict(DEFAULT_OPTIONS),
+    )
+    global_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(global_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, "smartpi_diag_vt-takeover")
+    assert entity_id is not None
+    assert registry.async_get(entity_id).config_entry_id == global_entry.entry_id
+
+    dedicated_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Dedicated SmartPI",
+        unique_id=f"{DOMAIN}-vt-takeover",
+        data={CONF_TARGET_VTHERM: "vt-takeover"},
+    )
+    dedicated_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(dedicated_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert "does not generate unique IDs" not in caplog.text
+    assert registry.async_get_entity_id("sensor", DOMAIN, "smartpi_diag_vt-takeover") == entity_id
+    assert registry.async_get(entity_id).config_entry_id == dedicated_entry.entry_id
+    assert hass.states.get(entity_id).state != STATE_UNAVAILABLE
+
+    assert await hass.config_entries.async_remove(dedicated_entry.entry_id)
+    await hass.async_block_till_done()
+    async_dispatcher_send(hass, SIGNAL_SMARTPI_TARGET_UPDATED, "vt-takeover")
+    await hass.async_block_till_done()
+
+    restored_id = registry.async_get_entity_id("sensor", DOMAIN, "smartpi_diag_vt-takeover")
+    assert restored_id is not None
+    assert registry.async_get(restored_id).config_entry_id == global_entry.entry_id
+    assert hass.states.get(restored_id).state != STATE_UNAVAILABLE

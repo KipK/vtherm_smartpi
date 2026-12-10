@@ -114,7 +114,8 @@ learning
 - `start.mode`: `bootstrap` or `direct`; `start.pulse`: `none`, `rest`, `full power`, `stop`.
 - `block_reason` (null while learning; else every learning is paused, in this priority): `heating unavailable`
   (entity on), `disturbance` (entity on), `paused` (set_smartpi_learning service), `water temperature missing`
-  (hot-water sensor without value).
+  (hot-water sensor without value), `waiting for water sample` (no hot-water sample yet: taken once the emitter has
+  been commanded on for 5 minutes in a row, or half of a shorter switch on time).
 - `last_reason` (latest decision only; window_outcomes_24h has the 24 h counts): `skip: ...` the window or measure was
   ignored, the rest says why, for example `skip: governance (<reason>)`, `skip: setpoint transient`, `skip: response
   transient`, `skip: power instability (...)`, `skip: observation gap (...)`, `skip: delta too small`, `skip: low
@@ -214,7 +215,8 @@ get_history and explain_command for what happened over time. Never present a cha
 
 5. Learning does not progress, a and b not published.
  Read: learning.enabled, block_reason, stage, last_reason, governance.regime, window_outcomes_24h.
- Causes: block_reason set (paused service, disturbance or heating unavailable entity on, water temperature missing);
+ Causes: block_reason set (paused service, disturbance or heating unavailable entity on, water temperature missing,
+ waiting for water sample);
  regime `dead_band`, `hold`, `perturbed` or `degraded` freezes thermal learning; no outdoor temperature
  (`skip: no external temp`); `skip: resume cool-down` after a window close or restart.
  Tell: say which entity or service holds it; the user decides.
@@ -329,6 +331,10 @@ _FINDINGS = (
     ("water_sensor_missing", "warning",
      "Hot-water heating with a sensor that gives no value: all learning is paused.",
      "Read water.mode and water.water_temperature; the sensor entity must report a value."),
+    ("water_sample_waiting", "info",
+     "Hot-water heating with a sensor: no water sample yet, all learning waits for the first one.",
+     "Normal until the first sample after the option is set up: it is taken once the emitter has been commanded on "
+     "for 5 minutes in a row (half of a shorter switch on time); a reload or a restart before it restarts the count."),
     ("learning_paused", "warning",
      "Every learning is paused (heating unavailable entity, disturbance entity, or the set_smartpi_learning service).",
      "Read learning.block_reason; ask the user whether the entity is on on purpose or the learning was paused by hand."),
@@ -353,7 +359,7 @@ _FINDINGS = (
     ("calibration_interrupted", "warning",
      "The calibration was cancelled or one of its pulses was interrupted.",
      "Read calibration.result and interruptions (setpoint change, thermostat stopped, mode change, learning paused, "
-     "disturbance, heating unavailable, water temperature missing)."),
+     "disturbance, heating unavailable, water temperature missing, waiting for water sample)."),
     ("calibration_time_limit", "warning",
      "The calibration ended at its 48 hour limit.",
      "Read calibration.pulses_done and interruptions; the user can request a new calibration."),

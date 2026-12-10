@@ -49,6 +49,12 @@ def _learning(live: _Live) -> list[dict[str, Any]]:
             "water_sensor_missing", "warning",
             "The learning is paused: the hot-water sensor gives no value.",
             live, "learning.block_reason", "water.mode", "water.water_temperature"))
+    elif reason == "waiting for water sample":
+        findings.append(_finding(
+            "water_sample_waiting", "info",
+            "The learning waits for the first hot-water sample: it is taken once the emitter has been commanded on "
+            "for 5 minutes in a row (half of a shorter switch on time); a reload or a restart before it restarts the count.",
+            live, "learning.block_reason", "water.mode", "water.water_temperature"))
     elif reason is not None:
         cause = _BLOCK_REASONS.get(reason, str(reason))
         findings.append(_finding(

@@ -10,7 +10,9 @@ Four causes block the learning, each on its own:
   held (``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held for the effective dead
   time of the emitter through the resume hold (smartpi/resume_hold.py), counted from that instant;
 - the water-temperature sensor of a hot-water emitter has no value (``water temperature missing``,
-  smartpi/water_curve.py): before the first value is known and while the sensor gives no number. The integral stays free.
+  smartpi/water_curve.py): while the sensor gives no number; before the first sample, while the sensor gives a number,
+  the reason is ``waiting for water sample`` (the emitter must have been commanded on for the start grace). The
+  integral stays free.
 
 An entity is a ``binary_sensor`` or an ``input_boolean``; only the state ``on`` counts as on: ``off``, ``unavailable``,
 ``unknown`` and an absent entity count as off. The states are read at the start of every calculation, the first one
@@ -44,6 +46,7 @@ BLOCK_PAUSED = "paused"
 BLOCK_DISTURBANCE = "disturbance"
 BLOCK_HEATING_UNAVAILABLE = "heating unavailable"
 BLOCK_WATER_MISSING = "water temperature missing"
+BLOCK_WATER_WAITING = "waiting for water sample"
 
 # Integral hold source while the heating is unavailable (live.temperature.integral_hold_source).
 INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE = "heating_unavailable"
@@ -54,6 +57,7 @@ _EXCLUSION = {
     BLOCK_DISTURBANCE: "disturbance",
     BLOCK_HEATING_UNAVAILABLE: "heating unavailable",
     BLOCK_WATER_MISSING: "water temperature missing",
+    BLOCK_WATER_WAITING: "waiting for water sample",
 }
 
 
@@ -77,6 +81,7 @@ class LearningBlock:
         self.disturbance = False
         self.heating_unavailable = False
         self.water_missing = False
+        self.water_waiting = False
         self._hass: Any = None
         self._disturbance_entity: str | None = None
         self._heating_unavailable_entity: str | None = None
@@ -97,7 +102,9 @@ class LearningBlock:
             return BLOCK_DISTURBANCE
         if self.paused:
             return BLOCK_PAUSED
-        return BLOCK_WATER_MISSING if self.water_missing else None
+        if self.water_missing:
+            return BLOCK_WATER_MISSING
+        return BLOCK_WATER_WAITING if self.water_waiting else None
 
     @property
     def blocked(self) -> bool:
@@ -133,6 +140,7 @@ class LearningBlock:
         self.disturbance = entity_on(self._hass, self._disturbance_entity)
         self.heating_unavailable = entity_on(self._hass, self._heating_unavailable_entity)
         self.water_missing = self._owner.water.missing
+        self.water_waiting = self._owner.water.waiting
         self._owner._start.cuts.note(time.time(), self.heating_unavailable)   # when calibration pulses may start
         self._apply(now)
         if was_unavailable and not self.heating_unavailable:

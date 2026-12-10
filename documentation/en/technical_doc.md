@@ -658,7 +658,7 @@ starts. The state is saved as `auto_calibration` (`seen`, `attempts`, `last`,
 Each calibration records the interruptions of its pulses (`MeasurePulse.interrupted`
 taken by `LearningStart._note_interruptions`; reasons `setpoint change`, `thermostat
 stopped`, `mode change`, `learning paused`, `disturbance`, `heating unavailable`,
-`water temperature missing`), saved with the calibration with its
+`water temperature missing`, `waiting for water sample`), saved with the calibration with its
 `automatic` flag. `Calibration.finish` leaves a report (`take_report`, once; a
 learning reset leaves none). The handler calls `calibration_report.schedule_report`
 after its calculation; a task fires the `calibration_ended` event and creates, replaces

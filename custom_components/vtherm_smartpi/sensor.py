@@ -30,6 +30,31 @@ from .smartpi.learning_start import LEARNING_PULSES_STATE, learning_by_pulses
 
 _LOGGER = logging.getLogger(__name__)
 VT_DOMAIN = "versatile_thermostat"
+# hass.data[DOMAIN] key: the diagnostic sensors in Home Assistant, by thermostat unique id.
+_DATA_DIAGNOSTIC_SENSORS = "diagnostic_sensors"
+
+
+def _live_diagnostic_sensors(hass: HomeAssistant) -> dict[str, "SmartPIDiagnosticSensor"]:
+    """Return the diagnostic sensors in Home Assistant, by thermostat unique id."""
+    return hass.data.setdefault(DOMAIN, {}).setdefault(_DATA_DIAGNOSTIC_SENSORS, {})
+
+
+async def _async_release_diagnostic_sensor(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    target_unique_id: str,
+) -> None:
+    """Remove from Home Assistant the diagnostic sensor of the target that another entry created.
+
+    A dedicated entry added while Home Assistant runs takes over a thermostat whose sensor the defaults entry
+    created: that sensor leaves Home Assistant (its registry entry stays) so that the dedicated entry can add its
+    own with the same unique id.
+    """
+    sensor = _live_diagnostic_sensors(hass).get(target_unique_id)
+    owner = getattr(getattr(sensor, "platform", None), "config_entry", None)
+    if sensor is None or owner is None or owner.entry_id == entry.entry_id:
+        return
+    await sensor.async_remove()
 
 
 def _get_dedicated_target_unique_ids(hass: HomeAssistant) -> set[str]:
@@ -204,6 +229,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     else:
         target_unique_id = entry.data.get(CONF_TARGET_VTHERM)
         target_unique_ids = [target_unique_id] if target_unique_id else []
+        if target_unique_id:
+            await _async_release_diagnostic_sensor(hass, entry, target_unique_id)
 
         @callback
         def _async_add_dedicated_target(updated_unique_id: str | None = None) -> None:
@@ -257,10 +284,14 @@ class SmartPIDiagnosticSensor(SensorEntity):
         self._unsub_diag = async_dispatcher_connect(
             self.hass, diag_update_signal(self._unique_id_base), self._async_force_update
         )
+        _live_diagnostic_sensors(self.hass)[self._unique_id_base] = self
         self._update_from_climate()
 
     async def async_will_remove_from_hass(self):
         """Clean up on removal."""
+        sensors = _live_diagnostic_sensors(self.hass)
+        if sensors.get(self._unique_id_base) is self:
+            del sensors[self._unique_id_base]
         if self._unsub:
             self._unsub()
             self._unsub = None

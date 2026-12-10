@@ -152,6 +152,7 @@ describe("the status widget", () => {
     ["disturbance", "Disturbance reported", "warning"],
     ["heating unavailable", "Heating unavailable", "warning"],
     ["water temperature missing", "Water temperature missing", "warning"],
+    ["waiting for water sample", "Waiting for the first water sample", "info"],
     ["outdoor temperature", "No outdoor temperature", "warning"],
     ["larger temperature changes", "Clearer temperature changes", "info"],
     ["clearer heating response", "Clearer heating response", "info"],

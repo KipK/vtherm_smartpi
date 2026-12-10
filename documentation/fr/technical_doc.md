@@ -566,7 +566,7 @@ est vraie et qu'aucune coupure n'est attendue ; une tentative compte quand la de
 
 Chaque calibration enregistre les interruptions de ses impulsions (`MeasurePulse.interrupted` repris par
 `LearningStart._note_interruptions` ; raisons `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`,
-`heating unavailable`, `water temperature missing`),
+`heating unavailable`, `water temperature missing`, `waiting for water sample`),
 sauvegardées avec la calibration et son indicateur `automatic`. `Calibration.finish` laisse un rapport (`take_report`,
 une seule fois ; une réinitialisation de l'apprentissage n'en laisse pas). Le gestionnaire appelle
 `calibration_report.schedule_report` après son calcul ; une tâche émet l'événement `calibration_ended` et crée,
