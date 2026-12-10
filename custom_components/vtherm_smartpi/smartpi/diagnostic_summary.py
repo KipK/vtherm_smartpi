@@ -1,4 +1,4 @@
-t etr"""
+"""
 Plain summary of the published diagnostics, for users who are not specialists.
 
 ``build_summary`` reads the published ``live`` tree only (no SmartPI internals), so a dashboard can show the learning
@@ -208,12 +208,16 @@ def _stalled_reason(outcomes: Mapping[str, Any], params: tuple[str, ...]) -> str
     return None if best is None else best[1]
 
 
-def _waiting_for(tree: Mapping[str, Any], step: str | None) -> str | None:
+def _waiting_for(tree: Mapping[str, Any], step: str | None, activity: str) -> str | None:
     """Return what the learning waits for, or None when it progresses or waits for nothing."""
     learning = _block(tree, "learning")
     block_reason = learning.get("block_reason")
     if block_reason:
         return str(block_reason)
+    if activity in (ACTIVITY_OFF, ACTIVITY_NO_TEMPERATURE):
+        # Nothing is computed while the thermostat is off or has no room temperature: the
+        # temperatures it publishes are empty then, and the activity already says why.
+        return None
     if _block(tree, "temperature").get("outdoor") is None:
         return WAIT_OUTDOOR
     analysis_learning = _block(_block(tree, "analysis"), "learning")
@@ -228,9 +232,10 @@ def build_summary(tree: Mapping[str, Any]) -> dict[str, Any]:
     """Return the plain summary of a published ``live`` tree."""
     learning = _block(tree, "learning")
     step = _step(learning)
+    activity = _activity(tree)
     return {
         "step": step,
         "step_progress_percent": _step_progress(learning, step),
-        "activity": _activity(tree),
-        "waiting_for": _waiting_for(tree, step),
+        "activity": activity,
+        "waiting_for": _waiting_for(tree, step, activity),
     }
