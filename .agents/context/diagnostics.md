@@ -195,7 +195,7 @@ Other enums:
 | `thermal_update_decision` | `adapt_on`, `freeze`, `hard_freeze` (dead_band, hold, perturbed, degraded), `soft_freeze_down` (gains only, in hold). Gains: warmup and saturation freeze; thermal learning stays on in saturation |
 | `*_reason` (freeze) | `none`, `regime_transition`, `sensor_invalid`, `dead_band`, `near_band`, `warmup`, `hold`, `perturbed`, `saturation`, `system_inefficient` |
 | `analysis.governance.kp_source` | `safe`, `measurement_pulses` (direct start, before the first model), `imc_simc`, `imc_simc_valve`, suffix `_nearband`, `_softfreeze`, or `frozen` |
-| `water` reasons | `skip: water too cold`, `skip: water output limited` (a only), `no water sensor` (FF `reason`) |
+| `water` reasons | `skip: water too cold` / `water output limited` / `waiting for water sample` (a only), `no water sensor` (FF) |
 | `feedforward.source` | `learned model` (the only value: the room model never enters the holding power; `room_model.used_by_regulation` is `false`) |
 | `calibration.state` | `idle`, `waiting` (between pulses, PI regulates), `rest`, `full power`, `stop`; `calibration.result`: `in progress`, `readings agree`, `pulses done`, `time limit`, `cancelled`; `calibration.last_request`: `started`, `started: measurement pulse`, `refused: learning stage|learning paused|thermostat off`, `ignored: in progress` |
 | `analysis.deadtime.state` | `WAITING_HEAT_RESPONSE`, `WAITING_COOL_RESPONSE`, `HEATING`, `COOLING`, `OFF`; outcomes `detected`, `timeout`, `aborted`, `rejected`, `ignored` |

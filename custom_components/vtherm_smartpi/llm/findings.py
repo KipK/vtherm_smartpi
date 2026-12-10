@@ -52,8 +52,8 @@ def _learning(live: _Live) -> list[dict[str, Any]]:
     elif reason == "waiting for water sample":
         findings.append(_finding(
             "water_sample_waiting", "info",
-            "The learning waits for the first hot-water sample: it is taken once the emitter has been commanded on "
-            "for 5 minutes in a row (half of a shorter switch on time); a reload or a restart before it restarts the count.",
+            "The learning of a waits for the first hot-water sample: it is taken once the emitter has been commanded on "
+            "for 5 minutes in a row (half of a shorter switch on time); b and the rest of the learning go on.",
             live, "learning.block_reason", "water.mode", "water.water_temperature"))
     elif reason is not None:
         cause = _BLOCK_REASONS.get(reason, str(reason))

@@ -10,9 +10,13 @@ Four causes block the learning, each on its own:
   held (``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held for the effective dead
   time of the emitter through the resume hold (smartpi/resume_hold.py), counted from that instant;
 - the water-temperature sensor of a hot-water emitter has no value (``water temperature missing``,
-  smartpi/water_curve.py): while the sensor gives no number; before the first sample, while the sensor gives a number,
-  the reason is ``waiting for water sample`` (the emitter must have been commanded on for the start grace). The
-  integral stays free.
+  smartpi/water_curve.py): while the sensor gives no number. The integral stays free.
+
+Before the first heat output factor of a hot-water emitter, while its sensor gives a number, the published reason is
+``waiting for water sample``, but only the learning of ``a`` waits (smartpi/water_curve.py ``A_SKIP_WAITING``): the
+command is still in actuator units then, so ``b``, the dead time, the emitter lag, the measurement events and the
+learning stage go on, and what they learned of ``a`` is converted with the rest once the factor is known
+(smartpi/water_transition.py). It is not a block: none of the effects below apply.
 
 An entity is a ``binary_sensor`` or an ``input_boolean``; only the state ``on`` counts as on: ``off``, ``unavailable``,
 ``unknown`` and an absent entity count as off. The states are read at the start of every calculation, the first one
@@ -57,7 +61,6 @@ _EXCLUSION = {
     BLOCK_DISTURBANCE: "disturbance",
     BLOCK_HEATING_UNAVAILABLE: "heating unavailable",
     BLOCK_WATER_MISSING: "water temperature missing",
-    BLOCK_WATER_WAITING: "waiting for water sample",
 }
 
 
@@ -94,26 +97,32 @@ class LearningBlock:
         self._heating_unavailable_entity = config.get(CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY) or None
 
     @property
-    def reason(self) -> str | None:
-        """The published reason, None when the learning is not blocked (the heating, then the disturbance first)."""
+    def _block_reason(self) -> str | None:
+        """The cause that blocks every learning, None when none does (the heating, then the disturbance first)."""
         if self.heating_unavailable:
             return BLOCK_HEATING_UNAVAILABLE
         if self.disturbance:
             return BLOCK_DISTURBANCE
         if self.paused:
             return BLOCK_PAUSED
-        if self.water_missing:
-            return BLOCK_WATER_MISSING
-        return BLOCK_WATER_WAITING if self.water_waiting else None
+        return BLOCK_WATER_MISSING if self.water_missing else None
+
+    @property
+    def reason(self) -> str | None:
+        """The published reason: the block, else the wait for a first water sample (only ``a`` waits), else None."""
+        reason = self._block_reason
+        if reason is None and self.water_waiting:
+            return BLOCK_WATER_WAITING
+        return reason
 
     @property
     def blocked(self) -> bool:
-        return self.reason is not None
+        return self._block_reason is not None
 
     @property
     def exclusion(self) -> str | None:
         """Exclusion reason for the learning components, None when the learning is not blocked."""
-        reason = self.reason
+        reason = self._block_reason
         return None if reason is None else _EXCLUSION[reason]
 
     def exclusion_for(self, excluded: str | None, safety: bool) -> str | None:
@@ -157,7 +166,7 @@ class LearningBlock:
         owner.learn_win.reset()
         owner.dt_est.reset_observation(owner._committed_on_percent, keep_history=True)
         _LOGGER.info("%s - SmartPI learning %s", getattr(owner, "_name", ""),
-                     f"blocked ({self.reason})" if blocked else "resumed")
+                     f"blocked ({self._block_reason})" if blocked else "resumed")
 
     def _heating_back(self, now: float) -> None:
         """The emitter produces again: its effective dead time counts from now, the integral is held over it and the

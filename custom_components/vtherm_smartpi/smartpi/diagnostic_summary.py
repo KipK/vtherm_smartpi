@@ -52,6 +52,7 @@ WAIT_STEADY_POWER = "steady heating"
 WAIT_SETPOINT_CHANGES = "setpoint changes"
 WAIT_CONSISTENT = "consistent measurements"
 WAIT_HOTTER_WATER = "hotter water"
+WAIT_WATER_SAMPLE = "waiting for water sample"
 WAIT_NEXT_STOP = "next heating stop"
 
 # Last reason of the response model (read before the first model of the mode) -> what it waits for.
@@ -81,6 +82,7 @@ _SKIP_REASONS: tuple[tuple[str, str], ...] = (
     ("insufficient heat-gain gradient", WAIT_GAP),
     ("setpoint transient", WAIT_STEADY_SETPOINT),
     ("setpoint transition", WAIT_STEADY_SETPOINT),
+    ("waiting for water sample", WAIT_WATER_SAMPLE),
     ("water", WAIT_HOTTER_WATER),
     ("delta too small", WAIT_LARGER_CHANGES),
     ("low excitation", WAIT_LARGER_CHANGES),

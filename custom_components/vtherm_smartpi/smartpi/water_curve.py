@@ -27,7 +27,8 @@ Modes (set by the configuration):
   One ``phi`` is used per commit: a switch adopts a new value at the calculation that opens a new cycle and holds it
   over that cycle, so the command of the cycle and its conversion back to power use the same value; a valve adopts a
   new value per calculation when it moves by more than the deadband (the first value is adopted at once). While the value is missing the last ``phi`` is held and the learning is
-  blocked (smartpi/learning_block.py), as long as no first value was sampled the division is inactive.
+  blocked (smartpi/learning_block.py), as long as no first value was sampled the division is inactive and only the
+  learning of ``a`` is skipped.
 - ``without sensor``: the outdoor feed-forward is off (the emitter power is unknown), the division is inactive.
 
 Thresholds that mean a share of the actuator (start of a dead-time measurement, start of a pulse, full and zero
@@ -35,8 +36,8 @@ command of the on/off control, saturation, classes of the learning windows, the 
 command (``share``) or are multiplied by ``phi``; the event record of a switch gives its on edges the power ``phi``.
 
 The option does nothing in cooling. The learning of ``a`` is skipped while the water is too cold (its excess over the
-room is small, so the emitter delivers little and noisily) or while ``phi`` is clamped (the power is then not the one
-the model assumes); ``b`` keeps learning.
+room is small, so the emitter delivers little and noisily), while ``phi`` is clamped (the power is then not the one
+the model assumes) and before the first ``phi`` (its unit is about to change); ``b`` keeps learning.
 """
 from __future__ import annotations
 
@@ -98,6 +99,7 @@ FF_REASON_NO_SENSOR = "no water sensor"
 # Reasons for skipping the learning of a (learning window diagnostics).
 A_SKIP_TOO_COLD = "skip: water too cold"
 A_SKIP_LIMITED = "skip: water output limited"
+A_SKIP_WAITING = "skip: waiting for water sample"
 
 STATE_KEY = "water_state"
 
@@ -191,6 +193,8 @@ class WaterCurve:
     @property
     def a_learning_block_reason(self) -> str | None:
         """Why the learning of a is skipped (b goes on), None when it is not."""
+        if self.waiting:
+            return A_SKIP_WAITING
         if not self.dividing:
             return None
         if self._too_cold:

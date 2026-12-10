@@ -134,6 +134,16 @@ def test_stalled_parameter_gives_its_dominant_reason():
     assert build_summary(tree)["waiting_for"] == "larger indoor-outdoor difference"
 
 
+@pytest.mark.parametrize("reason, family", [
+    ("skip: waiting for water sample", "waiting for water sample"),
+    ("skip: water too cold", "hotter water"),
+])
+def test_the_water_skips_of_a_have_their_own_family(reason, family):
+    tree = _tree()
+    tree["analysis"]["learning"]["window_outcomes_24h"] = {"a": [[reason, 4]], "b": [["learned b", 1]]}
+    assert build_summary(tree)["waiting_for"] == family
+
+
 def test_a_parameter_that_progresses_or_is_complete_waits_for_nothing():
     tree = _tree(learning__accepted_updates_b=31)
     tree["analysis"]["learning"]["window_outcomes_24h"] = {

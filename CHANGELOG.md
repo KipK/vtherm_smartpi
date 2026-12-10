@@ -20,7 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ### Hot-water heating
 
-- Before the first water sample, while the sensor gives a value, `learning.block_reason` (and `live.summary.waiting_for`) is `waiting for water sample` instead of `water temperature missing`: the first sample waits for the emitter to have been commanded on for 5 minutes in a row. `water temperature missing` now means only that the sensor gives no value.
+- Before the first heat output factor, while the sensor gives a value, `learning.block_reason` (and `live.summary.waiting_for`) is `waiting for water sample` instead of `water temperature missing`, and only the learning of `a` waits (`skip: waiting for water sample`): `b`, the dead time and the measurement pulses go on. `water temperature missing` now means only that the sensor gives no value; it still pauses every learning.
 
 ### Regulation
 

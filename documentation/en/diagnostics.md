@@ -138,7 +138,7 @@ time of the response model after it turns off.
 `learning.enabled` is the setting of the deprecated `set_smartpi_learning` service.
 `learning.block_reason` is `null` while SmartPI learns, else why every learning is
 paused: `heating unavailable` (heating unavailable entity on), `disturbance`
-(disturbance entity on), `paused` (service), `water temperature missing` (hot-water heating with a sensor that gives no value) or `waiting for water sample` (hot-water heating with a sensor that gives a value, before the first sample), in that order when several apply.
+(disturbance entity on), `paused` (service) or `water temperature missing` (hot-water heating with a sensor that gives no value), in that order when several apply. Otherwise it is `waiting for water sample` (hot-water heating with a sensor that gives a value, before the first heat output factor) while only the learning of `a` waits.
 
 `control.last_restart` describes the last restart of Home Assistant or of the
 integration. It is `null` before the first regulation tick after the restart,
@@ -188,7 +188,7 @@ last one until the next request.
 | `corrected` | What the calibration corrected: a list of `heating rate`, `loss coefficient`; empty when nothing was corrected |
 | `heating_rate_decision` | What the last agreeing reading did to the heating rate: `kept: close to the reading` (within 30 %), `corrected: no learned value yet` (the reading stands until the learning publishes its own), `moving: confirmed by the learning` (at least 3 of the learning's own recent measures confirm the reading: nothing is replaced, the learning moves to the new level as its measures arrive), `kept: not confirmed by the learning` (the reading is only published); `null` until two pulses agree |
 | `automatic` | `true` when the calibration in progress, or the last one, was started by SmartPI itself (after an upgrade), `false` when it was requested |
-| `interruptions` | Pulses of the calibration in progress, or of the last one, that were interrupted: a list of `{reason, at}`, `reason` being `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`, `heating unavailable`, `water temperature missing` or `waiting for water sample`, `at` the local time (ISO 8601); empty when none |
+| `interruptions` | Pulses of the calibration in progress, or of the last one, that were interrupted: a list of `{reason, at}`, `reason` being `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`, `heating unavailable` or `water temperature missing`, `at` the local time (ISO 8601); empty when none |
 | `automatic_status` | Where the automatic calibration of the current mode stands: `not needed` (the response model of the mode has measured events, or none is carried over), `waiting: 3 days after the update`, `waiting: quiet night` (every other condition, including a quiet window, is awaited), `waiting: quiet night (first model not measured)` (the learning stage of the mode ended with no values kept by the start readings; the quiet window with two days of observation is awaited), `in progress`, `attempts used` (three automatic calibrations were started), `home position unknown` |
 
 The dead times after a start measured by the pulses join the learned ones like
@@ -253,7 +253,7 @@ During the bootstrap, `learning.bootstrap_status` describes the current step:
 | `activity` | `off`, `waiting for the room temperature`, `calibration pulse`, `measurement pulse`, `discovery cycle` (on/off heating of the bootstrap), `power cut` (cut above the setpoint), `full power`, `at setpoint` (deadband or near band), `approaching setpoint` |
 | `waiting_for` | `null` when the learning progresses or waits for nothing; otherwise, in this order: the reason of `learning.block_reason` (`paused`, `disturbance`, `heating unavailable`, `water temperature missing`, `waiting for water sample`); then `null` while `activity` is `off` or `waiting for the room temperature` (nothing is computed, the published temperatures are empty); then `outdoor temperature` (no outdoor temperature), during the discovery without a response model the family of `analysis.learning.response_model.last_reason`, and last, for an `a` or `b` parameter still incomplete with no measure kept over 24 h, the most frequent family of its refusals in `window_outcomes_24h` |
 
-`waiting_for` families: `larger temperature changes` (temperature moving too little), `clearer heating response` (pulse without a usable measure), `night or cloudy period` (measure set aside in daylight), `room settling` (transient after a change), `confirming measurement` (measure far from the model, waiting for a confirmation), `larger indoor-outdoor difference` (indoor-outdoor gap too small for `b`), `steady setpoint` (setpoint changed during the measure), `steady heating` (power too variable), `setpoint changes` (room at the setpoint: the learning waits for the scheduled setpoint changes), `consistent measurements` (outlying measures set aside), `hotter water` (heating water too cold), `next heating stop` (losses measured at the next heating stop).
+`waiting_for` families: `larger temperature changes` (temperature moving too little), `clearer heating response` (pulse without a usable measure), `night or cloudy period` (measure set aside in daylight), `room settling` (transient after a change), `confirming measurement` (measure far from the model, waiting for a confirmation), `larger indoor-outdoor difference` (indoor-outdoor gap too small for `b`), `steady setpoint` (setpoint changed during the measure), `steady heating` (power too variable), `setpoint changes` (room at the setpoint: the learning waits for the scheduled setpoint changes), `consistent measurements` (outlying measures set aside), `hotter water` (heating water too cold), `waiting for water sample` (no hot-water factor yet, `a` only), `next heating stop` (losses measured at the next heating stop).
 
 ### Response model
 
@@ -348,8 +348,8 @@ feed-forward):
 
 The reasons that go with the option:
 
-- `learning.last_reason` and `analysis.learning.window_outcomes_24h.a`: `skip: water too cold` while `water_too_cold` is `true`, `skip: water output limited` while the factor is at its floor or the water is above the reference temperature. The learning of `b` is not concerned;
-- `learning.block_reason`: `water temperature missing` while the sensor gives no value, `waiting for water sample` while it gives one but no sample has been taken yet (the emitter must have been commanded on for the start grace); the integral stays free;
+- `learning.last_reason` and `analysis.learning.window_outcomes_24h.a`: `skip: water too cold` while `water_too_cold` is `true`, `skip: water output limited` while the factor is at its floor or the water is above the reference temperature, `skip: waiting for water sample` before the first factor. The learning of `b` is not concerned;
+- `learning.block_reason`: `water temperature missing` while the sensor gives no value (every learning is paused, the integral stays free); `waiting for water sample` while it gives one but no sample has been taken yet (the emitter must have been commanded on for the start grace): only the learning of `a` waits;
 - `analysis.feedforward.reason`: `no water sensor` without a sensor.
 
 With a sensor, `model.a` and the holding power are expressed in power at the reference water temperature.

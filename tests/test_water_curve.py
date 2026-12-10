@@ -23,6 +23,7 @@ from custom_components.vtherm_smartpi.smartpi.valve_curve import (
 from custom_components.vtherm_smartpi.smartpi.water_curve import (
     A_SKIP_LIMITED,
     A_SKIP_TOO_COLD,
+    A_SKIP_WAITING,
     EXPONENT,
     FF_REASON_NO_SENSOR,
     FILTER_TAU_S,
@@ -366,7 +367,13 @@ def _with_sensor(algo, water_temp: float | None = 50.0, valve: bool = True) -> _
     return states
 
 
-def test_the_learning_is_blocked_until_the_first_sample_and_while_the_sensor_gives_no_value(clock):  # noqa: F811
+def _until_factor(room, limit: int = 240) -> None:
+    """Run the room until the first factor divides."""
+    assert room.run(limit, until=lambda: room.algo.water.dividing)
+
+
+def test_the_learning_is_blocked_while_the_sensor_gives_no_value_and_only_a_waits_for_the_first_factor(
+        clock):  # noqa: F811
     algo = _learned()
     states = _with_sensor(algo, None)
     room = _Room(algo, clock)
@@ -378,10 +385,10 @@ def test_the_learning_is_blocked_until_the_first_sample_and_while_the_sensor_giv
     assert algo.water.phi == 1.0
     states.values[SENSOR] = "50.0"
     room.run(1)
-    assert block.blocked and algo.get_published_diagnostics()["learning"]["block_reason"] == "waiting for water sample"
-    assert algo.water.phi == 1.0
-    room.run(11)
-    assert algo.water.dividing and not block.blocked
+    assert algo.get_published_diagnostics()["learning"]["block_reason"] == "waiting for water sample"
+    assert not block.blocked and block.exclusion is None and algo.water.phi == 1.0
+    _until_factor(room)
+    assert not block.blocked and algo.get_published_diagnostics()["learning"]["block_reason"] is None
     states.values[SENSOR] = "unavailable"
     room.run(2)
     assert block.blocked and algo.water.dividing and algo.get_published_diagnostics()["learning"][
@@ -389,6 +396,29 @@ def test_the_learning_is_blocked_until_the_first_sample_and_while_the_sensor_giv
     states.values[SENSOR] = "50.0"
     room.run(2)
     assert not block.blocked
+
+
+def test_b_learns_while_waiting_for_the_first_factor_as_without_the_option(clock):  # noqa: F811
+    """An emitter that seldom heats takes no heating sample for hours: only the learning of a waits, b, the dead time
+    and the measurement events go on as without the option."""
+    reference, algo = _learned(), _learned()
+    _with_sensor(algo, 50.0)
+    deadtime: list[float] = []
+    update = algo.dt_est.update
+    algo.dt_est.update = lambda **kwargs: (deadtime.append(kwargs["now"]), update(**kwargs))[1]
+    before = algo.est.learn_ok_count_b
+    rooms = (_Room(reference, clock, temp=TARGET + 1.5), _Room(algo, clock, temp=TARGET + 1.5))
+    for _ in range(240):                               # above the setpoint: the emitter stays off
+        for room in rooms:
+            room.target = TARGET - 1.0
+            room.tick()
+    assert algo.water.waiting and not algo.water.dividing
+    assert algo.get_published_diagnostics()["learning"]["block_reason"] == "waiting for water sample"
+    assert not algo.learning_block.blocked and algo.learning_block.exclusion is None and not algo._start._blocked()
+    assert algo.est.learn_ok_count_b > before
+    assert algo.est.learn_ok_count_b == reference.est.learn_ok_count_b
+    assert list(algo.est.b_meas_hist) == pytest.approx(list(reference.est.b_meas_hist))
+    assert deadtime
 
 
 def test_the_pause_and_the_other_causes_keep_their_own_reason(clock):  # noqa: F811
