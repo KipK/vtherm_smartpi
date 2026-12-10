@@ -98,6 +98,7 @@ The `live` block is organized by responsibility:
 | `valve` | Versatile Thermostat valve settings seen by SmartPI, `null` outside valve mode |
 | `room_model` | Room model (experimental option, absent while it is off) |
 | `water` | Hot-water heating: mode, emitter type, water temperature, heat output factor and too-cold state |
+| `summary` | Plain summary for dashboards: learning step, progress, current activity and what the learning waits for |
 
 The fields most useful to read at a glance:
 
@@ -239,6 +240,19 @@ During the bootstrap, `learning.bootstrap_status` describes the current step:
 | `opening_remap_active` | `true` when the Versatile Thermostat opening settings change the opening sent to the valve |
 | `quantization_step_linear_percent` | Linear demand, in percent, moved by one `1%` valve step at the committed valve position; `1.0` without linearization, `null` when the valve is closed |
 | `issues` | Codes for command filtering, delay or an opening remap conflicting with SmartPI linearization: `dpercent_filter`, `period_filter`, `opening_remap`. Only `opening_remap` is also raised in Home Assistant Repairs; filtering or delay alone does not prove a learning failure |
+
+### Summary
+
+`live.summary` sums up the state for a non-specialist user. It is derived from the other published blocks and has no effect on the regulation. Values are English codes that a user interface translates.
+
+| Field | Values |
+|---|---|
+| `step` | `discovery` (stage `bootstrap` or `measurement pulses`), `learning`, `ready` (`monitoring`), `to confirm` (`degraded`) |
+| `step_progress_percent` | Progress of the step in %: the bootstrap progress during the discovery, `null` during measurement pulses (they repeat until two readings agree), accepted updates of `a` and `b` against twice `history_target` during `learning`, `null` afterwards |
+| `activity` | `off`, `waiting for the room temperature`, `calibration pulse`, `measurement pulse`, `discovery cycle` (on/off heating of the bootstrap), `power cut` (cut above the setpoint), `full power`, `at setpoint` (deadband or near band), `approaching setpoint` |
+| `waiting_for` | `null` when the learning progresses or waits for nothing; otherwise, in this order: the reason of `learning.block_reason` (`paused`, `disturbance`, `heating unavailable`, `water temperature missing`), `outdoor temperature` (no outdoor temperature), during the discovery without a response model the family of `analysis.learning.response_model.last_reason`, and last, for an `a` or `b` parameter still incomplete with no measure kept over 24 h, the most frequent family of its refusals in `window_outcomes_24h` |
+
+`waiting_for` families: `larger temperature changes` (temperature moving too little), `clearer heating response` (pulse without a usable measure), `night or cloudy period` (measure set aside in daylight), `room settling` (transient after a change), `confirming measurement` (measure far from the model, waiting for a confirmation), `larger indoor-outdoor difference` (indoor-outdoor gap too small for `b`), `steady setpoint` (setpoint changed during the measure), `steady heating` (power too variable), `setpoint changes` (room at the setpoint: the learning waits for the scheduled setpoint changes), `consistent measurements` (outlying measures set aside), `hotter water` (heating water too cold), `next heating stop` (losses measured at the next heating stop).
 
 ### Response model
 

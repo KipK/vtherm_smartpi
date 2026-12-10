@@ -98,6 +98,7 @@ Le bloc `live` est organisé par responsabilité :
 | `valve` | Réglages de vanne Versatile Thermostat vus par SmartPI, `null` hors mode vanne |
 | `room_model` | Modèle de pièce (option expérimentale, absent tant qu'elle est désactivée) |
 | `water` | Chauffage à eau chaude : mode, type d'émetteur, température d'eau, facteur de puissance de l'émetteur et état « eau trop froide » |
+| `summary` | Synthèse en clair pour les tableaux de bord : étape de l'apprentissage, progression, activité en cours et ce que l'apprentissage attend |
 
 Les champs les plus utiles en un coup d'œil :
 
@@ -243,6 +244,19 @@ Pendant le bootstrap, `learning.bootstrap_status` décrit l'étape en cours :
 | `opening_remap_active` | `true` lorsque les réglages d'ouverture de Versatile Thermostat modifient l'ouverture envoyée à la vanne |
 | `quantization_step_linear_percent` | Demande linéaire, en pourcentage, déplacée par un pas de vanne de `1%` à la position de vanne engagée ; `1.0` sans linéarisation, `null` lorsque la vanne est fermée |
 | `issues` | Codes de filtrage, de retard de commande ou de transformation d'ouverture en conflit avec la linéarisation SmartPI : `dpercent_filter`, `period_filter`, `opening_remap`. Seul `opening_remap` apparaît aussi dans les Réparations de Home Assistant ; un filtrage ou un retard ne prouve pas, à lui seul, un échec de l'apprentissage |
+
+### Synthèse
+
+`live.summary` résume l'état pour un utilisateur non spécialiste. Il se déduit des autres blocs publiés et n'agit pas sur la régulation. Les valeurs sont des codes en anglais qu'une interface traduit.
+
+| Champ | Valeurs |
+|---|---|
+| `step` | `discovery` (étape `bootstrap` ou `measurement pulses`), `learning`, `ready` (`monitoring`), `to confirm` (`degraded`) |
+| `step_progress_percent` | Progression de l'étape en % : celle du bootstrap pendant la découverte, `null` pendant les impulsions de mesure (elles se répètent jusqu'à deux lectures concordantes), mises à jour acceptées de `a` et `b` rapportées à deux fois `history_target` pendant `learning`, `null` ensuite |
+| `activity` | `off`, `waiting for the room temperature`, `calibration pulse`, `measurement pulse`, `discovery cycle` (chauffe tout-ou-rien du bootstrap), `power cut` (coupure au-dessus de la consigne), `full power`, `at setpoint` (bande morte ou bande proche), `approaching setpoint` |
+| `waiting_for` | `null` quand l'apprentissage avance ou n'attend rien ; sinon, dans cet ordre : la raison de `learning.block_reason` (`paused`, `disturbance`, `heating unavailable`, `water temperature missing`), `outdoor temperature` (pas de température extérieure), pendant la découverte sans modèle de réponse la famille de `analysis.learning.response_model.last_reason`, enfin, pour un paramètre `a` ou `b` encore incomplet sans aucune mesure retenue sur 24 h, la famille la plus fréquente de ses refus dans `window_outcomes_24h` |
+
+Familles de `waiting_for` : `larger temperature changes` (température qui varie trop peu), `clearer heating response` (impulsion sans mesure exploitable), `night or cloudy period` (mesure écartée en plein jour), `room settling` (transitoire après un changement), `confirming measurement` (mesure loin du modèle en attente de confirmation), `larger indoor-outdoor difference` (écart intérieur-extérieur trop faible pour `b`), `steady setpoint` (consigne changée pendant la mesure), `steady heating` (puissance trop variable), `setpoint changes` (pièce à la consigne : l'apprentissage attend les changements de consigne programmés), `consistent measurements` (mesures aberrantes écartées), `hotter water` (eau de chauffage trop froide), `next heating stop` (pertes mesurées au prochain arrêt de chauffe).
 
 ### Modèle de réponse
 

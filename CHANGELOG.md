@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Diagnostics
+
+- `live.summary`: plain summary for dashboards (`step`, `step_progress_percent`, `activity`, `waiting_for`), derived from the other published blocks. Additive: no existing path changes.
+
 ### Regulation
 
 - The guard kick re-arms with the same margin as the guard cut: at least 1.5 observed sensor steps above its threshold (0.05 °C minimum). With a 0.1 °C sensor whose reading flickers between two levels around the kick threshold, each drop to the lower level no longer restarts the PWM cycle. Precise sensors (0.01 °C) keep the 0.05 °C margin: their behaviour is unchanged.

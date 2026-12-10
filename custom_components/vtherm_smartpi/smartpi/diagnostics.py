@@ -20,6 +20,7 @@ from .const import (
     clamp,
 )
 
+from .diagnostic_summary import build_summary
 from .feedforward import FF_SOURCE_PLAIN
 from .guards import GUARD_CUT_I_MODE, GUARD_CUT_STATE
 from .learning_start import LEARNING_PULSES_CONFIDENCE, LEARNING_PULSES_PHASE, LEARNING_PULSES_STAGE, learning_by_pulses
@@ -425,4 +426,5 @@ def build_published_diagnostics(algo: SmartPI) -> Dict[str, Any]:
     }
     if getattr(algo, "room_model", None) is not None:
         tree["room_model"] = _build_room_model(algo)
+    tree["summary"] = build_summary(tree)
     return tree

@@ -103,6 +103,7 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 **Diagnostics / history**
 - `diagnostics.py`: `build_published_diagnostics`: live tree, one `_build_*` per section.
 - `diagnostic_history.py`: `build_diagnostic_attributes` / `build_history_diagnostics`: HA attribute envelope.
+- `diagnostic_summary.py`: `build_summary`, the plain `live.summary` block, a pure function of the published tree.
 
 **VT glue / misc**
 - `device_link.py`: device-registry helpers for config entries.

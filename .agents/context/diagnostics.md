@@ -16,7 +16,7 @@ Sources of truth: `smartpi/diagnostics.py::build_published_diagnostics` (one
 
 - One sensor per SmartPI thermostat, named `SmartPI Diagnostics`, attached to
   the thermostat device: entity id `sensor.<thermostat_slug>_smartpi_diagnostics`
-  (slug depends on the user's naming; unverified for renamed devices).
+  (slug from the user naming; unverified when renamed).
   The climate entity also carries `specific_states.regulation_diagnostics`
   (the exact diagnostic entity id) and `specific_states.smartpi_learning_enabled`.
 - State (`sensor.py::_get_diagnostic_state`): `bootstrap_hysteresis` (first model not
@@ -86,7 +86,7 @@ calibration that failed or was interrupted.
 
 ### 1.5 What to ask the user to paste (and what not)
 
-Paste: thermostat type (switch or valve, over_switch/over_climate/...), cycle
+Paste: thermostat type (switch or valve, VT type), cycle
 length, min on/off delays, sensor model and resolution (0.01 or 0.1 degC),
 heater type, a one-line symptom with times; the current `live.control`,
 `live.power`, `live.temperature`, `live.model`, `live.learning` (without
@@ -107,8 +107,7 @@ attribute dump, or raw debug logs (filter by thermostat name and time).
   (do not use `minimal_response`, it drops attributes).
 - WebSocket: `history/history_during_period` (same filters), `get_states`,
   `render_template` for subtrees; `system_log/list` for warnings/errors.
-- Any MCP/CLI wrapper for HA that exposes states, templates, history and logs
-  is enough. Never dump the full attributes of the sensor.
+- Never dump the full attributes of the sensor.
 
 ## 2. Map of `live`
 
@@ -136,6 +135,7 @@ never "zero". `tau_min` is the sentinel `9999.0` when tau is unreliable.
 | `valve` | VT valve settings (null outside valve mode) | `vt_dpercent`, `vt_period_min`, `opening_remap_active`, `issues`, `quantization_step_linear_percent` |
 | `water` | Hot-water curve (additive for Equinox) | `mode` (`off`/`with sensor`/`without sensor`), `emitter`, `water_temperature`, `heat_output_factor` (1: not divided), `water_too_cold` |
 | `room_model` | Room model with walls | `status`, `tracking`, `walls`, `a`, `b_eq`, `last_refusal_reason`, `energy_balance_*`, `sensor_resolution_c`, `forecast_error_c`, `quiet_periods.{reason,count,last}`, `data_invalid_reason`, `history_h`, `last_error` |
+| `summary` | Plain state for dashboards | `step`, `step_progress_percent`, `activity`, `waiting_for` |
 
 `room_model` is omitted from the tree when the algorithm has no such manager (check
 presence, not just null): option `smart_pi_room_model`, off by default. Valve mode: room model `not identified: valve heaters are not
