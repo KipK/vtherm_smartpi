@@ -27,7 +27,7 @@ single ES module with the SDK bundled, because the dashboard page defines no imp
 
 | File | Role |
 | --- | --- |
-| `src/main.ts` | Defines the elements, registers the plugin, the two widgets, the two settings sections and their visibility. |
+| `src/main.ts` | Defines the elements (the history element of `ha-better-history` under its own tag), registers the plugin, the two widgets, the two settings sections, the analysis page and their visibility. |
 | `src/entities.ts` | Pure discovery of the climate entity and the diagnostics sensor, reading of the published `live` block. |
 | `src/regulation-summary.ts` | Pure computation of the 24 hour summary from the recorded history. |
 | `src/history.ts` | Reading of the history through the WebSocket, with a 5 minute cache. |
@@ -38,4 +38,6 @@ single ES module with the SDK bundled, because the dashboard page defines no imp
 | `src/settings-api.ts` | The three admin commands of the settings, and the read of the labels from the Home Assistant translations of the integration. |
 | `src/settings-fields.ts` | Pure rules of the settings: grouping, visibility, selectors, labels, draft. |
 | `src/settings-card.ts` | The settings section: own Discard and Save, scope switch, actions on the thermostat. |
+| `src/analysis.ts` | Pure reading of the room model and learning values, and the configuration of the 24 hour charts. |
+| `src/analysis-page.ts` | The read-only analysis page of the menu of a thermostat: values and charts. |
 | `src/translations.ts` | English, French and German catalogs. |

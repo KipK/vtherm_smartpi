@@ -12,7 +12,7 @@ import type { HaControlsResult, Hass } from "@vtherm/dashboard-sdk";
 import { css, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 
-import { SmartPiElement, sharedStyles } from "./base.js";
+import { CARD_FRAME, SmartPiElement, sharedStyles } from "./base.js";
 import { errorCodeOf, errorMessageOf, readLabels, readSettings, saveSettings, switchScope } from "./settings-api.js";
 import type { Scope, SettingsField, SettingsLabels, SettingsState } from "./settings-api.js";
 import {
@@ -37,10 +37,6 @@ import type { TranslationKey } from "./translations.js";
 /** The icon of Home Assistant for "discard" (mdiRestore), copied to avoid a dependency on @mdi/js. */
 const RESTORE_ICON =
   "M13,3A9,9 0 0,0 4,12H1L4.89,15.89L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3Z";
-
-/** The frame of the card: it is drawn here because the dashboard adds no card around a section of a plugin. */
-const FRAME =
-  "background-color: var(--vtherm-surface, var(--card-background-color)); border: 1px solid var(--vtherm-border, var(--divider-color)); border-radius: var(--ha-card-border-radius, 12px); max-width: 1240px; display: block";
 
 /** The services of the actions on a thermostat. */
 const SERVICE_DOMAIN = "vtherm_smartpi";
@@ -101,7 +97,6 @@ export class SmartPiSettingsCard extends SmartPiElement {
     css`
       ha-card {
         display: block;
-        max-width: 1240px;
       }
       .card-content {
         padding: 16px;
@@ -557,7 +552,7 @@ export class SmartPiSettingsCard extends SmartPiElement {
   // ---------------------------------------------------------------------------------------------------------------------------
 
   protected override render(): TemplateResult {
-    return html`<ha-card style=${FRAME} class=${this.narrow ? "narrow" : ""}>${this._renderBody()}${this._renderConfirm()}</ha-card>`;
+    return html`<ha-card style=${CARD_FRAME} class=${this.narrow ? "narrow" : ""}>${this._renderBody()}${this._renderConfirm()}</ha-card>`;
   }
 
   private _renderBody(): TemplateResult {

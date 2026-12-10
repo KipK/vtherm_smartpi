@@ -157,9 +157,19 @@ While the diagnostics are unavailable, the widget says so instead of showing emp
 
 Both figures are computed outside setpoint changes: a period starts at a setpoint change and lasts until the room reaches the new setpoint, so a scheduled rise does not distort the summary. Time with the thermostat off, in discovery or in calibration is also excluded. With less than one hour of kept time, the widget shows *Not enough settled time yet*; during the discovery, *Summary available after the discovery*.
 
+### Analysis page
+
+The menu of a SmartPI thermostat contains an **Analysis** entry, right under **Overview**. The page is read-only and has three cards:
+
+- **Room model**: A (how fast the heating warms the room at full power, in °C/h), B (how fast the room loses heat, per hour), the time constant of the room in hours (*not reliable yet* until SmartPI holds it reliable), the dead time and the response time constant of the [response model](#glossary). Under **Learning**: whether the learning is active or suspended (and by what), the step, and the measurements of A and B against their target: the bootstrap samples during the bootstrap, the accepted updates afterwards.
+- **A and B over 24 hours**: one chart of A and B, each on its own scale, with bands for the learning stage and the cause of a suspension.
+- **Regulation over 24 hours**: a chart of the gains Kp and Ki, then a chart of the integral (°C·min).
+
+The charts cover the last 24 hours, without date picker or tools. They read the recorded `history` attribute of the diagnostics sensor (see [diagnostics](diagnostics.md)): a thermostat whose recorder keeps less history shows less.
+
 ### SmartPI settings of a thermostat
 
-The menu of a SmartPI thermostat contains a **SmartPI** section (settings group). It carries the settings of the configuration, in blocks: *Essentials* (deadband, learning start) and *Advanced settings* (collapsed); with its own settings, *Suspend the learning when…* (disturbance and heating unavailable entities), *Valve* (for a valve thermostat) and *Hot-water heating* are added. The help text of each field is the one of the integration configuration.
+The menu of a SmartPI thermostat contains a **SmartPI** section, at the end of the menu under a **SmartPI** heading: these settings belong to the SmartPI integration, which saves and applies them, not to the configuration of Versatile Thermostat. It carries the settings of the configuration, in blocks: *Essentials* (deadband, learning start) and *Advanced settings* (collapsed); with its own settings, *Suspend the learning when…* (disturbance and heating unavailable entities), *Valve* (for a valve thermostat) and *Hot-water heating* are added. The help text of each field is the one of the integration configuration.
 
 - **Defaults or own settings.** A banner says whether the thermostat uses the SmartPI defaults (read-only fields) or its own settings. **Customize this thermostat** creates its own settings, copied from the values in force: the regulation does not change. **Use the defaults** deletes these own settings after a confirmation; the defaults may differ. Both buttons act immediately.
 - **Saving.** Changes stay a draft until **Save** (or **Discard** to drop them). They are validated as in the integration configuration, then the thermostat or thermostats concerned are reloaded (a few seconds), which the card announces before saving. A refused value is shown under its field.
@@ -167,7 +177,7 @@ The menu of a SmartPI thermostat contains a **SmartPI** section (settings group)
 
 ### Defaults in the general configuration
 
-The general configuration of the dashboard contains a **SmartPI defaults** section. It edits the defaults entry (see [Setup](#setup)) with the same saving rules, and shows how many thermostats use it. The settings specific to a thermostat (valve, hot water, suspension entities) are not part of it.
+The general configuration of the dashboard contains a **SmartPI defaults** section, at the end of the menu under a **SmartPI** heading. It edits the defaults entry (see [Setup](#setup)) with the same saving rules, and shows how many thermostats use it. The settings specific to a thermostat (valve, hot water, suspension entities) are not part of it.
 
 ### Actions
 

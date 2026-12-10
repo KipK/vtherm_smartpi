@@ -17,7 +17,7 @@ import { CLIMATE, SENSOR, THERMOSTAT_ID, registerThermostat } from "./helpers.js
 /** The identifier of the plugin, as Python declares it. */
 const PLUGIN_ID = "vtherm_smartpi";
 
-/** The native plugin of the dashboard that the widgets and the sections are placed after. */
+/** The native plugin of the dashboard that the widgets and the analysis page are placed after. */
 const core: UiPluginDefinition = {
   id: "core",
   translations: defineTranslations({ title: "Title" }),
@@ -27,10 +27,11 @@ const core: UiPluginDefinition = {
       { id: "core.widget.alerts", component: "core-alerts" },
       { id: "core.widget.window", component: "core-window" },
     ],
+    thermostat_config: [{ id: "core.page.thermostat_overview", title: "title", component: "core-overview" }],
   },
 };
 
-/** The native TPI plugin, which the two sections of the settings are placed after. */
+/** The native TPI plugin, a section of each menu before the settings of SmartPI. */
 const coreTpi: UiPluginDefinition = {
   id: "core_tpi",
   translations: defineTranslations({ title: "Title" }),

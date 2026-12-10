@@ -79,7 +79,8 @@ describe("the frame and the states", () => {
     expect(style).toContain("var(--vtherm-surface, var(--card-background-color))");
     expect(style).toContain("1px solid var(--vtherm-border, var(--divider-color))");
     expect(style).toContain("var(--ha-card-border-radius, 12px)");
-    expect(style).toContain("max-width: 1240px");
+    // Like the native pages, the card fills the width of the page.
+    expect(style).not.toContain("max-width");
   });
 
   it("marks the card as narrow on a narrow screen", async () => {

@@ -1,9 +1,9 @@
 /**
- * The registration of the two settings sections, as the dashboard validates and places them: ids, hooks, group, placement, save
- * actions and visibility. The native TPI plugin that they are placed after is a stand-in.
+ * The registration of the two settings sections and of the analysis page, as the dashboard validates and places them: ids, hooks,
+ * group, placement, save actions and visibility. The native plugins around them are stand-ins.
  */
 
-import { CORE_MENU_GROUPS, defineTranslations } from "@vtherm/dashboard-sdk";
+import { defineTranslations } from "@vtherm/dashboard-sdk";
 import type { UiPluginDefinition } from "@vtherm/dashboard-sdk";
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import type { FakeHost } from "@vtherm/dashboard-sdk/testing";
@@ -13,11 +13,17 @@ import { THERMOSTAT_ID } from "./helpers.js";
 
 const PLUGIN_ID = "vtherm_smartpi";
 
-/** The native plugin: only the widget that the status widget of this plugin is placed after. */
+/** The native plugin: the widget that the status widget is placed after, and the overview and main tab of a thermostat. */
 const core: UiPluginDefinition = {
   id: "core",
   translations: defineTranslations({ title: "Title" }),
-  contributions: { thermostat_widget: [{ id: "core.widget.alerts", component: "core-alerts" }] },
+  contributions: {
+    thermostat_widget: [{ id: "core.widget.alerts", component: "core-alerts" }],
+    thermostat_config: [
+      { id: "core.page.thermostat_overview", title: "title", component: "core-overview" },
+      { id: "core.tab.main", title: "title", component: "core-main" },
+    ],
+  },
 };
 
 /** The native TPI plugin, with a section of a thermostat, one of the general configuration and a section after it. */
@@ -65,15 +71,21 @@ describe("the section of a thermostat", () => {
     expect(section?.contribution).toMatchObject({
       title: "section.title",
       icon: "mdi:brain",
-      group: CORE_MENU_GROUPS.settings,
+      group: "menu.group",
       component: "vtherm-smartpi-settings",
     });
   });
 
-  it("is placed right after the TPI section", () => {
+  it("is placed last, after the native sections, with the analysis page right under the overview", () => {
     const ids = host.resolved("thermostat_config").map((candidate) => candidate.id);
-    expect(ids.indexOf(`${PLUGIN_ID}.tab.main`)).toBe(ids.indexOf("core_tpi.tab.main") + 1);
-    expect(ids.indexOf(`${PLUGIN_ID}.tab.main`)).toBeLessThan(ids.indexOf("core_tpi.tab.second"));
+    expect(ids).toEqual([
+      "core.page.thermostat_overview",
+      `${PLUGIN_ID}.tab.analysis`,
+      "core.tab.main",
+      "core_tpi.tab.main",
+      "core_tpi.tab.second",
+      `${PLUGIN_ID}.tab.main`,
+    ]);
   });
 
   it("draws its own save actions, and has neither a status nor a feature switch", () => {
@@ -100,14 +112,15 @@ describe("the section of the defaults", () => {
     expect(section?.contribution).toMatchObject({
       title: "section.defaults_title",
       icon: "mdi:brain",
-      group: CORE_MENU_GROUPS.settings,
+      group: "menu.group",
       component: "vtherm-smartpi-settings",
     });
   });
 
-  it("is placed right after the general TPI section", () => {
+  it("is placed last, after the native sections", () => {
     const ids = host.resolved("general_config").map((candidate) => candidate.id);
-    expect(ids.indexOf(`${PLUGIN_ID}.general.main`)).toBe(ids.indexOf("core_tpi.general.main") + 1);
+    expect(ids.at(-1)).toBe(`${PLUGIN_ID}.general.main`);
+    expect(ids.indexOf(`${PLUGIN_ID}.general.main`)).toBeGreaterThan(ids.indexOf("core_tpi.general.second"));
   });
 
   it("draws its own save actions and is always visible", () => {

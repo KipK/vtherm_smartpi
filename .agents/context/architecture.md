@@ -105,7 +105,7 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 - `diagnostic_history.py`: `build_diagnostic_attributes` / `build_history_diagnostics`: HA attribute envelope.
 - `diagnostic_summary.py`: `build_summary`, the plain `live.summary` block, a pure function of the published tree.
 - `config_fields.py`: `FIELDS` table of the entry settings and `validate_patch`, shared by the config flow and the dashboard.
-- `dashboard.py` / `dashboard_api.py`: VTherm dashboard UI plugin declaration (static path, `register_ui_plugin`) and the admin WebSocket commands `vtherm_smartpi/config/get|save|scope`. The UI sources are in `ui/` (TypeScript, Lit, Vite); the built module `www/vtherm-smartpi.js` is committed and checked by the `Dashboard UI` workflow.
+- `dashboard.py` / `dashboard_api.py`: VTherm dashboard UI plugin declaration (static path, `register_ui_plugin`) and the admin WebSocket commands `vtherm_smartpi/config/get|save|scope`. The UI sources are in `ui/` (TypeScript, Lit, Vite; the analysis page charts the recorded `history` attribute with `@kipk/ha-better-history` under the tag `vtherm-smartpi-history`); the built module `www/vtherm-smartpi.js` is committed and checked by the `Dashboard UI` workflow.
 
 **VT glue / misc**
 - `device_link.py`: device-registry helpers for config entries.

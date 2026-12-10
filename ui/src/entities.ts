@@ -53,17 +53,17 @@ export function isSmartPiThermostat(values: ConfigValues | undefined): boolean {
 }
 
 /** A value that is a plain object, as the attributes of Home Assistant give them. */
-function recordOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+export function recordOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : undefined;
 }
 
 /** A finite number, or undefined: a text, a null or a NaN is a missing value, never zero. */
-function numberOf(value: unknown): number | undefined {
+export function numberOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 /** A non-empty text, or undefined. */
-function textOf(value: unknown): string | undefined {
+export function textOf(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 

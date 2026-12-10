@@ -25,6 +25,13 @@ interface Snapshot {
   readonly locale: string | undefined;
 }
 
+/**
+ * The frame of a card of a menu page (settings, analysis): drawn by the plugin, because the dashboard adds no card around the
+ * entries of the menu of a thermostat. No maximum width: the card fills the page, as the native pages do.
+ */
+export const CARD_FRAME =
+  "background-color: var(--vtherm-surface, var(--card-background-color)); border: 1px solid var(--vtherm-border, var(--divider-color)); border-radius: var(--ha-card-border-radius, 12px); display: block";
+
 /** The styles that the two widgets share. Only the variables of the theme: no color of its own, no frame (the dashboard draws it). */
 export const sharedStyles = css`
   :host {

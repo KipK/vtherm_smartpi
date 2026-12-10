@@ -13,6 +13,7 @@
         "test": "vitest run"
     },
     "dependencies": {
+        "@kipk/ha-better-history": "^0.7.0",
         "@vtherm/dashboard-sdk": "^0.3.1",
         "lit": "^3.3.3"
     },
