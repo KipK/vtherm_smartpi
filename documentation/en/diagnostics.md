@@ -123,8 +123,9 @@ The other fields are advanced diagnostics, described in the technical documentat
 `control.mode` is `smartpi` while the PI regulates, `hysteresis` during the
 bootstrap, and `heating cut above the setpoint` during a guard cut (the room went
 past the setpoint by the near-band above it: the heating is forced off). The PI is
-not computed during a cut: `temperature.error` and `analysis.control.error_p`
-are then the setpoint minus the temperature of the last calculation,
+not computed during a cut: `temperature.setpoint` is then the setpoint of the
+last calculation, `temperature.error` and `analysis.control.error_p` that
+setpoint minus the temperature of the last calculation,
 `analysis.control.anticipation_c` is `0` and `temperature.anticipated` is the
 indoor temperature.
 

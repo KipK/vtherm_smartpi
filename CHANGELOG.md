@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 
 ### Diagnostics
 
+- During a guard cut, `temperature.setpoint` is the setpoint of the last calculation, the one `temperature.error` is computed from. It kept the setpoint of before the cut, for example the safety setpoint after a sensor outage, as long as the cut lasted.
 - `live.summary`: plain summary for dashboards (`step`, `step_progress_percent`, `activity`, `waiting_for`), derived from the other published blocks. Additive: no existing path changes.
 
 ### Requirements

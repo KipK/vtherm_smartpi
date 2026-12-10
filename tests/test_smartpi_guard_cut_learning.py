@@ -150,3 +150,18 @@ def test_the_published_values_of_a_cut_change_no_command_and_no_learning_value()
     assert cut["control"]["mode"] == GUARD_CUT_STATE
     assert cut["temperature"]["error"] == round(16.0 - (19.6 - 0.05 * 29), 4)
     assert cut["analysis"]["control"]["anticipation_c"] == 0.0
+
+
+def test_the_published_setpoint_is_the_one_of_the_cut_and_the_regulation_keeps_its_own() -> None:
+    """During a cut the published setpoint is the target of the calculation, the one the published error is computed
+    from, also when the target changes during the cut; the setpoint of the regulation stays the one of before the cut,
+    so that the first calculation after the cut sees the change."""
+    algo = _stable_smartpi()
+    _start_cut_after_setpoint_drop(algo, 1000.0)
+    _calculate(algo, 1060.0, 19.6, target=16.0)
+    temperature = algo.get_published_diagnostics()["temperature"]
+    assert temperature["setpoint"] == 16.0 and temperature["error"] == -3.6
+    _calculate(algo, 1120.0, 19.04, target=17.0)
+    temperature = algo.get_published_diagnostics()["temperature"]
+    assert temperature["setpoint"] == 17.0 and temperature["error"] == -2.04
+    assert algo._last_target_temp == 20.0

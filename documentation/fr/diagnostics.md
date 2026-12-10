@@ -124,7 +124,8 @@ Les autres champs sont des diagnostics avancés, décrits dans la documentation 
 bootstrap, et `heating cut above the setpoint` pendant une coupure de la garde
 (la pièce a dépassé la consigne de la near-band au-dessus : le chauffage est
 forcé à l'arrêt). Le PI n'est pas calculé pendant une coupure :
-`temperature.error` et `analysis.control.error_p` sont alors la consigne moins la
+`temperature.setpoint` est alors la consigne du dernier calcul,
+`temperature.error` et `analysis.control.error_p` cette consigne moins la
 température du dernier calcul, `analysis.control.anticipation_c` vaut `0` et
 `temperature.anticipated` est la température intérieure.
 

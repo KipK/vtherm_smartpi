@@ -120,14 +120,16 @@ def _build_power(algo: SmartPI) -> Dict[str, Any]:
 
 
 def _build_temperature(algo: SmartPI) -> Dict[str, Any]:
-    """Return the measured temperatures, the setpoint of the regulation, the error and the integral state."""
+    """Return the measured temperatures, the setpoint of the regulation, the error and the integral state. During a
+    guard cut the setpoint is the one of the cut, the one its error is computed from."""
     indoor = algo._last_current_temp
     error, _, anticipation = _errors(algo)
+    setpoint = algo.guards.cut_setpoint if _cut_error(algo) is not None else algo._last_target_temp
     return {
         "indoor": indoor,
         "anticipated": None if indoor is None else round(indoor + anticipation, 2),
         "outdoor": algo._last_ext_temp,
-        "setpoint": algo._last_target_temp,
+        "setpoint": setpoint,
         "error": round(error, 4),
         "integral_error": round(algo.integral, 6),
         "integral_mode": algo.last_i_mode,

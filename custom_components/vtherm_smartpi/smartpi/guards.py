@@ -36,7 +36,9 @@ class SmartPIGuards:
         # Smallest observed sensor step: a reset closer to the threshold than
         # one step lets a reading flickering between two levels re-trigger.
         self.sensor_step_c: float = 0.0
-        # Setpoint error of the last calculation in a guard cut (published only: the PI is not computed then)
+        # Setpoint and setpoint error of the last calculation in a guard cut (published only: the PI is not computed
+        # then, and the setpoint of the regulation is only taken at its first calculation after the cut)
+        self.cut_setpoint: float | None = None
         self.cut_error: float | None = None
 
     @property
@@ -56,7 +58,9 @@ class SmartPIGuards:
         return self._guard_kick_count
 
     def note_cut(self, target_temp: float | None, current_temp: float | None, hvac_mode: VThermHvacMode) -> None:
-        """A calculation in a guard cut: keep its setpoint error (setpoint - temperature, mode sign) for publication."""
+        """A calculation in a guard cut: keep its setpoint and setpoint error (setpoint - temperature, mode sign) for
+        publication."""
+        self.cut_setpoint = None if target_temp is None else float(target_temp)
         if target_temp is None or current_temp is None:
             self.cut_error = None
             return
