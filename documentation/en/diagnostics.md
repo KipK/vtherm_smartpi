@@ -243,8 +243,9 @@ During the bootstrap, `learning.bootstrap_status` describes the current step:
 | `vt_dpercent` | Versatile Thermostat regulation threshold in `%` (`null` when unavailable) |
 | `vt_period_min` | Versatile Thermostat regulation minimum period in minutes (`null` when unavailable) |
 | `opening_remap_active` | `true` when the Versatile Thermostat opening settings change the opening sent to the valve |
+| `opening_remap_compensated` | `true` when the valve linearization compensates that remap, so that the valve curve stays in physical openings |
 | `quantization_step_linear_percent` | Linear demand, in percent, moved by one `1%` valve step at the committed valve position; `1.0` without linearization, `null` when the valve is closed |
-| `issues` | Codes for command filtering, delay or an opening remap conflicting with SmartPI linearization: `dpercent_filter`, `period_filter`, `opening_remap`. Only `opening_remap` is also raised in Home Assistant Repairs; filtering or delay alone does not prove a learning failure |
+| `issues` | Codes for command filtering, delay or an opening remap that the SmartPI linearization cannot compensate: `dpercent_filter`, `period_filter`, `opening_remap`. Only `opening_remap` is also raised in Home Assistant Repairs; filtering or delay alone does not prove a learning failure |
 
 ### Summary
 

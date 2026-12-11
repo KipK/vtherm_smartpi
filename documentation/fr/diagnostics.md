@@ -248,8 +248,9 @@ Pendant le bootstrap, `learning.bootstrap_status` décrit l'étape en cours :
 | `vt_dpercent` | Seuil de régulation de Versatile Thermostat en `%` (`null` si indisponible) |
 | `vt_period_min` | Période minimale de régulation de Versatile Thermostat en minutes (`null` si indisponible) |
 | `opening_remap_active` | `true` lorsque les réglages d'ouverture de Versatile Thermostat modifient l'ouverture envoyée à la vanne |
+| `opening_remap_compensated` | `true` lorsque la linéarisation de vanne compense cette transformation, pour que la courbe de vanne reste exprimée en ouvertures physiques |
 | `quantization_step_linear_percent` | Demande linéaire, en pourcentage, déplacée par un pas de vanne de `1%` à la position de vanne engagée ; `1.0` sans linéarisation, `null` lorsque la vanne est fermée |
-| `issues` | Codes de filtrage, de retard de commande ou de transformation d'ouverture en conflit avec la linéarisation SmartPI : `dpercent_filter`, `period_filter`, `opening_remap`. Seul `opening_remap` apparaît aussi dans les Réparations de Home Assistant ; un filtrage ou un retard ne prouve pas, à lui seul, un échec de l'apprentissage |
+| `issues` | Codes de filtrage, de retard de commande ou de transformation d'ouverture que la linéarisation SmartPI ne peut pas compenser : `dpercent_filter`, `period_filter`, `opening_remap`. Seul `opening_remap` apparaît aussi dans les Réparations de Home Assistant ; un filtrage ou un retard ne prouve pas, à lui seul, un échec de l'apprentissage |
 
 ### Synthèse
 

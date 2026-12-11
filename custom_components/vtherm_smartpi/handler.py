@@ -42,7 +42,7 @@ from .const import (
 )
 from .hvac_mode import VThermHvacMode_OFF, VThermHvacMode_HEAT, VThermHvacMode_COOL
 from .commons import write_event_log
-from .valve_config_check import apply_valve_config_check, read_valve_mode
+from .valve_config_check import apply_valve_config_check, read_opening_remap, read_valve_mode
 from .smartpi.valve_curve import ValveCurveParams
 
 if TYPE_CHECKING:
@@ -155,6 +155,7 @@ class SmartPIHandler:
             valve_linearization_enabled,
             self._valve_curve_params,
             valve_mode=valve_mode_enabled,
+            remap=read_opening_remap(t),
         )
         t.prop_algorithm.restart_exclusion_probe = self._restart_exclusion
         t.prop_algorithm.learning_block.configure(t.hass, entry)  # disturbance and heating-unavailable entities
@@ -381,6 +382,7 @@ class SmartPIHandler:
                 and bool(getattr(scheduler, "is_valve_mode", False)),
                 self._valve_curve_params,
                 valve_mode=bool(getattr(scheduler, "is_valve_mode", False)),
+                remap=read_opening_remap(self._thermostat),
             )
             self._remove_receipt_callback()
             # Older VT versions do not report applied commands

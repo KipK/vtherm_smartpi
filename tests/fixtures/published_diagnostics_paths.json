@@ -212,6 +212,7 @@
   "valve",
   "valve.issues",
   "valve.opening_remap_active",
+  "valve.opening_remap_compensated",
   "valve.quantization_step_linear_percent",
   "valve.vt_dpercent",
   "valve.vt_period_min",

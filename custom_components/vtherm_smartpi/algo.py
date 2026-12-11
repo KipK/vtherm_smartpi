@@ -101,7 +101,7 @@ from .smartpi.feedforward import (
 from .smartpi.ff_ab_confidence import ABConfidence
 from .smartpi.tint_filter import AdaptiveTintFilter
 from .smartpi.resume_hold import ResumeDeadtimeHold, ResumeHoldSource, deadtime_window_active
-from .smartpi.valve_curve import ValveCurveParams, build_valve_curve
+from .smartpi.valve_curve import OpeningRemap, ValveCurveParams, build_valve_curve
 from .smartpi.water_curve import WaterCurve
 from .smartpi.water_transition import WaterTransition
 from .smartpi.room_history.manager import RoomHistoryManager
@@ -726,9 +726,10 @@ class SmartPI:
         enabled: bool,
         params: ValveCurveParams | None = None,
         valve_mode: bool | None = None,
+        remap: OpeningRemap | None = None,
     ) -> None:
-        """Configure the actuator linearization curve."""
-        self.valve_curve = build_valve_curve(enabled, params)
+        """Configure the actuator linearization curve and the VT opening remap it compensates."""
+        self.valve_curve = build_valve_curve(enabled, params, remap)
         self._valve_mode_enabled = (
             bool(valve_mode) if valve_mode is not None else bool(enabled)
         )

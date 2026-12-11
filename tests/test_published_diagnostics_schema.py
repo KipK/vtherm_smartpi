@@ -49,6 +49,7 @@ def _representative_smartpi(room_model: bool = True) -> SmartPI:
         "vt_dpercent": 0.0,
         "vt_period_min": 0.0,
         "opening_remap_active": False,
+        "opening_remap_compensated": False,
         "issues": [],
     }
     return algo

@@ -22,7 +22,8 @@ _VALVE_ISSUES = {
     ),
     "period_filter": "Versatile Thermostat delays the opening changes (minimum regulation period)",
     "opening_remap": (
-        "the minimum or maximum opening of Versatile Thermostat conflicts with the SmartPI valve linearization"
+        "SmartPI cannot compensate the opening settings of Versatile Thermostat under its valve linearization "
+        "(max closing below 100, or valves with different settings)"
     ),
 }
 

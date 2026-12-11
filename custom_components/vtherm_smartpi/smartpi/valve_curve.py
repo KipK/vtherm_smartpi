@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -137,11 +138,97 @@ def applied_output_deviates(
     return not low <= requested <= high
 
 
+@dataclass(slots=True, frozen=True)
+class OpeningRemap:
+    """Opening remap Versatile Thermostat applies to the valve command, in percent.
+
+    A command below the threshold closes the valve; from the threshold up, the
+    command range [threshold, 100] maps linearly onto [min_opening, max_opening].
+    """
+
+    threshold: float
+    min_opening: float
+    max_opening: float
+
+    def __post_init__(self) -> None:
+        """Reject a remap that cannot be inverted."""
+        if not (0.0 <= self.threshold < 100.0):
+            raise ValueError("invalid opening threshold")
+        if not (0.0 <= self.min_opening < self.max_opening <= 100.0):
+            raise ValueError("invalid opening range")
+
+    @property
+    def is_identity(self) -> bool:
+        """Return True when the remap leaves every whole-percent command unchanged."""
+        return self.threshold <= 0.5 and self.min_opening == 0.0 and self.max_opening == 100.0
+
+    @property
+    def _lowest_command(self) -> float:
+        """Smallest whole-percent command that opens the valve."""
+        return max(1.0, float(math.ceil(self.threshold)))
+
+    def opening(self, command: float) -> float:
+        """Valve opening (percent) for a command (percent)."""
+        if command <= 0.0 or command < self.threshold:
+            return 0.0
+        span = (self.max_opening - self.min_opening) / (100.0 - self.threshold)
+        return min(self.max_opening, self.min_opening + span * (command - self.threshold))
+
+    def command(self, opening: float) -> float:
+        """Command (percent) that makes the remap give an opening (percent)."""
+        if opening <= 0.0:
+            return 0.0
+        span = (100.0 - self.threshold) / (self.max_opening - self.min_opening)
+        command = self.threshold + span * (opening - self.min_opening)
+        return min(100.0, max(self._lowest_command, command))
+
+
+class RemapCompensatedValveCurve:
+    """Valve curve followed by the inverse of the Versatile Thermostat opening remap.
+
+    The curve gives the physical valve opening; the command sent to Versatile
+    Thermostat is the one its remap turns into that opening.
+    """
+
+    def __init__(self, curve: ValveCurveProtocol, remap: OpeningRemap) -> None:
+        """Wrap a curve with the inverse of one remap."""
+        self._curve = curve
+        self._remap = remap
+
+    @property
+    def params(self) -> ValveCurveParams | None:
+        """Return the parameters of the wrapped curve."""
+        return self._curve.params
+
+    @property
+    def remap(self) -> OpeningRemap:
+        """Return the compensated remap."""
+        return self._remap
+
+    def apply(self, demand_unit: float) -> float:
+        """Map linear demand to the command sent to Versatile Thermostat."""
+        opening = self._curve.apply(demand_unit) * 100.0
+        return clamp_unit(self._remap.command(opening) / 100.0)
+
+    def invert(self, actuator_unit: float) -> float:
+        """Map a Versatile Thermostat command to linear demand."""
+        opening = self._remap.opening(clamp_unit(actuator_unit) * 100.0)
+        return self._curve.invert(opening / 100.0)
+
+
 def build_valve_curve(
     enabled: bool,
     params: ValveCurveParams | None = None,
+    remap: OpeningRemap | None = None,
 ) -> ValveCurveProtocol:
-    """Build the static actuator linearization curve."""
-    if enabled:
-        return TwoSlopeValveCurve(params or VALVE_CURVE_DEFAULTS)
-    return IdentityValveCurve()
+    """Build the static actuator linearization curve.
+
+    With linearization, a Versatile Thermostat opening remap is compensated so
+    that the curve breakpoints stay physical valve openings.
+    """
+    if not enabled:
+        return IdentityValveCurve()
+    curve = TwoSlopeValveCurve(params or VALVE_CURVE_DEFAULTS)
+    if remap is None or remap.is_identity:
+        return curve
+    return RemapCompensatedValveCurve(curve, remap)

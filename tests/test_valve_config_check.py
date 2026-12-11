@@ -10,7 +10,11 @@ from homeassistant.helpers import issue_registry as ir
 from custom_components.vtherm_smartpi.algo import SmartPI
 from custom_components.vtherm_smartpi.const import DOMAIN
 from custom_components.vtherm_smartpi.handler import SmartPIHandler
-from custom_components.vtherm_smartpi.smartpi.valve_curve import ValveCurveParams
+from custom_components.vtherm_smartpi.smartpi.valve_curve import (
+    OpeningRemap,
+    RemapCompensatedValveCurve,
+    ValveCurveParams,
+)
 from custom_components.vtherm_smartpi.valve_config_check import (
     ISSUE_DPERCENT_FILTER,
     ISSUE_OPENING_REMAP,
@@ -18,6 +22,7 @@ from custom_components.vtherm_smartpi.valve_config_check import (
     apply_valve_config_check,
     cleanup_valve_config_issues,
     inspect_valve_config,
+    read_opening_remap,
 )
 
 from fakes.fake_thermostat_runtime import FakeThermostatRuntime
@@ -75,12 +80,50 @@ def test_sub_one_percent_dpercent_is_not_a_problem():
 
 
 def test_remap_needs_linearization_to_raise_an_issue():
-    """A non-trivial remap only matters when SmartPI inverts its valve curve."""
-    thermostat = _thermostat(under=_under(_has_valve_control=True, _min_opening_degree=20))
+    """A remap SmartPI cannot compensate only matters when it inverts its valve curve."""
+    thermostat = _thermostat(under=_under(_has_valve_control=True, _max_closing_degree=90))
 
     assert inspect_valve_config(thermostat, False).issues == ()
     assert inspect_valve_config(thermostat, False).opening_remap_active
     assert inspect_valve_config(thermostat, True).issues == (ISSUE_OPENING_REMAP,)
+    assert not inspect_valve_config(thermostat, True).opening_remap_compensated
+
+
+def test_threshold_and_opening_range_remap_is_compensated():
+    """A threshold, min and max opening remap is compensated: no issue under linearization."""
+    thermostat = _thermostat(under=_under(_has_valve_control=True, _min_opening_degree=20))
+
+    check = inspect_valve_config(thermostat, True)
+    assert check.opening_remap_active
+    assert check.opening_remap_compensated
+    assert check.issues == ()
+    assert read_opening_remap(thermostat) == OpeningRemap(threshold=0.0, min_opening=20.0, max_opening=100.0)
+    # Without linearization nothing is compensated.
+    assert not inspect_valve_config(thermostat, False).opening_remap_compensated
+
+
+def test_regulation_threshold_of_a_trv_is_compensated():
+    """The opening threshold raised by a 3 % regulation threshold is compensated."""
+    thermostat = _thermostat(3, 0, regulation=[_under(_opening_threshold=3)])
+
+    check = inspect_valve_config(thermostat, True)
+    assert check.opening_remap_compensated
+    assert check.issues == (ISSUE_DPERCENT_FILTER,)
+    assert read_opening_remap(thermostat) == OpeningRemap(threshold=3.0, min_opening=0.0, max_opening=100.0)
+
+
+def test_different_remaps_between_valves_are_not_compensated():
+    """SmartPI sends one command: valves remapped differently cannot all be compensated."""
+    thermostat = _thermostat(regulation=[_under(_opening_threshold=3), _under(_opening_threshold=3, _min_opening_degree=10)])
+
+    assert read_opening_remap(thermostat) is None
+    assert inspect_valve_config(thermostat, True).issues == (ISSUE_OPENING_REMAP,)
+
+
+def test_identity_remap_reads_no_remap():
+    """Without an active remap there is nothing to compensate."""
+    assert read_opening_remap(_thermostat(regulation=[_under()])) is None
+    assert read_opening_remap(SimpleNamespace()) is None
 
 
 def test_over_valve_without_valve_control_has_no_remap():
@@ -92,7 +135,7 @@ def test_over_valve_without_valve_control_has_no_remap():
 
 def test_climate_valve_remap_uses_regulation_underlyings():
     """over_climate_valve always remaps through its valve regulation underlyings."""
-    thermostat = _thermostat(regulation=[_under(_opening_threshold=10)])
+    thermostat = _thermostat(regulation=[_under(_opening_threshold=10, _max_closing_degree=90)])
 
     assert inspect_valve_config(thermostat, True).issues == (ISSUE_OPENING_REMAP,)
 
@@ -138,6 +181,7 @@ def test_diagnostics_payload():
         "vt_dpercent": 10.0,
         "vt_period_min": 0.0,
         "opening_remap_active": False,
+        "opening_remap_compensated": False,
         "issues": [ISSUE_DPERCENT_FILTER],
     }
 
@@ -145,7 +189,7 @@ def test_diagnostics_payload():
 def test_apply_raises_only_the_remap_repair():
     """The threshold and period stay in the diagnostics; only the remap is a repair."""
     thermostat = _thermostat(
-        10, 5, under=_under(_has_valve_control=True, _opening_threshold=10)
+        10, 5, under=_under(_has_valve_control=True, _opening_threshold=10, _max_closing_degree=90)
     )
     thermostat.prop_algorithm = MagicMock(valve_config_diag=None)
     with patch(f"{MODULE}.ir.async_create_issue") as create, patch(
@@ -215,7 +259,7 @@ def test_apply_undetermined_mode_changes_nothing():
 
 def test_apply_survives_registry_errors():
     """A registry failure never breaks the startup."""
-    thermostat = _thermostat(10, 5, under=_under(_has_valve_control=True, _opening_threshold=10))
+    thermostat = _thermostat(10, 5, under=_under(_has_valve_control=True, _opening_threshold=10, _max_closing_degree=90))
     thermostat.prop_algorithm = MagicMock(valve_config_diag=None)
     with patch(f"{MODULE}.ir.async_create_issue", side_effect=RuntimeError("boom")):
         apply_valve_config_check(thermostat, True)
@@ -223,7 +267,7 @@ def test_apply_survives_registry_errors():
 
 async def test_issue_lifecycle_with_real_registry(hass):
     """The remap repair is registered at startup and survives the handler removal."""
-    thermostat = _thermostat(10, 5, under=_under(_has_valve_control=True, _opening_threshold=10))
+    thermostat = _thermostat(10, 5, under=_under(_has_valve_control=True, _opening_threshold=10, _max_closing_degree=90))
     thermostat.hass = hass
     thermostat.prop_algorithm = SmartPI(
         hass=MagicMock(),
@@ -303,6 +347,7 @@ def test_published_valve_subtree():
         "vt_dpercent": 0.0,
         "vt_period_min": 0.0,
         "opening_remap_active": False,
+        "opening_remap_compensated": False,
         "issues": [],
     }
     algo._committed_on_percent = 0.5
@@ -314,3 +359,22 @@ def test_published_valve_subtree():
 
     algo._committed_on_percent = 0.0
     assert algo.get_published_diagnostics()["valve"]["quantization_step_linear_percent"] is None
+
+
+def test_scheduler_ready_compensates_the_remap_under_linearization(fake_handler_runtime):
+    """The handler hands the VT remap to the valve curve once the valve mode is known."""
+    thermostat = fake_handler_runtime
+    thermostat._underlyings_valve_regulation = [_under(_opening_threshold=3)]
+    handler = SmartPIHandler(thermostat)
+    handler.init_algorithm()
+    handler._valve_linearization_configured = True
+    handler._valve_curve_params = ValveCurveParams(min_valve=7.0, knee_valve=15.0, max_valve=100.0)
+    thermostat.cycle_scheduler.is_valve_mode = True
+
+    handler.on_scheduler_ready(thermostat.cycle_scheduler)
+
+    algo = thermostat.prop_algorithm
+    assert isinstance(algo.valve_curve, RemapCompensatedValveCurve)
+    assert algo.valve_curve.remap == OpeningRemap(threshold=3.0, min_opening=0.0, max_opening=100.0)
+    assert algo.valve_config_diag["opening_remap_compensated"] is True
+    assert ISSUE_OPENING_REMAP not in algo.valve_config_diag["issues"]

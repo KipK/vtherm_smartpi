@@ -9,6 +9,10 @@ All notable changes to this project will be documented in this file.
 - SmartPI adds its screens to the VTherm dashboard (`vtherm_dashboard` 0.3 or later) when that integration is installed; without it nothing changes. On the overview of a SmartPI thermostat: a **SmartPI** widget (learning step and its progress, what SmartPI does now, what the learning waits for, with a Resume button when the learning is paused) and a **Heating** widget (heating power, deviation from the setpoint, typical deviation and largest overshoot over 24 hours outside setpoint changes). In the menu of the thermostat, a **Regulation** page: the two widgets, the room model (A, B, time constant, dead time, response time constant), the learning state and its counts of A and B, and 24 hour charts of A and B, of Kp and Ki and of the integral. In the menu of the thermostat and in the general configuration: the SmartPI settings, the switch between the defaults and settings of its own, and the actions (resume the learning when it is paused, start a calibration, reset the learning). Texts in English, French and German.
 - The settings saved from the dashboard go through the same validation and the same reload as the options of the integration.
 
+### Valves
+
+- With the valve linearization, SmartPI compensates the opening remap of Versatile Thermostat (opening threshold, min and max openings): the openings of the valve curve stay the openings measured on the valve, and a device that needs a regulation threshold (Sonoff TRVZB, `3%`) keeps the linearization. The `opening_remap` repair is raised only for a remap SmartPI cannot compensate (max closing below `100`, valves of one thermostat with different settings); the repairs raised for a compensated remap disappear at the next start. `live.valve.opening_remap_compensated` (additive) tells when the remap is compensated.
+
 ### Diagnostics
 
 - During a guard cut, `temperature.setpoint` is the setpoint of the last calculation, the one `temperature.error` is computed from. It kept the setpoint of before the cut, for example the safety setpoint after a sensor outage, as long as the cut lasted.

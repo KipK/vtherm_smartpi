@@ -241,10 +241,12 @@ get_history and explain_command for what happened over time. Never present a cha
  updates; model.a disagreeing with calibration.reading_a or room_model.a by more than about 2x points to a bad window set.
 
 9. Valve never opens or flaps.
- Read: valve.* (issues, vt_dpercent, vt_period_min, opening_remap_active, quantization_step_linear_percent),
+ Read: valve.* (issues, vt_dpercent, vt_period_min, opening_remap_active, opening_remap_compensated,
+ quantization_step_linear_percent),
  power.linear_next_cycle_percent, next_cycle_percent, applied_percent, valve_linearization_enabled.
  Causes: `dpercent_filter` (Versatile Thermostat holds small changes), `period_filter` (it delays them), `opening_remap`
- (its minimum or maximum opening conflicts with the linearization); wrong valve curve; minimum opening above the demand.
+ (an opening remap the linearization cannot compensate: max closing below 100 or valves set differently; a compensated
+ remap is normal); wrong valve curve; minimum opening above the demand.
  Tell: these are settings of Versatile Thermostat the user may change; only `opening_remap` is also raised in Home Assistant Repairs.
 
 10. Does nothing after a restart.
@@ -382,8 +384,8 @@ _FINDINGS = (
      "Versatile Thermostat delays opening changes (minimum regulation period).",
      "Read valve.vt_period_min; a setting of Versatile Thermostat the user may lower."),
     ("valve_opening_remap", "warning",
-     "The minimum or maximum opening of Versatile Thermostat conflicts with the SmartPI valve linearization.",
-     "Read valve.opening_remap_active and valve.issues; the opening limits are Versatile Thermostat settings."),
+     "SmartPI cannot compensate the Versatile Thermostat opening settings under its valve linearization.",
+     "Read valve.opening_remap_compensated and valve.issues; max closing and per-valve openings are Versatile Thermostat settings."),
     ("water_too_cold", "warning",
      "The emitter water is too cold to heat the room: the learning of `a` skips its windows.",
      "Read water.water_temperature and heat_output_factor; it goes back to false once the water is more than 5 K above the room."),

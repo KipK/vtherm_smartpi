@@ -1,9 +1,10 @@
 """Diagnostic check of the Versatile Thermostat valve settings used with SmartPI.
 
 In valve mode, Versatile Thermostat post-processes the opening requested by
-SmartPI before it reaches the valve. This module only observes those settings,
-publishes them in the diagnostics, raises a Home Assistant repair for the
-opening remap and never alters the regulation.
+SmartPI before it reaches the valve. This module observes those settings,
+publishes them in the diagnostics and reads the opening remap that the valve
+linearization compensates. It raises a Home Assistant repair only for a remap
+that cannot be compensated.
 
 Home Assistant keeps the dismissal ("Ignore") of a repair while the issue is
 created again, but drops it when the issue is deleted. A repair is therefore
@@ -20,6 +21,7 @@ from typing import Any
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
+from .smartpi.valve_curve import OpeningRemap
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +50,7 @@ class ValveConfigCheck:
     dpercent: float | None
     period_min: float | None
     opening_remap_active: bool
+    opening_remap_compensated: bool
     issues: tuple[str, ...]
 
     def to_diagnostics(self) -> dict[str, Any]:
@@ -56,6 +59,7 @@ class ValveConfigCheck:
             "vt_dpercent": self.dpercent,
             "vt_period_min": self.period_min,
             "opening_remap_active": self.opening_remap_active,
+            "opening_remap_compensated": self.opening_remap_compensated,
             "issues": list(self.issues),
         }
 
@@ -80,21 +84,49 @@ def _remapping_underlyings(thermostat: Any) -> list[Any]:
     return [u for u in underlyings if getattr(u, "_has_valve_control", False) is True]
 
 
+def _remap_settings(under: Any) -> tuple[float | None, ...]:
+    """Return (threshold, min opening, max opening, max closing) of one underlying."""
+    return tuple(
+        _as_float(getattr(under, name, None))
+        for name in ("_opening_threshold", "_min_opening_degree", "_max_opening_degree", "_max_closing_degree")
+    )
+
+
+def _is_identity(settings: tuple[float | None, ...]) -> bool:
+    """Return True when the settings of one underlying leave the opening unchanged."""
+    threshold, min_open, max_open, max_closing = settings
+    return not (
+        (min_open is not None and min_open != 0.0)
+        or (max_open is not None and max_open != 100.0)
+        or (max_closing is not None and max_closing != 100.0)
+        or (threshold is not None and threshold > _THRESHOLD_IDENTITY_MAX)
+    )
+
+
 def _is_remap_active(thermostat: Any) -> bool:
     """Return True when the opening-degree remap is not the identity."""
-    for under in _remapping_underlyings(thermostat):
-        min_open = _as_float(getattr(under, "_min_opening_degree", None))
-        max_open = _as_float(getattr(under, "_max_opening_degree", None))
-        max_closing = _as_float(getattr(under, "_max_closing_degree", None))
-        threshold = _as_float(getattr(under, "_opening_threshold", None))
-        if (
-            (min_open is not None and min_open != 0.0)
-            or (max_open is not None and max_open != 100.0)
-            or (max_closing is not None and max_closing != 100.0)
-            or (threshold is not None and threshold > _THRESHOLD_IDENTITY_MAX)
-        ):
-            return True
-    return False
+    return any(not _is_identity(_remap_settings(u)) for u in _remapping_underlyings(thermostat))
+
+
+def read_opening_remap(thermostat: Any) -> OpeningRemap | None:
+    """Return the opening remap the valve linearization can compensate.
+
+    None when no remap is active or when it cannot be compensated: the remapping
+    underlyings differ (SmartPI sends one command), a max closing degree below
+    100 keeps the valve open at a zero command, or a setting is missing.
+    """
+    settings = {_remap_settings(u) for u in _remapping_underlyings(thermostat)}
+    if len(settings) != 1:
+        return None
+    (threshold, min_open, max_open, max_closing), = settings
+    if _is_identity((threshold, min_open, max_open, max_closing)):
+        return None
+    if None in (threshold, min_open, max_open) or max_closing not in (None, 100.0):
+        return None
+    try:
+        return OpeningRemap(threshold=threshold, min_opening=min_open, max_opening=max_open)
+    except ValueError:
+        return None
 
 
 def read_valve_mode(thermostat: Any, scheduler: Any = None) -> bool | None:
@@ -117,6 +149,7 @@ def inspect_valve_config(
     dpercent = _as_float(getattr(thermostat, "_auto_regulation_dpercent", None))
     period_min = _as_float(getattr(thermostat, "_auto_regulation_period_min", None))
     remap_active = _is_remap_active(thermostat)
+    compensated = remap_active and linearization_enabled and read_opening_remap(thermostat) is not None
 
     issues: list[str] = []
     if dpercent is not None and dpercent >= _DPERCENT_EFFECTIVE_MIN:
@@ -124,9 +157,9 @@ def inspect_valve_config(
     # The period delays every non-forced command, including mid-cycle updates.
     if period_min is not None and period_min > 0:
         issues.append(ISSUE_PERIOD_FILTER)
-    if remap_active and linearization_enabled:
+    if remap_active and linearization_enabled and not compensated:
         issues.append(ISSUE_OPENING_REMAP)
-    return ValveConfigCheck(dpercent, period_min, remap_active, tuple(issues))
+    return ValveConfigCheck(dpercent, period_min, remap_active, compensated, tuple(issues))
 
 
 def _issue_id(code: str, thermostat: Any) -> str:
