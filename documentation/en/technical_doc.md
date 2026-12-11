@@ -139,7 +139,11 @@ Learning relies on `LearningWindowManager` and on a sliding window that:
   disturbance-only responses are not blocked by this setpoint gate,
 - opens no window of the learning stage (bootstrap or direct start) before the
   response model of the mode is published, provisional included
-  (`skip: learning stage - response model not yet published`, 3.7),
+  (`skip: learning stage - response model not yet published`, 3.7), unless the
+  stage has run `LEARNING_STAGE_MAX_S` (3 days) in the mode without values kept by
+  the readings (`LearningStart.stage_overdue`, clock `AutoCalibration.staged`,
+  published `learning.start.stage_limit`): the windows then open without a model
+  and the pulses of the stage stop (a pulse asked for by the user still starts),
 - applies a post-resume pause (`LEARNING_PAUSE_RESUME_MIN = 20`),
 - delays the window start until the response transient has decayed
   (`skip: response transient (a|b)`), with the waits of the response model (3.7):
@@ -645,7 +649,9 @@ the heating unavailable entity was on, over `LOG_KEEP_S`, at most `LOG_MAX`; it 
 once per calculation by `LearningBlock.read` (also while off or during a guard cut)
 and saved as `heating_cut_log`; without the entity it stays empty. The first
 `PULSE_MAX_COUNT` pulses of the learning stage have no rule, nor has the pulse asked
-for by the user. Nothing else of the pulse logic changes.
+for by the user; the later ones wait for the quiet window when the position is
+known, never for an expected cut (a burner that cuts every few minutes would hold
+them back for good; a cut inside a pulse leaves it one event). Nothing else of the pulse logic changes.
 
 `LearningStart._auto_calibrate` (rules in `auto_calibration.py`) runs at each
 calculation in HEAT or COOL. `AutoCalibration.observe` records the wall time at

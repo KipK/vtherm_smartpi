@@ -119,6 +119,7 @@
   "learning.start.mode",
   "learning.start.pulse",
   "learning.start.pulses_done",
+  "learning.start.stage_limit",
   "learning.start.values_kept",
   "learning.start.values_kept_at",
   "model",

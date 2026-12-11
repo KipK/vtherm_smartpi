@@ -168,6 +168,7 @@ the model is in; the bootstrap start shows `0` pulses and no pulse in progress.
 | `kept_a` | Kept heating rate in °C/min at full power (5 decimals), `null` when none are kept |
 | `kept_b` | Kept loss coefficient in 1/min (6 decimals), `null` when none are kept |
 | `kept_lag_s` | Kept emitter lag in seconds, `null` when none are kept |
+| `stage_limit` | `no values kept in 3 days` while the learning stage of the mode has run 3 days without values kept: its pulses stop and the learning windows open without a response model; `null` otherwise |
 
 `calibration` summarises the calibration requested with the
 `force_smartpi_calibration` service or started by SmartPI itself (see **Calibration** in the

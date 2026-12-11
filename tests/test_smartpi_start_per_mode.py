@@ -132,7 +132,7 @@ def test_the_published_start_summary_is_plain():
     start = algo._start
     live = algo.get_published_diagnostics()["learning"]["start"]
     assert live == {"mode": "direct", "pulses_done": 0, "pulse": "none", "values_kept": False, "values_kept_at": None,
-                    "kept_a": None, "kept_b": None, "kept_lag_s": None}
+                    "kept_a": None, "kept_b": None, "kept_lag_s": None, "stage_limit": None}
     algo.est.ensure_hvac_mode(VThermHvacMode_HEAT)
     start.reading._kept = {"heat": dict(mode="heat", a_per_min=0.0812345, lag_s=301.4, b_per_min=0.0004123456, pulses=[1, 2], at_s=0.0)}
     for state, plain in (("idle", "none"), ("rest", "rest"), ("heat", "full power"), ("stop", "stop")):

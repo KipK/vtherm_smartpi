@@ -17,6 +17,11 @@ separate. The learning keeps its stage and everything keyed on it. ``learning_st
   restart (the first calculations can carry a room temperature that is not the real one yet). The integral term of the
   regulator starts from zero at the calculation at which the learning stage ends.
 
+A learning stage that has run ``LEARNING_STAGE_MAX_S`` in a mode without values kept by the readings (they never
+agreed, or too few events could be read) stops waiting for them, whichever start mode (``stage_overdue``,
+``learning.start.stage_limit``): its learning windows open without a response model, its pulses stop, and the a/b
+windows end the stage with what they measure.
+
 The values kept from the readings are given to the a/b estimator as starting values (smartpi/starting_values.py),
 once per mode: with the direct start at the keep, which ends the stage; with the bootstrap start at the later of the
 keep and the end of the stage.
@@ -78,6 +83,11 @@ LEARNING_PULSES_PHASE = "Learning"               # control.phase
 LEARNING_PULSES_STAGE = "measurement pulses"     # learning.stage
 LEARNING_PULSES_CONFIDENCE = "ab_learning"       # model.confidence
 
+# A learning stage that has run this long in a mode without values kept by the readings stops waiting for them: its
+# learning windows open without a response model and its measurement pulses stop (``stage_overdue``).
+LEARNING_STAGE_MAX_S = 3.0 * 86400.0
+STAGE_LIMIT_REASON = "no values kept in 3 days"   # learning.start.stage_limit
+
 
 def learning_by_pulses(algo: Any) -> bool:
     """True while the first model is not published and the learning started direct: what is published then names the
@@ -128,6 +138,7 @@ class LearningStart:
             events.record, events.reader = self.record, self.reading
             events.model_reader = self.model_reading
             owner.learn_win.response_model = self.model
+            owner.learn_win.stage_overdue = self.stage_overdue
 
     @property
     def direct(self) -> bool:
@@ -201,6 +212,16 @@ class LearningStart:
         """Emitter lag kept from the readings in ``hvac_mode`` (anticipation horizon while the response model of the mode
         is not published), None when none is kept and with the bootstrap start, whose kept lag is published only."""
         return self.reading.kept_lag_s(hvac_mode) if self.direct else None
+
+    def stage_overdue(self, hvac_mode: object) -> bool:
+        """True when the learning stage of ``hvac_mode`` has run ``LEARNING_STAGE_MAX_S`` without values kept by the
+        readings (the stage clock of smartpi/auto_calibration.py, saved): the readings of its events never agreed, or
+        too few events could be read. The stage then hands over to the a/b windows with what exists: they open without
+        a response model (on the applied power, as a model-less learning does), the measurement pulses of the stage stop
+        (a pulse the user asks for still starts), and once the stage ends without kept values the automatic calibration
+        of the mode is asked for. Any start mode."""
+        staged = self.auto.staged.get(str(hvac_mode))
+        return staged is not None and self.learning_stage and time.time() - staged >= LEARNING_STAGE_MAX_S
 
     def _blocked(self) -> bool:
         """True while the learning is blocked (smartpi/learning_block.py)."""
@@ -289,18 +310,19 @@ class LearningStart:
             self._follow_calibration(now, hvac_mode, learning_stage, temp)
         calibrating = cal.in_progress
         if (self.direct or calibrating) and not self._blocked():
+            overdue = self.stage_overdue(hvac_mode)   # the stage wants no more pulses
             heated = self.pulse.calibration_heated
             self.pulse.update(
                 now, target, temp, hvac_mode,
                 cooling=hvac_mode == VThermHvacMode_COOL,
                 heat_or_cool=hvac_mode in (VThermHvacMode_HEAT, VThermHvacMode_COOL),
                 learning_stage=learning_stage,
-                model_known=owner.learn_win.model(hvac_mode) is not None,
+                model_known=overdue or owner.learn_win.model(hvac_mode) is not None,
                 dt_est=owner.dt_est,
                 history=owner.learn_win.temperatures.raw,
                 previous_command=previous_command,
                 delivering=getattr(getattr(owner, "learning_block", None), "heating_unavailable", False) is not True,
-                readings_pending=self.reading.wants_pulses(hvac_mode),
+                readings_pending=not overdue and self.reading.wants_pulses(hvac_mode),
                 calibration=calibrating,
                 start_allowed=(calibrating or not self._restart_waiting(now))
                 and self._start_allowed(hvac_mode, learning_stage, calibrating),
@@ -341,8 +363,10 @@ class LearningStart:
         """Whether a pulse may start now (smartpi/pulse_timing.py): the pulses of every calibration wait while a heating
         cut is expected during their window, those of an automatic calibration also wait for the quiet window with the
         two-day history. The first ``PULSE_MAX_COUNT`` pulses of the learning stage of a mode have no timing rule, nor
-        has the one the user asked for; the later ones wait while a heating cut is expected and for the quiet window
-        (without the history) when the home position is known."""
+        has the one the user asked for; the later ones wait for the quiet window (without the history) when the home
+        position is known. A heating cut does not hold back a pulse of the learning stage: its event stays one event
+        and its dead time is measured from the return of the heat (smartpi/measure_event.py, smartpi/measure_pulse.py),
+        and a burner that cuts every few minutes would hold it back for good."""
         if self.pulse.active:
             return True
         wall, lag = time.time(), self._lag_s(hvac_mode)
@@ -350,8 +374,6 @@ class LearningStart:
             position = self.model_reading.position
             if self.pulse.forced or self.pulse.count_for(hvac_mode) < PULSE_MAX_COUNT:
                 return True
-            if cut_expected(wall, self.cuts, lag):
-                return False
             return position is None or quiet_window(wall, position, self.setpoints, lag)
         if cut_expected(wall, self.cuts, lag):
             return False
@@ -579,6 +601,7 @@ class LearningStart:
             "kept_a": None if kept is None else round(kept["a_per_min"], 5),
             "kept_b": None if b is None else round(b, 6),
             "kept_lag_s": None if kept is None else round(kept["lag_s"]),
+            "stage_limit": STAGE_LIMIT_REASON if mode is not None and self.stage_overdue(mode) else None,
         }
 
     def calibration_public(self) -> dict[str, Any]:

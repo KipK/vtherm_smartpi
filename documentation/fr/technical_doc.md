@@ -140,7 +140,7 @@ L'apprentissage repose sur `LearningWindowManager` et sur une fenêtre glissante
 - conserve l'apprentissage passif OFF/`b` sous ses garde-fous physiques existants ;
   les réponses dues uniquement à une perturbation ne sont pas bloquées par ce gate
   de consigne,
-- n'ouvre aucune fenêtre de l'étape d'apprentissage (bootstrap ou démarrage direct) avant la publication du modèle de réponse du mode, provisoire compris (`skip: learning stage - response model not yet published`, 3.7),
+- n'ouvre aucune fenêtre de l'étape d'apprentissage (bootstrap ou démarrage direct) avant la publication du modèle de réponse du mode, provisoire compris (`skip: learning stage - response model not yet published`, 3.7), sauf si l'étape dure depuis `LEARNING_STAGE_MAX_S` (3 jours) dans le mode sans valeurs conservées par les lectures (`LearningStart.stage_overdue`, horloge `AutoCalibration.staged`, publié `learning.start.stage_limit`) : les fenêtres s'ouvrent alors sans modèle et les impulsions de l'étape s'arrêtent (une impulsion demandée par l'utilisateur démarre toujours),
 - applique une pause après reprise (`LEARNING_PAUSE_RESUME_MIN = 20`),
 - retarde le début de fenêtre jusqu'à l'extinction de la réponse transitoire (`skip: response transient (a|b)`), avec les attentes du modèle de réponse (3.7) : une fenêtre `a` débute au moins `min(θ + τ_e, moitié de l'épisode actif médian)` après l'échelon de puissance, une fenêtre `b` au moins `θ + τ_e` après la coupure de puissance. Sans modèle (hors étape d'apprentissage), il n'y a pas d'attente,
 - ne soumet pas une fenêtre active plus courte qu'un cycle PWM (`active_window_shorter_than_cycle`) : sa durée est fixée avant ses données, car arrêter dès qu'une fenêtre courte paraît significative favorise les pentes les plus fortes parmi les données bruitées. Pendant le bootstrap, le chauffage fonctionne à pleine puissance entre les seuils d'hystérésis et une phase de chauffe peut être plus courte qu'un cycle : le minimum est alors plafonné à la moitié de la phase de chauffe médiane (`AB_SETTLE_ACTIVE_CAP_FRAC`), mesurée sur les phases précédentes,
@@ -554,7 +554,9 @@ $[t - 24d\,\mathrm{h},\ t - 24d\,\mathrm{h} + D]$. `CutLog` garde les périodes 
 tant qu'elle dure) où l'entité de chauffage indisponible était à on, sur `LOG_KEEP_S`, au plus `LOG_MAX` ; il est alimenté
 à chaque calcul par `LearningBlock.read` (aussi à l'arrêt ou pendant une coupure de garde) et sauvegardé sous
 `heating_cut_log` ; sans l'entité il reste vide. Les `PULSE_MAX_COUNT` premières impulsions de l'étape d'apprentissage n'ont aucune règle, pas plus que l'impulsion
-demandée par l'utilisateur. Rien
+demandée par l'utilisateur ; les suivantes attendent la fenêtre calme lorsque la position est connue, jamais une coupure
+attendue (un brûleur qui coupe toutes les quelques minutes les retiendrait pour toujours ; une coupure dans une impulsion
+la laisse un seul événement). Rien
 d'autre de la logique des impulsions ne change.
 
 `LearningStart._auto_calibrate` (règles dans `auto_calibration.py`) s'exécute à chaque calcul en HEAT ou COOL.

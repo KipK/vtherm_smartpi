@@ -111,7 +111,8 @@ learning
   of a or b); `monitoring` (history full, time constant reliable); `degraded` (history full, time constant unreliable).
 - `bootstrap_status`: `step1 - waiting response model` (no learning window before the mode's first response model),
   `step2 - collecting emeas: A:n/5 B:n/5` (collecting a and b measurements).
-- `start.mode`: `bootstrap` or `direct`; `start.pulse`: `none`, `rest`, `full power`, `stop`.
+- `start.mode`: `bootstrap` or `direct`; `start.pulse`: `none`, `rest`, `full power`, `stop`; `start.stage_limit`:
+  `no values kept in 3 days` (the stage stopped its pulses, its windows open without a response model) or null.
 - `block_reason` (null while learning): `heating unavailable` (entity on; not a pause: the learning goes on and
   counts no power delivered meanwhile); else every learning is paused, in this priority: `disturbance` (entity on),
   `paused` (set_smartpi_learning service), `water temperature missing` (hot-water sensor without value); otherwise `waiting for water sample` (no hot-water factor yet: it waits for three

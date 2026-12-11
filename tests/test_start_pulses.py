@@ -158,10 +158,12 @@ def test_the_pulses_beyond_the_first_three_wait_for_the_quiet_window_when_the_po
     start.model_reading.position = POSITION
     now = end + PULSE_EXTRA_GAP_S
     clock.wall = NOON
+    algo._start.auto.staged["heat"] = clock.wall   # the test moves the wall clock, not the stage
     start.setpoints.load({"since": NOON - 0.1 * DAY_S, "changes": [], "target": TARGET, "mode": "heat", "seen": NOON})
     _look(algo, now)
     assert not start.pulse.active                        # daylight
     clock.wall = NIGHT
+    algo._start.auto.staged["heat"] = clock.wall   # the test moves the wall clock, not the stage
     start.setpoints.load({"since": NIGHT - 0.1 * DAY_S, "changes": [NIGHT - 0.5 * H], "target": TARGET, "mode": "heat",
                           "seen": NIGHT})
     _look(algo, now)
@@ -175,20 +177,73 @@ def test_without_a_home_position_the_extra_pulses_start_at_any_hour(clock):
     algo = _direct()
     end = _three_pulses(algo, 1000.0)
     clock.wall = NOON
+    algo._start.auto.staged["heat"] = clock.wall   # the test moves the wall clock, not the stage
     _look(algo, end + PULSE_EXTRA_GAP_S)
     assert algo._start.pulse.active
 
 
-def test_the_extra_pulses_wait_while_a_heating_cut_is_expected(clock):
+def test_the_extra_pulses_do_not_wait_for_an_expected_heating_cut(clock):
+    """A burner that cuts every few minutes leaves a cut in the same hours of every day: the pulses of the learning
+    stage do not wait for it (one pulse stays one event and its dead time is measured from the return of the heat)."""
     algo = _direct()
     end = _three_pulses(algo, 1000.0)
     clock.wall = NOON
+    algo._start.auto.staged["heat"] = clock.wall   # the test moves the wall clock, not the stage
     algo._start.cuts.cuts = [[clock.wall - DAY_S + H, clock.wall - DAY_S + 2 * H]]
     _look(algo, end + PULSE_EXTRA_GAP_S)
-    assert not algo._start.pulse.active                  # the heating was unavailable in the same hours yesterday
-    algo._start.cuts.cuts = []
-    _look(algo, end + PULSE_EXTRA_GAP_S + 1.0)
     assert algo._start.pulse.active
+
+
+# -- the end of a learning stage whose readings never agree -----------------------------------------------------------
+def test_a_learning_stage_without_values_kept_for_three_days_stops_its_pulses_and_opens_its_windows(clock):
+    from custom_components.vtherm_smartpi.smartpi.learning_start import LEARNING_STAGE_MAX_S, STAGE_LIMIT_REASON
+
+    algo = _direct()
+    start = algo._start
+    end = _three_pulses(algo, 1000.0)
+    assert start.auto.staged.get("heat") is not None and start.learning_stage
+    assert start.stage_overdue(VThermHvacMode_HEAT) is False
+    assert algo.get_published_diagnostics()["learning"]["start"]["stage_limit"] is None
+    clock.wall = start.auto.staged["heat"] + LEARNING_STAGE_MAX_S
+    assert start.stage_overdue(VThermHvacMode_HEAT) is True
+    _look(algo, end + PULSE_EXTRA_GAP_S)
+    assert not start.pulse.active                        # the stage wants no more pulses
+    assert start.learning_stage                          # the a/b windows end it
+    assert algo.get_published_diagnostics()["learning"]["start"]["stage_limit"] == STAGE_LIMIT_REASON
+    start.pulse.force(VThermHvacMode_HEAT)                # a pulse the user asks for still starts
+    _look(algo, end + PULSE_EXTRA_GAP_S + 60.0, temp=TARGET)
+    assert start.pulse.active
+
+
+def test_the_windows_of_an_overdue_learning_stage_open_without_a_response_model(clock):
+    from custom_components.vtherm_smartpi.smartpi.learning_start import LEARNING_STAGE_MAX_S
+
+    algo = _direct()
+    start = algo._start
+    _look(algo, 1000.0)
+    assert algo.learn_win.model(VThermHvacMode_HEAT) is None
+    algo.learn_win.update(dt_min=1.0, current_temp=19.0, ext_temp=5.0, u_active=0.0, estimator=algo.est,
+                          governance=algo.gov, now=2000.0, is_hysteresis=True, hvac_mode=VThermHvacMode_HEAT,
+                          target_temp=TARGET)
+    assert algo.est.learn_last_reason == "skip: learning stage - response model not yet published"
+    clock.wall = start.auto.staged["heat"] + LEARNING_STAGE_MAX_S
+    algo.learn_win.update(dt_min=1.0, current_temp=19.0, ext_temp=5.0, u_active=0.0, estimator=algo.est,
+                          governance=algo.gov, now=2060.0, is_hysteresis=True, hvac_mode=VThermHvacMode_HEAT,
+                          target_temp=TARGET)
+    assert algo.est.learn_last_reason != "skip: learning stage - response model not yet published"
+
+
+def test_values_kept_before_the_limit_end_the_stage_clock(clock):
+    from custom_components.vtherm_smartpi.smartpi.learning_start import LEARNING_STAGE_MAX_S
+
+    algo = _direct()
+    start = algo._start
+    _look(algo, 1000.0)
+    staged = start.auto.staged["heat"]
+    start.reading._kept["heat"] = dict(KEPT)
+    _look(algo, 1060.0)
+    clock.wall = staged + LEARNING_STAGE_MAX_S
+    assert "heat" not in start.auto.staged and start.stage_overdue(VThermHvacMode_HEAT) is False
 
 
 def test_the_pulse_counts_and_the_last_end_survive_a_restart():

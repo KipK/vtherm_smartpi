@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from .const import (
     AB_SETTLE_ACTIVE_CAP_FRAC,
@@ -120,6 +120,9 @@ class LearningWindowManager:
         self._steps = PowerSteps(name)
         # Response model (smartpi/response_model.py) that the windows read, given by LearningStart.
         self.response_model: "ResponseModel | None" = None
+        # The learning stage of a mode stopped waiting for its readings (smartpi/learning_start.py): its windows open
+        # without a response model. None: never.
+        self.stage_overdue: "Callable[[Any], bool] | None" = None
         # Detector of the measurement events (smartpi/measure_event.py): it feeds the readers of the events.
         self._events = MeasureEventDetector(name)
         # (theta, tau_e) of the power model of the collected a measurements, None without a model.
@@ -760,7 +763,7 @@ class LearningWindowManager:
 
         # --- Learning stage: no window before the response model of the mode ---
         # (provisional allowed): the settling gates and the delivered power read it.
-        if is_hysteresis and model is None:
+        if is_hysteresis and model is None and not (self.stage_overdue is not None and self.stage_overdue(hvac_mode)):
             estimator.learn_skip_count += 1
             estimator.learn_last_reason = "skip: learning stage - response model not yet published"
             if self._active:

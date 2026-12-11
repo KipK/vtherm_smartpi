@@ -172,6 +172,7 @@ amorçage affiche `0` impulsion et aucune impulsion en cours.
 | `kept_a` | Vitesse de chauffe conservée en °C/min à pleine puissance (5 décimales), `null` si aucune n'est conservée |
 | `kept_b` | Coefficient de pertes conservé en 1/min (6 décimales), `null` si aucun n'est conservé |
 | `kept_lag_s` | Retard de l'émetteur conservé en secondes, `null` si aucun n'est conservé |
+| `stage_limit` | `no values kept in 3 days` tant que l'étape d'apprentissage du mode dure depuis 3 jours sans valeurs conservées : ses impulsions s'arrêtent et les fenêtres d'apprentissage s'ouvrent sans modèle de réponse ; `null` sinon |
 
 `calibration` résume la calibration demandée avec le service
 `force_smartpi_calibration` ou lancée par SmartPI lui-même (voir **Calibration** dans la

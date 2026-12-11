@@ -13,7 +13,8 @@ the time it started to observe. It is saved with the state of the algorithm; a s
 The pulses of every calibration (requested or automatic) also wait while a heating cut is expected during their window
 (``cut_expected``): the heating was unavailable (the heating-unavailable entity on, smartpi/learning_block.py) at some
 time in the same hours of one of the ``QUIET_DAYS`` previous days, as a boiler with fixed hours repeats its cuts from one
-day to the next; a cut ends the pulse in progress. ``CutLog`` keeps those periods over the last ``LOG_KEEP_S``, bounded
+day to the next. The pulses of the learning stage do not wait for an expected cut, and a cut does not end a pulse in
+progress (smartpi/learning_block.py). ``CutLog`` keeps those periods over the last ``LOG_KEEP_S``, bounded
 in size, saved with the state like the setpoint log. Without the entity the log stays empty and nothing waits.
 """
 from __future__ import annotations
