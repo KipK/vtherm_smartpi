@@ -373,3 +373,34 @@ def test_a_window_with_the_heat_mostly_unavailable_is_skipped():
     est, reasons = _paused_run(1, 11, with_delivered=True)
     assert not est.a_meas_hist
     assert "skip: heating unavailable for most of the window" in reasons
+
+
+def test_an_active_window_with_delivery_pauses_spans_a_full_cycle_of_the_heating_unavailable_entity():
+    """Burner cycles longer than the switch cycle: an active window that saw a delivery pause is not submitted before it
+    holds one full on/off cycle of the entity (three changes), so its delivered average covers a whole cycle."""
+    from unittest.mock import patch
+
+    windows = []
+    real_learn = __import__(
+        "custom_components.vtherm_smartpi.smartpi.ab_estimator", fromlist=["ABEstimator"]).ABEstimator.learn
+
+    def spy(self, *args, **kwargs):
+        start, end = kwargs["power_window"]
+        windows.append(end - start)
+        return real_learn(self, *args, **kwargs)
+
+    with patch("custom_components.vtherm_smartpi.smartpi.ab_estimator.ABEstimator.learn", spy):
+        _est, reasons = _paused_run(8, 10, with_delivered=True, minutes=180)
+    assert windows and min(windows) >= 18 * 60.0, (windows, reasons)
+    assert any("active_window_shorter_than_heating_cycle" in r for r in reasons)
+
+
+def test_an_active_window_without_delivery_pause_keeps_the_switch_cycle_minimum_only():
+    from custom_components.vtherm_smartpi.smartpi.learning_window import HEAT_CYCLE_CHANGES
+
+    win = LearningWindowManager("t")
+    assert HEAT_CYCLE_CHANGES == 3 and win._short_of_heat_cycle() is False   # no pause: no entity cycle rule
+    win._paused_s, win._heat_changes = 60.0, 2
+    assert win._short_of_heat_cycle() is True
+    win._heat_changes = 3
+    assert win._short_of_heat_cycle() is False

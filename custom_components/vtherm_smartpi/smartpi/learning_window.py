@@ -33,6 +33,9 @@ from .timestamp_utils import monotonic_to_wall_ts, wall_to_monotonic_ts
 
 # Two observed intervals are contiguous within this tolerance (s).
 _CONTIGUITY_TOL_S = 1.0
+# Changes of the delivery (heating unavailable on/off) an active window with a delivery pause must see: three changes
+# hold one full on/off cycle of the heating-unavailable entity, whatever state the window starts in.
+HEAT_CYCLE_CHANGES = 3
 
 if TYPE_CHECKING:
     from .ab_estimator import ABEstimator
@@ -78,6 +81,9 @@ class LearningWindowManager:
         self._u_first: float | None = None
         # Time of the window during which the emitter delivered nothing of the command (heating unavailable)
         self._paused_s: float = 0.0
+        # Changes of that pause seen inside the window, and the pause state of the last interval (None: not yet seen)
+        self._heat_changes: int = 0
+        self._paused_last: bool | None = None
 
         # Time spent sliding the window start, summed over the window life:
         # ticks in the expected direction do not clear it.
@@ -228,6 +234,8 @@ class LearningWindowManager:
         self._t_int_s = 0.0
         self._u_first = None
         self._paused_s = 0.0
+        self._heat_changes = 0
+        self._paused_last = None
         self._u_count = 0
         self._u_mean = 0.0
         self._u_m2 = 0.0
@@ -369,6 +377,7 @@ class LearningWindowManager:
             "u_m2": self._u_m2,
             "last_extend_method": self._last_extend_method,
             **({"paused_s": self._paused_s} if self._paused_s else {}),
+            **({"heat_changes": self._heat_changes} if self._heat_changes else {}),
         }
 
     def resume_after_restart(self, bridged: bool) -> None:
@@ -398,6 +407,7 @@ class LearningWindowManager:
             u_first = saved.get("u_first")
             u_first = None if u_first is None else float(u_first)
             u_count = int(saved.get("u_count") or 0)
+            heat_changes = int(saved.get("heat_changes") or 0)
         except (TypeError, ValueError):
             return
         self._last_update_now = last
@@ -412,6 +422,7 @@ class LearningWindowManager:
         self._t_int_s = values["t_int_s"]
         self._u_first = u_first
         self._paused_s = values["paused_s"]
+        self._heat_changes = heat_changes
         self._sliding_elapsed_s = values["sliding_elapsed_s"]
         self._close_at = wall_to_monotonic_ts(saved.get("close_at_wall"))
         self._u_count = u_count
@@ -548,6 +559,13 @@ class LearningWindowManager:
         self._power_scale = power_scale
         self._u_on_min = U_ON_MIN * power_scale
         self._u_off_max = U_OFF_MAX * power_scale
+
+    def _short_of_heat_cycle(self) -> bool:
+        """An active window during which the emitter delivered nothing for a while (heating unavailable) spans at least
+        one full on/off cycle of the heating-unavailable entity (``HEAT_CYCLE_CHANGES`` changes inside it), as an active
+        window spans a cycle of a switch: the delivered power averaged over a shorter one depends on where it falls in
+        the cycle. Like the switch cycle, the cycle is set by the entity, not by the temperature data."""
+        return self._paused_s > 0.0 and self._heat_changes < HEAT_CYCLE_CHANGES
 
     def _bootstrap_active_window_min(self, min_active_window_min: float, is_hysteresis: bool) -> float:
         """Minimum active window duration (min), capped by the bootstrap heating phases.
@@ -798,6 +816,7 @@ class LearningWindowManager:
             self._t_int_s = 0.0
             self._u_first = u_active
             self._sliding_elapsed_s = 0.0
+            self._heat_changes, self._paused_last = 0, None
             # Initialize power variance tracking and record first sample
             self._u_count = 0
             self._u_mean = 0.0
@@ -832,6 +851,8 @@ class LearningWindowManager:
                     and self._t_int_s < min_active_window_min * 60.0
                 ):
                     slope_early, method_early = None, "active_window_shorter_than_cycle"
+                elif slope_early is not None and u_eff_win > self._u_on_min and self._short_of_heat_cycle():
+                    slope_early, method_early = None, "active_window_shorter_than_heating_cycle"
                 if slope_early is not None and delta_T_early >= DELTA_MIN:
                     _LOGGER.debug(
                         "%s - power CV %.2f > %.2f: early submit via slope (%.0fs)",
@@ -874,6 +895,9 @@ class LearningWindowManager:
             self._t_int_s += dt_s
             if paused:
                 self._paused_s += dt_s
+            if self._paused_last is not None and paused != self._paused_last:
+                self._heat_changes += 1
+            self._paused_last = paused
 
             # Current Window Stats
             window_dt_min = self._t_int_s / 60.0
@@ -919,6 +943,7 @@ class LearningWindowManager:
                     self._u_int = 0.0
                     self._uf_int = 0.0
                     self._paused_s = 0.0
+                    self._heat_changes, self._paused_last = 0, paused
                     label = (
                         f"B flywheel ({dT:+.2f}°C)"
                         if b_wrong_dir
@@ -959,6 +984,8 @@ class LearningWindowManager:
                 and window_dt_min < min_active_window_min
             ):
                 slope_val, method = None, "active_window_shorter_than_cycle"
+            elif slope_val is not None and u_eff_pre > self._u_on_min and self._short_of_heat_cycle():
+                slope_val, method = None, "active_window_shorter_than_heating_cycle"
             if slope_val is not None:
                 # Slope is robust: proceed to submission with this slope.
                 pass

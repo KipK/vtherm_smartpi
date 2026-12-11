@@ -21,13 +21,13 @@ while it is off, a hot-water emitter with a sensor delivers the command times th
 temperature over the factor in force (the supply warms up after the return of the heat: ``learning_ratio``,
 smartpi/water_curve.py). The delivered power feeds the power steps and the a of the a/b windows (a window keeps its
 classes and power checks on the command, as for the on/off cycles of a switch, and refers a to the delivered power
-averaged over it; smartpi/learning_window.py) and the records of the measurement events (a switch's noted cycles are
-forgotten at each change of the entity). The dead-time estimator sees no power while the heating is unavailable and the
-command otherwise (its start of a measurement wants a near-full command), and the arming of a measurement pulse waits
-for the heat. The integral is held (``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held
-for the effective dead time of the emitter through the resume hold (smartpi/resume_hold.py), counted from that instant.
-The room history and the room model, which record the command and not the delivered power, exclude its ticks
-(``exclusion_for``).
+averaged over it, over one full on/off cycle of the entity at least; smartpi/learning_window.py) and the records of the
+measurement events (a switch's noted cycles are forgotten at each change of the entity). The dead-time estimator sees no
+power while the heating is unavailable and the command otherwise (its start of a measurement wants a near-full command),
+and the arming of a measurement pulse waits for the heat. The integral is held
+(``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held for the effective dead time of the
+emitter through the resume hold (smartpi/resume_hold.py), counted from that instant. The room history and the room
+model, which record the command and not the delivered power, exclude its ticks (``exclusion_for``).
 
 An entity is a ``binary_sensor`` or an ``input_boolean``; only the state ``on`` counts as on: ``off``, ``unavailable``,
 ``unknown`` and an absent entity count as off. The states are read at the start of every calculation, the first one

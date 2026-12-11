@@ -153,6 +153,12 @@ Learning relies on `LearningWindowManager` and on a sliding window that:
   thresholds and a heating phase may be shorter than one cycle: the minimum is
   then capped at half the median heating phase (`AB_SETTLE_ACTIVE_CAP_FRAC`),
   measured on the previous phases,
+- does not submit an active window during which the heating unavailable entity
+  cut the delivery before it holds one full on/off cycle of the entity (three
+  changes of its state inside the window,
+  `active_window_shorter_than_heating_cycle`): the delivered power averaged over
+  a shorter window depends on where it falls in the cycle (a burner that runs
+  8 minutes out of 18, for example),
 - closes the window at its last observation when two updates are not contiguous
   (interval capped at one cycle): the window is submitted on
   the data up to that instant when its slope is robust there, otherwise abandoned
