@@ -8,7 +8,10 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device import async_entity_id_to_device
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_entity_registry_updated_event,
+    async_track_state_change_event,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN
 
@@ -272,15 +275,14 @@ class SmartPIDiagnosticSensor(SensorEntity):
         self._attr_native_value = "unknown"
         self._attr_extra_state_attributes = {}
         self._unsub = None
+        self._unsub_climate_registry = None
         self._unsub_diag = None
 
         self.device_entry = async_entity_id_to_device(hass, climate_entity_id)
 
     async def async_added_to_hass(self):
         """Run when entity about to be added to hass."""
-        self._unsub = async_track_state_change_event(
-            self.hass, [self._climate_entity_id], self._async_climate_changed
-        )
+        self._track_climate()
         self._unsub_diag = async_dispatcher_connect(
             self.hass, diag_update_signal(self._unique_id_base), self._async_force_update
         )
@@ -292,12 +294,58 @@ class SmartPIDiagnosticSensor(SensorEntity):
         sensors = _live_diagnostic_sensors(self.hass)
         if sensors.get(self._unique_id_base) is self:
             del sensors[self._unique_id_base]
-        if self._unsub:
-            self._unsub()
-            self._unsub = None
+        self._untrack_climate()
         if self._unsub_diag:
             self._unsub_diag()
             self._unsub_diag = None
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Let Home Assistant change the entity_id in place.
+
+        Nothing of the sensor is keyed on its own entity_id: its signals and the
+        live sensor registry use the thermostat unique id.
+        """
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
+    def _track_climate(self) -> None:
+        """Listen to the state and the registry entry of the thermostat climate."""
+        self._unsub = async_track_state_change_event(
+            self.hass, [self._climate_entity_id], self._async_climate_changed
+        )
+        # Renaming the climate entity does not re-add this sensor: follow the
+        # registry so the listeners and the state reads move to the new entity_id.
+        self._unsub_climate_registry = async_track_entity_registry_updated_event(
+            self.hass, [self._climate_entity_id], self._async_climate_registry_updated
+        )
+
+    @callback
+    def _untrack_climate(self) -> None:
+        """Release the thermostat climate listeners."""
+        if self._unsub:
+            self._unsub()
+            self._unsub = None
+        if self._unsub_climate_registry:
+            self._unsub_climate_registry()
+            self._unsub_climate_registry = None
+
+    @callback
+    def _async_climate_registry_updated(self, event) -> None:
+        """Follow an entity_id change of the thermostat climate."""
+        data = event.data
+        if data["action"] != "update" or "old_entity_id" not in data:
+            return
+        new_entity_id = data["entity_id"]
+        if new_entity_id == self._climate_entity_id:
+            return
+        self._untrack_climate()
+        self._climate_entity_id = new_entity_id
+        self._track_climate()
+        # The climate state may not be written under its new entity_id yet:
+        # its first state change under that id refreshes the sensor then.
+        if self._update_from_climate():
+            self.async_write_ha_state()
 
     @callback
     def _async_climate_changed(self, event):

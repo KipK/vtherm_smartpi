@@ -753,3 +753,74 @@ async def test_dedicated_entry_added_at_runtime_takes_over_the_defaults_diagnost
     assert restored_id is not None
     assert registry.async_get(restored_id).config_entry_id == global_entry.entry_id
     assert hass.states.get(restored_id).state != STATE_UNAVAILABLE
+
+
+@pytest.mark.asyncio
+async def test_diagnostic_sensor_follows_climate_entity_id_change(hass) -> None:
+    """A renamed thermostat keeps feeding its diagnostic sensor."""
+    vt_entry = MockConfigEntry(domain=VT_DOMAIN, unique_id="vt-renamed")
+    vt_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    climate_entry = registry.async_get_or_create(
+        "climate",
+        VT_DOMAIN,
+        "vt-renamed",
+        suggested_object_id="before_rename",
+        config_entry=vt_entry,
+    )
+    old_entity_id = climate_entry.entity_id
+    hass.states.async_set(old_entity_id, "heat")
+    climate = SimpleNamespace(
+        entity_id=old_entity_id,
+        prop_algorithm=DummySmartPI(SmartPIPhase.HYSTERESIS),
+    )
+    hass.data["climate"] = SimpleNamespace(entities=[climate])
+
+    sensor = SmartPIDiagnosticSensor(hass, old_entity_id, "vt-renamed")
+    sensor.async_write_ha_state = Mock()
+    await sensor.async_added_to_hass()
+    assert sensor.native_value == "bootstrap_hysteresis"
+
+    # Rename as Home Assistant does it in place: registry update, old state removed,
+    # same entity object under the new entity_id, then the state written under it.
+    new_entity_id = "climate.after_rename"
+    registry.async_update_entity(old_entity_id, new_entity_id=new_entity_id)
+    hass.states.async_remove(old_entity_id)
+    climate.entity_id = new_entity_id
+    await hass.async_block_till_done()
+
+    climate.prop_algorithm = DummySmartPI(SmartPIPhase.STABLE)
+    hass.states.async_set(new_entity_id, "heat")
+    await hass.async_block_till_done()
+
+    assert sensor.native_value == "stable"
+    sensor.async_write_ha_state.assert_called()
+
+    # A second rename is followed as well, and nothing listens to the old ids.
+    newest_entity_id = "climate.renamed_again"
+    registry.async_update_entity(new_entity_id, new_entity_id=newest_entity_id)
+    hass.states.async_remove(new_entity_id)
+    climate.entity_id = newest_entity_id
+    await hass.async_block_till_done()
+    climate.prop_algorithm = DummySmartPI(SmartPIPhase.CALIBRATION)
+    hass.states.async_set(newest_entity_id, "heat")
+    await hass.async_block_till_done()
+
+    assert sensor.native_value == "calibration"
+
+    await sensor.async_will_remove_from_hass()
+    sensor.async_write_ha_state.reset_mock()
+    hass.states.async_set(newest_entity_id, "cool")
+    await hass.async_block_till_done()
+    sensor.async_write_ha_state.assert_not_called()
+
+
+def test_diagnostic_sensor_entity_id_is_changed_in_place() -> None:
+    """Home Assistant renames the diagnostic sensors in place instead of re-adding them."""
+    from homeassistant.helpers import entity as ha_entity
+
+    requires_readd = getattr(ha_entity, "_entity_class_requires_readd", None)
+    if requires_readd is None:
+        pytest.skip("Home Assistant always changes the entity_id in place")
+    assert requires_readd(SmartPIDiagnosticSensor) is False
+    assert requires_readd(SmartPIRecordedDiagnosticSensor) is False

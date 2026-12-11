@@ -251,6 +251,12 @@ Pipeline inside `calculate`, in execution order:
   `set_smartpi_learning`). It reads `prop_algorithm` from the climate entity, builds
   `algo.get_published_diagnostics()` (`smartpi/diagnostics.py::build_published_diagnostics`) and writes HA state only
   if state or attributes changed.
+- Entity id changes: the climate entity id of the sensor follows the registry
+  (`async_track_entity_registry_updated_event`, `SmartPIDiagnosticSensor._async_climate_registry_updated`), since HA
+  never re-adds an entity when another integration's entity is renamed. The sensor defines `async_entity_id_changed`
+  (nothing is keyed on its own entity id), so HA renames it in place. The handler is not an entity: its lifecycle on a
+  climate rename is VT's (VT re-adds the climate unless VT opts in to in-place changes; on re-add `handler.remove()`
+  has already closed the stores and the handler stays stopped until the VT entry reloads).
 - Attributes (`smartpi/diagnostic_history.py::build_diagnostic_attributes`): `schema_version` (2), `live` (full),
   `history` (compact, stable keys, null when not computed: kp/ki, indoor temperature, integral error,
   power applied/command/pi/ff, model a/b, FF source and wall power, room model a/b_eq and 1 h/12 h

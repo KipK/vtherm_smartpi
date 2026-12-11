@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Diagnostics
+
+- The SmartPI diagnostics sensor follows a change of the entity id of its thermostat. It stayed on the former entity id and stopped updating until the SmartPI entry was reloaded. Home Assistant changes the entity id of the diagnostics sensor itself in place.
+
 ## [1.1.0]
 
 ### VTherm dashboard
