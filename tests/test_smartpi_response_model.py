@@ -663,7 +663,10 @@ class _Rig:
         self.reader = er.ModelReader(self.model)
         if position is not None:
             self.reader.set_position(*position)
-        self.detector = MeasureEventDetector("test", lambda: self.source)
+        self.u = 0.0
+        # a pulse or a calibration is the source during its heating step only (smartpi/learning_start.py)
+        self.detector = MeasureEventDetector(
+            "test", lambda: self.source if self.u > 0.0 or self.source not in ("pulse", "calibration") else "regulation")
         self.detector.requested = lambda: self.requested
         self.detector.model_reader = self.reader
         self.source, self.requested = source, requested
@@ -680,6 +683,7 @@ class _Rig:
         self.reader.note_control(self.now, None, 0.0005)
         self.reader.step(self.now, self.detector.phase_start)
         self.history.append((self.now, round(self.temp, 2)))
+        self.u = u
         self.detector.observe(now=self.now, dt_s=STEP_S, u=u, hvac_mode=VThermHvacMode_HEAT,
                               tin_history=self.history, context="regulation", ext=5.0)
         self.reader.run_queued_sync()

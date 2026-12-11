@@ -344,7 +344,9 @@ d'apprentissage) surveille la puissance appliquée à l'émetteur et la tempéra
 chauffage et en refroidissement. Un événement est un repos, une phase de puissance supérieure à
 1 % et une coupure, puis la recherche du pic de température. Les chauffes séparées de moins de
 `EVENT_PHASE_MIN_OFF_S` (10 minutes) appartiennent à la même phase, sauf l'étape de chauffe
-d'une impulsion, qui ouvre toujours sa propre phase. Un repos plus court que
+d'une impulsion, qui ouvre toujours sa propre phase ; aucune coupure n'est vue tant que
+l'impulsion qui mène la phase est dans son étape de chauffe (un trou sans puissance délivrée,
+le chauffage indisponible, appartient à la phase : une impulsion, un événement). Un repos plus court que
 `EVENT_MIN_REST_S = 1800 s` avant la phase marque l'événement comme tel (les événements de la
 régulation ne sont alors pas lus). Une référence, la droite des moindres carrés des échantillons
 de température sur la fin du repos (au plus `EVENT_BASELINE_SPAN_S = 3600 s`, au moins 4

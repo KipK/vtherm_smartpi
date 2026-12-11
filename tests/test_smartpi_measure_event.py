@@ -199,3 +199,29 @@ def test_record_keeps_a_bounded_number_of_cycles_and_replaces_a_repeated_start()
         record.note_cycle(1000.0 + 600.0 * k, 100.0, 600.0)
     record.note_cycle(1000.0 + 600.0 * 19, 200.0, 600.0)
     assert len(record._cycles) <= 8 and record._cycles[-1][1] == 200.0
+
+
+def test_a_gap_without_power_in_the_heating_step_of_a_pulse_does_not_split_it():
+    """The heating unavailable for longer than the shortest cut, inside a pulse's heating step: one pulse event."""
+    source = {"now": "pulse"}
+    rig = _Rig(source=lambda: source["now"])
+    rig.run(0.0, 60)
+    rig.run(1.0, 15)
+    rig.run(0.0, 11)   # 660 s without delivered power, the pulse still commands its heating step
+    rig.run(1.0, 15)
+    source["now"] = "regulation"
+    rig.run(0.0, 300)
+    closed = [e for e in rig.events if e.closed]
+    assert len(closed) == 1
+    assert closed[0].source == "pulse"
+    assert closed[0].phase["t_start"] == pytest.approx(1000.0 + 61 * STEP_S, abs=STEP_S)
+
+
+def test_a_gap_without_power_still_cuts_a_regulation_phase():
+    rig = _Rig()
+    rig.run(0.0, 60)
+    rig.run(1.0, 15)
+    rig.run(0.0, 11)
+    rig.run(1.0, 15)
+    rig.run(0.0, 300)
+    assert len([e for e in rig.events if e.closed]) == 2

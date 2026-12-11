@@ -4,6 +4,8 @@ The detector watches the power applied to the emitter and the room temperature s
 An event is a rest, then a phase of power above ``_POWER_ON``, then a cut. Cuts shorter than
 ``EVENT_PHASE_MIN_OFF_S`` belong to the same phase, unless the heating that follows the cut is driven by a pulse
 (source ``pulse`` or ``calibration``) and the phase is not: the heating step of a pulse always starts its own phase.
+No cut is seen while the pulse that drives the phase is still in its heating step: a gap without delivered power there
+(the heating unavailable) belongs to the phase, so one pulse gives one event.
 After the cut the peak of the temperature is searched with ``peak_search.PeakSearch`` (a maximum in HEAT, a minimum in
 COOL). While the phase runs the
 detector accumulates what its consumers need: the baseline fitted over the rest, the area between the temperature
@@ -496,7 +498,7 @@ class MeasureEventDetector:
         history = tin_history
 
         phase = self._phase
-        if phase is not None and phase["stage"] == _HEATING and not on:
+        if phase is not None and phase["stage"] == _HEATING and not on and not self._pulse_heating(phase):
             phase["stage"] = _CUT
             phase["t_cut"] = t_step
             phase["area_cut"] = phase["area"]
@@ -610,6 +612,11 @@ class MeasureEventDetector:
 
     def _source_now(self) -> str:
         return self.source() if self.source is not None else SOURCE_REGULATION
+
+    def _pulse_heating(self, phase: dict) -> bool:
+        """True while a pulse that drives the phase is in its heating step: a gap without delivered power there (the
+        heating unavailable) does not cut the phase, so one pulse gives one event."""
+        return phase["source"] in (SOURCE_PULSE, SOURCE_CALIBRATION) and self._source_now() == phase["source"]
 
     def _pulse_takes_over(self, phase: dict) -> bool:
         """True when the heating after a cut is the heating step of a pulse that did not drive the phase."""

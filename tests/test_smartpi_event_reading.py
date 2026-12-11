@@ -26,7 +26,10 @@ class _Rig:
         self.record = MeasureRecord()
         self.record.enabled = True
         self.reader = er.EventReader(self.record)
-        self.detector = MeasureEventDetector("test", lambda: source)
+        self.u = 0.0
+        # a pulse or a calibration is the source during its heating step only (smartpi/learning_start.py)
+        self.detector = MeasureEventDetector(
+            "test", lambda: source if self.u > 0.0 or source not in ("pulse", "calibration") else "regulation")
         self.detector.record, self.detector.reader = self.record, self.reader
         self.temp, self.heat, self.now = 20.0, 0.0, 1000.0
         self.history: deque = deque()
@@ -38,6 +41,7 @@ class _Rig:
             self.heat += (u - self.heat) * (1.0 - math.exp(-10.0 / LAG_S))
             self.temp += A_PER_MIN * self.heat * 10.0 / 60.0 - 0.001 * (self.temp - 15.0) * 10.0 / 60.0
         self.now += STEP_S
+        self.u = u
         self.step()
         self.history.append((self.now, round(self.temp, 2)))
         self.detector.observe(now=self.now, dt_s=STEP_S, u=u, hvac_mode=VThermHvacMode_HEAT,

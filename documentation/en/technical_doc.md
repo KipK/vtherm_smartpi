@@ -397,7 +397,9 @@ window) watches the power applied to the emitter and the room temperature, in
 heating and in cooling. An event is a rest, a phase of power above 1 % and a cut,
 then the search of the temperature peak. Heating runs separated by less than
 `EVENT_PHASE_MIN_OFF_S` (10 minutes) belong to the same phase, except the heating
-step of a pulse, which always starts its own phase. A rest shorter
+step of a pulse, which always starts its own phase; no cut is seen while the pulse
+that drives the phase is still in its heating step (a gap without delivered power
+there, the heating unavailable, belongs to the phase: one pulse, one event). A rest shorter
 than `EVENT_MIN_REST_S = 1800 s` before the phase marks the event as such (the
 regulation events are then not read). A baseline, the least-squares line of the
 temperature samples over the rest tail (at most `EVENT_BASELINE_SPAN_S = 3600 s`,

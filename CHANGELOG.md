@@ -34,6 +34,7 @@ All notable changes to this project will be documented in this file.
 - Response model: while the values carried over by an upgrade stand, a calibration event confirms no other event unless its residual is at most half the residual of those values on its window (`accepted, not clearer than the values in force: does not replace them`). The pulses of a calibration skip the outlier rule; two of them that fitted their windows barely better than the values in force replaced them.
 - Response model: the published response time constant is at least 60 s (half the emitter lag below 120 s). It could be 0 when the median dead time of the events that tell it apart reached the median emitter lag.
 - Direct start: power left from the command before a measurement pulse, seen during the pulse's rest, no longer opens a reading of its own. Such a short burst gave an absurd heating rate that disagreed with the real reading of the pulse, so no starting values were kept and the measurement pulses went on. The heating step of a pulse always starts its own measurement event.
+- Measurement pulses: a gap without delivered power inside the heating step of a pulse (the heating unavailable entity on) no longer cuts its measurement event in two: one pulse gives one event.
 
 ### Diagnostics sensor
 
