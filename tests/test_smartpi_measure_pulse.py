@@ -57,6 +57,7 @@ class _Rig:
             heat_max_s=self.heat_max, depth_cap_c=0.8, step_max_s=CALIBRATION_STEP_MAX_S,
         )
         self.now = 0.0
+        self.delivering = True   # the emitter delivers the commanded power
 
     def temp(self, demand: float) -> float:
         return TARGET - self.sign * demand
@@ -68,7 +69,7 @@ class _Rig:
             self.now, TARGET, self.temp(demand), self.mode, cooling=self.sign < 0, heat_or_cool=True,
             learning_stage=not calibration, model_known=False,
             dt_est=self.est, calibration=calibration, calibration_pulses_left=calibration, event_stage=self.event_stage,
-            limits=self.limits if calibration else None,
+            limits=self.limits if calibration else None, delivering=self.delivering,
         )
 
     def to_heat(self) -> None:
@@ -193,3 +194,22 @@ def test_learning_pulses_are_wanted_while_readings_are_pending_or_the_model_is_u
         model_known=model_known, dt_est=SimpleNamespace(tin_history=[]), readings_pending=readings_pending,
     )
     assert (pulse.state == "rest") is wanted
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_while_the_heat_is_unavailable_the_heating_step_arms_on_its_return(kind):
+    """The heating step begins while the emitter delivers nothing: the estimator sees no start, the pulse waits for the
+    heat instead of ending unarmed, and arms on the start the estimator sees at the return of the heat."""
+    rig = _Rig(kind, VThermHvacMode_HEAT, 1.0)
+    rig.step(0.0, 0.0)
+    rig.delivering = False
+    rig.step(600.0, 0.5)
+    assert rig.pulse.state == "heat"
+    rig.step(60.0, 0.55)
+    rig.step(60.0, 0.6)
+    assert rig.pulse.state == "heat" and rig.pulse.current["armed"] is None
+    rig.delivering = True
+    rig.step(60.0, 0.6)                    # the heat is back: the estimator arms at this calculation
+    rig.est.arm(rig.now)
+    rig.step(60.0, 0.6)
+    assert rig.pulse.state == "heat" and rig.pulse.current["armed"] is True

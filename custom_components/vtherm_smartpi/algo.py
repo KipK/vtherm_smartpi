@@ -493,7 +493,8 @@ class SmartPI:
             dt_min: Elapsed time in minutes since last update
             current_temp: Current indoor temperature
             ext_temp: Current outdoor temperature
-            u_active: Power applied during this interval (0..1)
+            u_active: Power commanded during this interval (0..1); the learning
+                counts the power the emitter delivered (smartpi/learning_block.py)
             setpoint_changed: True if setpoint changed during this interval
             hvac_mode: Current HVAC mode.
             target_temp: Current target temperature.
@@ -502,8 +503,9 @@ class SmartPI:
                 (a setpoint change blocks it with its own reason).
         """
         now = time.monotonic()
+        u_delivered = u_active * self.learning_block.delivered   # the power the emitter delivered
 
-        if self.learning_block.records_only(now, dt_min, u_active, ext_temp):
+        if self.learning_block.records_only(now, dt_min, u_delivered, ext_temp):
             return
 
         a_learning_block_reason = a_learning_block_reason or self.water.a_learning_block_reason
@@ -528,6 +530,7 @@ class SmartPI:
             raw_temp=raw_temp,
             min_active_window_min=self._cycle_min,
             power_scale=self.water.ceiling,
+            u_delivered=u_delivered,
         )
         self._start.zero_integral()
 
@@ -627,7 +630,7 @@ class SmartPI:
 
     async def on_command_receipt(self, receipt: AppliedCommandReceipt) -> None:
         """Commit one command applied by the scheduler."""
-        self._start.note_receipt(receipt, self._valve_mode_enabled, self.water.ceiling)
+        self._start.note_receipt(receipt, self._valve_mode_enabled, self.water.ceiling * self.learning_block.delivered)
         self._commit_applied_command(receipt.applied_on_percent, receipt.hvac_mode,
                                      cycle_start=receipt.kind == CommandReceiptKind.CYCLE_START)
 
@@ -1818,7 +1821,8 @@ class SmartPI:
         now = time.monotonic()
         self._ext_control = self._ext_control if ext_current_temp is None else ext_current_temp
         self._start.begin(hvac_mode, target_temp)
-        self.water.read(now, hvac_mode, current_temp, self._valve_mode_enabled)
+        self.water.read(now, hvac_mode, current_temp, self._valve_mode_enabled,
+                        heat_available=not self.learning_block.heat_off())
         self.water_transition.activate(self)
         self.learning_block.read(now)
 

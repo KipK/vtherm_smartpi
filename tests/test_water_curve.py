@@ -167,6 +167,73 @@ def test_the_water_is_sampled_only_once_the_emitter_has_been_on_for_the_start_gr
     assert water._t_w < 60.0
 
 
+def test_no_sample_while_the_heat_is_unavailable_and_the_return_restarts_the_filter():
+    """A boiler pause: the standing water is not sampled and the factor in force is held; when the heat comes back the
+    supply ramp is sampled at once and its first sample restarts the filter, so the factor follows the ramp."""
+    water, states = _water(60.0)
+    now = _establish(water)
+    first = water.phi
+    states.values[SENSOR] = "30.0"                      # the standing water cools down
+    water.read(now + 600.0, VThermHvacMode_HEAT, ROOM, True, heat_available=False)
+    assert water.phi == first and water._t_w == pytest.approx(60.0)
+    back = now + 1200.0
+    states.values[SENSOR] = "40.0"                      # the supply ramps up from the boiler restart
+    water.read(back, VThermHvacMode_HEAT, ROOM, True)  # the heat is back, the valve open for long
+    assert water._t_w == pytest.approx(40.0) and water.phi < first
+    ramp = water.phi
+    states.values[SENSOR] = "50.0"
+    water.read(back + START_GRACE_S + 60.0, VThermHvacMode_HEAT, ROOM, True)   # filtered again after the grace
+    expected = 40.0 + (1.0 - math.exp(-(START_GRACE_S + 60.0) / FILTER_TAU_S)) * 10.0
+    assert water._t_w == pytest.approx(expected) and ramp < water.phi < first
+
+
+def test_after_the_heat_is_back_the_grace_of_a_new_opening_still_applies():
+    """The heat comes back while the valve is closed: the cold start of the next opening waits for its grace, and its
+    first sample is taken as it is."""
+    water, states = _water(60.0)
+    now = _establish(water)
+    water.read(now + 600.0, VThermHvacMode_HEAT, ROOM, True, heat_available=False)
+    water.commit(now + 700.0, 0.0, True, CYCLE_S)
+    water.read(now + 1200.0, VThermHvacMode_HEAT, ROOM, True)  # back, the valve closed
+    assert water._t_w == pytest.approx(60.0)
+    states.values[SENSOR] = "45.0"
+    water.commit(now + 1300.0, 0.5, True, CYCLE_S)
+    water.read(now + 1300.0 + START_GRACE_S - 1.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water._t_w == pytest.approx(60.0)
+    water.read(now + 1300.0 + START_GRACE_S, VThermHvacMode_HEAT, ROOM, True)
+    assert water._t_w == pytest.approx(45.0)
+
+
+def test_the_learning_ratio_is_the_present_reading_over_the_factor_in_force_through_the_ramp():
+    """After a boiler pause the factor in force follows the raw ramp, so the present reading matches it; once the filter
+    is back the factor lags a warming supply and the ratio rises above 1, bounded by 1 / phi; 1 at a new opening until
+    its grace."""
+    water, states = _water(60.0)
+    now = _establish(water)
+    first = water.phi
+    assert water.learning_ratio == pytest.approx(1.0)
+    states.values[SENSOR] = "30.0"
+    water.read(now + 600.0, VThermHvacMode_HEAT, ROOM, True, heat_available=False)
+    assert water.learning_ratio == 1.0                 # no present reading while the heat is unavailable
+    back = now + 1200.0
+    states.values[SENSOR] = "41.0"                      # the supply ramps up from the boiler restart
+    water.read(back, VThermHvacMode_HEAT, ROOM, True)
+    assert water.phi < first and water.learning_ratio == pytest.approx(1.0)
+    states.values[SENSOR] = "50.0"
+    water.read(back + 120.0, VThermHvacMode_HEAT, ROOM, True)   # still in the grace: unfiltered
+    assert water._t_w == pytest.approx(50.0) and water.learning_ratio == pytest.approx(1.0)
+    states.values[SENSOR] = "65.0"
+    water.read(back + START_GRACE_S + 60.0, VThermHvacMode_HEAT, ROOM, True)   # filtered: the factor lags
+    assert water.phi < first and 1.0 < water.learning_ratio < 1.0 / water.phi
+    states.values[SENSOR] = "95.0"                      # above the reference: the present factor is clamped to 1
+    water.read(back + START_GRACE_S + 120.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.learning_ratio == pytest.approx(1.0 / water.phi)
+    water.commit(back + 1000.0, 0.0, True, CYCLE_S)
+    water.commit(back + 1060.0, 0.5, True, CYCLE_S)     # a new opening: its cold pipe says nothing
+    water.read(back + 1060.0 + START_GRACE_S - 1.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.learning_ratio == 1.0
+
+
 def test_a_short_on_time_is_sampled_in_its_second_half():
     water, _states = _water(60.0)
     on_s = 0.3 * CYCLE_S
@@ -215,6 +282,51 @@ def test_the_first_factor_is_the_median_of_heating_samples_taken_an_hour_apart()
     states.values[SENSOR] = "30.0"
     water.read(3 * HEATING_SAMPLE_SPACING_S + START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, True)
     assert water.heating_factor == pytest.approx(_phi(60.0), rel=1e-3) and len(water._heating) == HEATING_SAMPLES
+
+
+def test_no_heating_sample_while_the_heat_is_unavailable_nor_from_the_ramp_after_its_return():
+    """The heating samples and the first factor come from the supply while the heat is delivered: neither the standing
+    water of a boiler pause nor the unfiltered ramp after the return of the heat enter them."""
+    water, states = _water(60.0)
+    water.commit(0.0, 1.0, True, CYCLE_S)
+    water.read(START_GRACE_S + 1.0, VThermHvacMode_HEAT, ROOM, True)
+    assert len(water._heating) == 1
+    states.values[SENSOR] = "30.0"                      # the boiler stops: standing water
+    water.read(HEATING_SAMPLE_SPACING_S + 60.0, VThermHvacMode_HEAT, ROOM, True, heat_available=False)
+    assert len(water._heating) == 1
+    back = HEATING_SAMPLE_SPACING_S + 600.0
+    states.values[SENSOR] = "40.0"                      # the heat is back: the supply ramps up
+    water.read(back, VThermHvacMode_HEAT, ROOM, True)
+    states.values[SENSOR] = "60.0"                      # the ramp ends within the grace after the return
+    water.read(back + START_GRACE_S, VThermHvacMode_HEAT, ROOM, True)
+    assert len(water._heating) == 1 and water.waiting
+    water.read(back + START_GRACE_S + 60.0, VThermHvacMode_HEAT, ROOM, True)   # after the grace
+    assert len(water._heating) == 2
+    # the last sample needed comes after another pause: the first factor waits for the end of its ramp
+    water.read(back + HEATING_SAMPLE_SPACING_S, VThermHvacMode_HEAT, ROOM, True, heat_available=False)
+    states.values[SENSOR] = "35.0"
+    again = back + HEATING_SAMPLE_SPACING_S + 600.0
+    water.read(again, VThermHvacMode_HEAT, ROOM, True)
+    states.values[SENSOR] = "60.0"
+    water.read(again + START_GRACE_S, VThermHvacMode_HEAT, ROOM, True)
+    assert water.waiting and water.heating_factor is None
+    water.read(again + START_GRACE_S + 60.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.dividing and water.heating_factor == pytest.approx(_phi(60.0), rel=1e-3)
+    assert water.phi == pytest.approx(water.heating_factor, rel=1e-3)
+
+
+def test_a_restored_heating_factor_is_not_adopted_from_the_ramp_after_the_return_of_the_heat():
+    water, states = _water(60.0)
+    water.load_state({"water_state": {"phi": None, "water_temperature": 60.0,
+                                      "heating_factors": [_phi(60.0)] * HEATING_SAMPLES}})
+    water.commit(0.0, 1.0, True, CYCLE_S)
+    water.read(60.0, VThermHvacMode_HEAT, ROOM, True, heat_available=False)
+    states.values[SENSOR] = "35.0"
+    water.read(600.0, VThermHvacMode_HEAT, ROOM, True)          # back: the ramp
+    assert water.waiting and not water.dividing
+    states.values[SENSOR] = "60.0"
+    water.read(600.0 + START_GRACE_S + 60.0, VThermHvacMode_HEAT, ROOM, True)
+    assert water.dividing
 
 
 def test_the_filter_is_first_order_over_the_time_between_samples():

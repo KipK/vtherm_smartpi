@@ -322,3 +322,54 @@ def test_learning_window_extreme_variation():
             break
 
     assert closed, "Window should have closed due to extreme power variation (CV >> 0.30)"
+
+
+# ---------------------------------------------------------------------------
+# Delivery pauses (heating unavailable): checks on the command, a on the delivered power
+# ---------------------------------------------------------------------------
+
+def _paused_run(on_min: int, off_min: int, with_delivered: bool, minutes: int = 60):
+    """Full command with the heat delivered on_min minutes out of every on_min + off_min; return the estimator and the
+    reasons. ``with_delivered`` False feeds the delivered power as the command."""
+    from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_HEAT
+    from custom_components.vtherm_smartpi.smartpi.ab_estimator import ABEstimator
+    from custom_components.vtherm_smartpi.smartpi.const import AB_A_SOFT_GATE_MIN_B
+
+    est = ABEstimator()
+    est.b = 3.0e-4
+    est.b_meas_hist.extend([3.0e-4] * AB_A_SOFT_GATE_MIN_B)
+    win = LearningWindowManager("t")
+    raw = []
+    win.temperatures.raw = raw
+    reasons = []
+    for k in range(minutes):
+        now = 1000.0 + 60.0 * k
+        temp = round(19.0 + 0.03 * k, 2)
+        raw.append((now, temp))
+        delivered = 1.0 if k % (on_min + off_min) < on_min else 0.0
+        extra = {"u_delivered": delivered} if with_delivered else {}
+        win.update(
+            dt_min=1.0, current_temp=temp, ext_temp=5.0, u_active=1.0 if with_delivered else delivered,
+            estimator=est, governance=_make_governance(), now=now, hvac_mode=VThermHvacMode_HEAT,
+            target_temp=21.0, raw_temp=temp, min_active_window_min=10.0, **extra,
+        )
+        reasons.append(est.learn_last_reason)
+    return est, reasons
+
+
+def test_delivery_pauses_do_not_make_the_power_unstable_and_a_reads_the_delivered_average():
+    est, reasons = _paused_run(3, 4, with_delivered=True)
+    assert est.a_meas_hist, reasons
+    assert not any("power instability" in r or "power step" in r for r in reasons)
+    u = est._a_obs_hist[0][2]
+    assert 0.3 < u < 0.8                               # the delivered share, not the full command
+    # the same delivered power fed as the command breaks every window
+    est_zero, reasons_zero = _paused_run(3, 4, with_delivered=False)
+    assert not est_zero.a_meas_hist
+    assert any("power instability" in r or "power step" in r or "shorter_than_cycle" in r for r in reasons_zero)
+
+
+def test_a_window_with_the_heat_mostly_unavailable_is_skipped():
+    est, reasons = _paused_run(1, 11, with_delivered=True)
+    assert not est.a_meas_hist
+    assert "skip: heating unavailable for most of the window" in reasons

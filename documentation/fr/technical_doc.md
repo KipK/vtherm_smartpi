@@ -571,7 +571,7 @@ est vraie et qu'aucune coupure n'est attendue ; une tentative compte quand la de
 
 Chaque calibration enregistre les interruptions de ses impulsions (`MeasurePulse.interrupted` repris par
 `LearningStart._note_interruptions` ; raisons `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`,
-`heating unavailable`, `water temperature missing`),
+`water temperature missing`),
 sauvegardées avec la calibration et son indicateur `automatic`. `Calibration.finish` laisse un rapport (`take_report`,
 une seule fois ; une réinitialisation de l'apprentissage n'en laisse pas). Le gestionnaire appelle
 `calibration_report.schedule_report` après son calcul ; une tâche émet l'événement `calibration_ended` et crée,
@@ -954,8 +954,8 @@ le maintien couvre le temps mort effectif compté depuis lui. Contrairement à u
 de fenêtre, elle ne suspend pas l'apprentissage pendant `LEARNING_PAUSE_RESUME_MIN`.
 
 **Blocage de l'apprentissage** (`learning_block.py`). La pause de
-`set_smartpi_learning` (enregistrée), l'entité de perturbation et l'entité de
-chauffage indisponible bloquent chacune tout apprentissage ; leurs états sont lus au
+`set_smartpi_learning` (enregistrée) et l'entité de perturbation
+bloquent chacune tout apprentissage ; leurs états sont lus au
 début de chaque calcul, et seul l'état `on` compte (`off`, `unavailable`, `unknown` et
 une entité absente comptent comme off). Pendant le blocage : `update_learning`
 alimente seulement les enregistrements des événements de mesure (qui restent
@@ -967,14 +967,42 @@ garde la sienne) et le handler ne lance aucun de leurs calculs ; aucune impulsio
 mesure n'avance et aucune valeur retenue n'est transmise. Quand l'apprentissage se bloque,
 l'impulsion en cours se termine et les lectures en cours se terminent sans résultat ; la
 pause du service refuse une demande de calibration et annule une calibration en cours (aussi
-celle qui attend la fin d'un autre blocage, `set_paused`), un blocage par une entité laisse
+celle qui attend la fin d'un autre blocage, `set_paused`), le blocage par l'entité laisse
 une demande la lancer et une calibration en cours attendre ;
 le lecteur du modèle de réponse enregistre le blocage comme une exclusion, si bien
 qu'un événement de régulation qui le chevauche est refusé. Chaque changement du
 blocage relance la fenêtre d'apprentissage et la détection du temps mort, en gardant
 l'historique de température et l'épisode de chauffe. La raison publiée est
-`learning.block_reason`. L'entité de perturbation laisse l'intégrale libre ; l'entité
-de chauffage indisponible la maintient (ci-dessus).
+`learning.block_reason`. L'entité de perturbation laisse l'intégrale libre.
+
+L'entité de chauffage indisponible (lue de la même façon) ne bloque pas l'apprentissage,
+bien que sa raison `heating unavailable` soit publiée en premier : l'apprentissage
+continue et voit une puissance délivrée nulle. `LearningBlock.delivered` vaut 0 tant que
+l'entité est à `on` ; sinon, avec l'entité configurée, le rapport d'eau d'un émetteur à
+eau chaude avec sonde (le facteur de la lecture présente non filtrée sur le facteur en
+vigueur), sinon 1. Il multiplie la puissance appliquée des échelons de puissance et du
+`a` des fenêtres a/b (une fenêtre garde ses classes et ses contrôles de puissance sur la
+commande et rapporte `a` à la puissance délivrée moyennée sur elle ; une fenêtre où la
+chaleur a été indisponible la plupart du temps est sautée,
+`skip: heating unavailable for most of the window`) et des enregistrements des
+événements de mesure (les cycles de relais notés sont oubliés à chaque changement de
+l'entité). L'estimateur de temps mort ne voit aucune puissance tant que l'entité est à
+`on`. Aucune impulsion du démarrage direct ni d'une calibration n'est interrompue ni
+reportée par elle : une impulsion dont l'étape à pleine puissance commence pendant que
+la chaleur est indisponible démarre sa mesure du temps mort quand la chaleur revient, et
+une impulsion donne un seul événement même lorsqu'une coupure de chaleur tombe dans son
+étape à pleine puissance. L'historique de la pièce et le modèle de pièce, qui
+enregistrent la commande et non la puissance délivrée, excluent ses relevés (raison
+`heating unavailable`). L'entité maintient l'intégrale (ci-dessus).
+
+Avec l'option eau chaude et une sonde (`water_curve.py`), l'entité agit aussi sur le
+facteur d'eau : tant qu'elle est à `on`, la température d'eau n'est pas échantillonnée et
+le facteur en vigueur est maintenu. Quand la chaleur revient, la sonde est échantillonnée
+aussitôt (l'attente de 5 minutes ne compte que depuis l'ouverture de la vanne ou le début
+du cycle), le premier échantillon relance le filtre et les échantillons des 5 minutes
+suivantes sont pris sans filtre, pour que le facteur suive le départ pendant qu'il
+chauffe. Ces échantillons, et ceux pris tant que l'entité est à `on`, ne sont pas des
+échantillons de chauffe du premier facteur, et le premier facteur n'en est pas tiré.
 
 Les états transitoires de rattrapage ne sont pas restaurés après reboot :
 
@@ -1052,7 +1080,7 @@ Cette séparation évite de garder P et I gelés uniquement parce que l'hystér�
 | `temperature_history.py` | historique brut et filtré de la température de la pièce lu par l'apprentissage |
 | `starting_values.py`   | valeurs de départ de `a` et `b`, relâchement et crédit de montée en charge |
 | `learning_start.py`    | début de l'apprentissage (phase de l'algorithme, source de la commande, transmission des valeurs retenues) |
-| `learning_block.py`    | blocage de l'apprentissage : pause du service, entités de perturbation et de chauffage indisponible, leurs effets |
+| `learning_block.py`    | blocage de l'apprentissage : pause du service et de l'entité de perturbation ; entité de chauffage indisponible : puissance délivrée nulle pour l'apprentissage, intégrale maintenue |
 | `learning_outcomes.py` | compteurs bornés des issues de fenêtres d'apprentissage  |
 | `gains.py`             | calcul et gel des gains                                  |
 | `controller.py`        | PI discret, anti-windup, maintien, hystérésis, transferts d'intégrale |

@@ -12,7 +12,6 @@ from .common import get_path
 _Live = Mapping[str, Any]
 
 _BLOCK_REASONS = {
-    "heating unavailable": "the heating unavailable entity is on",
     "disturbance": "the disturbance entity is on",
     "paused": "the learning was paused with the set_smartpi_learning service",
 }
@@ -56,6 +55,12 @@ def _learning(live: _Live) -> list[dict[str, Any]]:
             "each once the emitter has been commanded on for 5 minutes in a row (half of a shorter switch on time); "
             "b and the rest of the learning go on.",
             live, "learning.block_reason", "water.mode", "water.water_temperature"))
+    elif reason == "heating unavailable":
+        findings.append(_finding(
+            "heating_unavailable", "info",
+            "The heating unavailable entity is on: the learning goes on and counts no power delivered meanwhile; the "
+            "integral is held.",
+            live, "learning.block_reason", "temperature.integral_hold_source"))
     elif reason is not None:
         cause = _BLOCK_REASONS.get(reason, str(reason))
         findings.append(_finding(

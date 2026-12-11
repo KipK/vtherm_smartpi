@@ -112,16 +112,17 @@ learning
 - `bootstrap_status`: `step1 - waiting response model` (no learning window before the mode's first response model),
   `step2 - collecting emeas: A:n/5 B:n/5` (collecting a and b measurements).
 - `start.mode`: `bootstrap` or `direct`; `start.pulse`: `none`, `rest`, `full power`, `stop`.
-- `block_reason` (null while learning; else every learning is paused, in this priority): `heating unavailable`
-  (entity on), `disturbance` (entity on), `paused` (set_smartpi_learning service), `water temperature missing`
-  (hot-water sensor without value); otherwise `waiting for water sample` (no hot-water factor yet: it waits for three
+- `block_reason` (null while learning): `heating unavailable` (entity on; not a pause: the learning goes on and
+  counts no power delivered meanwhile); else every learning is paused, in this priority: `disturbance` (entity on),
+  `paused` (set_smartpi_learning service), `water temperature missing` (hot-water sensor without value); otherwise `waiting for water sample` (no hot-water factor yet: it waits for three
   samples taken at least an hour apart, each once the emitter has been commanded on for 5 minutes in a row, or half
   of a shorter switch on time); only the learning of a waits then, b and the rest go on.
 - `last_reason` (latest decision only; window_outcomes_24h has the 24 h counts): `skip: ...` the window or measure was
   ignored, the rest says why, for example `skip: governance (<reason>)`, `skip: setpoint transient`, `skip: response
   transient`, `skip: power instability (...)`, `skip: observation gap (...)`, `skip: delta too small`, `skip: low
   excitation (u mid)`, `skip: window timeout (...)`, `skip: no external temp`, `skip: resume cool-down`, `skip:
-  calibration in progress`, `skip: guard cut`, `skip: water too cold`, `skip: water output limited`, `skip: b heat mode
+  calibration in progress`, `skip: guard cut`, `skip: water too cold`, `skip: water output limited`, `skip: heating
+  unavailable for most of the window`, `skip: b heat mode
   - insufficient heat-loss gradient` or `... outdoor too close to target` (mild weather starves b), `skip: a_meas
   outlier`, `skip: b_meas outlier`, `skip: b low late in passive period` (the late windows of this passive period fall
   far below its first ones: b is not learned until the next power cut), `skip: b passive period not observed` (after a
@@ -216,8 +217,9 @@ get_history and explain_command for what happened over time. Never present a cha
 
 5. Learning does not progress, a and b not published.
  Read: learning.enabled, block_reason, stage, last_reason, governance.regime, window_outcomes_24h.
- Causes: block_reason set (paused service, disturbance or heating unavailable entity on, water temperature missing;
- waiting for water sample holds a only);
+ Causes: block_reason set (paused service, disturbance entity on, water temperature missing; waiting for water
+ sample holds a only; heating unavailable pauses nothing, a window where the heat was unavailable most of the time is
+ skipped);
  regime `dead_band`, `hold`, `perturbed` or `degraded` freezes thermal learning; no outdoor temperature
  (`skip: no external temp`); `skip: resume cool-down` after a window close or restart.
  Tell: say which entity or service holds it; the user decides.
@@ -337,8 +339,12 @@ _FINDINGS = (
      "Normal after the option is set up: the first factor waits for three water samples taken at least an hour "
      "apart, each once the emitter has been commanded on for 5 minutes in a row (half of a shorter switch on time); "
      "an emitter that seldom heats takes longer."),
+    ("heating_unavailable", "info",
+     "The heating unavailable entity is on: the learning goes on with no power delivered meanwhile, the integral is held.",
+     "Normal while the emitter cannot produce (boiler off, hot-water priority, defrost); measurement and calibration "
+     "pulses go on and wait for the heat."),
     ("learning_paused", "warning",
-     "Every learning is paused (heating unavailable entity, disturbance entity, or the set_smartpi_learning service).",
+     "Every learning is paused (disturbance entity, or the set_smartpi_learning service).",
      "Read learning.block_reason; ask the user whether the entity is on on purpose or the learning was paused by hand."),
     ("bootstrap_waiting_response_model", "info",
      "Bootstrap waits for the first response model of the mode; no learning window opens before it.",
@@ -361,7 +367,7 @@ _FINDINGS = (
     ("calibration_interrupted", "warning",
      "The calibration was cancelled or one of its pulses was interrupted.",
      "Read calibration.result and interruptions (setpoint change, thermostat stopped, mode change, learning paused, "
-     "disturbance, heating unavailable, water temperature missing)."),
+     "disturbance, water temperature missing)."),
     ("calibration_time_limit", "warning",
      "The calibration ended at its 48 hour limit.",
      "Read calibration.pulses_done and interruptions; the user can request a new calibration."),

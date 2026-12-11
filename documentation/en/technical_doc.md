@@ -661,7 +661,7 @@ starts. The state is saved as `auto_calibration` (`seen`, `attempts`, `last`,
 
 Each calibration records the interruptions of its pulses (`MeasurePulse.interrupted`
 taken by `LearningStart._note_interruptions`; reasons `setpoint change`, `thermostat
-stopped`, `mode change`, `learning paused`, `disturbance`, `heating unavailable`,
+stopped`, `mode change`, `learning paused`, `disturbance`,
 `water temperature missing`), saved with the calibration with its
 `automatic` flag. `Calibration.finish` leaves a report (`take_report`, once; a
 learning reset leaves none). The handler calls `calibration_report.schedule_report`
@@ -1252,7 +1252,7 @@ from it. Unlike a window resume, it does not pause the learning for
 `LEARNING_PAUSE_RESUME_MIN`.
 
 **Learning block** (`learning_block.py`). The pause of `set_smartpi_learning`
-(saved), the disturbance entity and the heating unavailable entity each block every
+(saved) and the disturbance entity each block every
 learning; their states are read at the start of every calculation, and only the
 state `on` counts (`off`, `unavailable`, `unknown` and an absent entity count as
 off). While blocked: `update_learning` only feeds the records of the measurement
@@ -1264,13 +1264,39 @@ and the handler starts none of their computations; no measurement pulse is advan
 and no kept value is handed over. When the learning becomes blocked, the pulse in
 progress ends and the readings in progress end without result; the pause of the
 service refuses a calibration request and cancels a calibration in progress (also
-one waiting for another block, `set_paused`), an entity block lets a request start
+one waiting for another block, `set_paused`), the entity block lets a request start
 and a calibration in progress wait; the response-model
 reader records the block as an exclusion, so a regulation event overlapping it is
 refused. Each change of the block restarts the learning window and the dead-time
 detection, keeping the temperature history and the heating episode. The published
-reason is `learning.block_reason`. The disturbance entity leaves the integral free;
-the heating unavailable entity holds it (above).
+reason is `learning.block_reason`. The disturbance entity leaves the integral free.
+
+The heating unavailable entity (read the same way) does not block the learning, though
+its reason `heating unavailable` is published first: the learning goes on and sees zero
+delivered power. `LearningBlock.delivered` is 0 while the entity is on; else, with the
+entity configured, the water ratio of a hot-water emitter with a sensor (the factor of
+the present unfiltered reading over the factor in force), else 1. It multiplies the
+applied power of the power steps and of the `a` of the a/b windows (a window keeps its
+classes and its power checks on the command and refers `a` to the delivered power
+averaged over it; a window in which the heat was unavailable most of the time is
+skipped, `skip: heating unavailable for most of the window`) and of the records of the
+measurement events (the switch cycles noted are forgotten at each change of the
+entity). The dead-time estimator sees no power while the entity is on. No pulse of the
+direct start or of a calibration is interrupted or postponed by it: a pulse whose
+full-power step begins while the heat is unavailable starts its dead-time measurement
+when the heat comes back, and one pulse gives one event even when a heat cut falls
+inside its full-power step. The room history and the room model, which record the
+command and not the delivered power, exclude its ticks (reason `heating unavailable`).
+The entity holds the integral (above).
+
+With the hot-water option and a sensor (`water_curve.py`), the entity also acts on the
+water factor: while it is on the water temperature is not sampled and the factor in
+force is held. When the heat comes back the sensor is sampled at once (the start grace
+of 5 minutes counts only from the opening of the valve or the start of the cycle), the
+first sample restarts the filter and the samples of the 5 minutes that follow are taken
+unfiltered, so that the factor follows the supply as it warms up. Those samples, and
+the ones taken while the entity is on, are not heating samples of the first factor, and
+the first factor is not taken from them.
 
 Transient catch-up states are not restored after a reboot:
 
@@ -1347,7 +1373,7 @@ This separation avoids keeping P and I frozen only because the hysteresis still 
 | `temperature_history.py` | raw and filtered room temperature history read by the learning |
 | `starting_values.py`   | starting values of `a` and `b`, release and warm-up credit |
 | `learning_start.py`    | start of the learning (phase of the algorithm, source of the command, hand-over of the kept values) |
-| `learning_block.py`    | learning block: pause of the service, disturbance and heating unavailable entities, their effects |
+| `learning_block.py`    | learning block: pause of the service and of the disturbance entity; heating unavailable entity: zero delivered power for the learning, integral held |
 | `learning_outcomes.py` | bounded counters of learning-window outcomes                |
 | `gains.py`             | gain calculation and freezing                               |
 | `controller.py`        | discrete PI, anti-windup, hold, hysteresis, integral transfers |

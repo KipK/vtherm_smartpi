@@ -1,5 +1,6 @@
-"""Learning block: the pause of the service, the disturbance entity and the heating-unavailable entity stop every
-learning; the regulation goes on unchanged (the heating-unavailable entity holds the integral)."""
+"""Learning block: the pause of the service and the disturbance entity stop every learning; the regulation goes on
+unchanged. The heating-unavailable entity does not block the learning: it sees zero delivered power, and the integral
+is held."""
 
 from __future__ import annotations
 
@@ -152,12 +153,24 @@ def test_a_pulse_in_progress_ends_when_the_learning_becomes_blocked(clock):
     room = _Room(algo, clock)
     room.run(2)
     assert algo._start.pulse.active
-    states.values[UNAVAILABLE] = "on"
+    states.values[DISTURBANCE] = "on"
     room.tick()
-    assert not algo._start.pulse.active and algo._start.pulse.history[-1]["end_reason"] == "heating unavailable"
+    assert not algo._start.pulse.active and algo._start.pulse.history[-1]["end_reason"] == "disturbance"
 
 
-@pytest.mark.parametrize("entity, words", [(DISTURBANCE, "disturbance"), (UNAVAILABLE, "heating unavailable")])
+def test_a_pulse_in_progress_goes_on_while_the_heating_is_unavailable(clock):
+    algo = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0,
+                   name="Pulse", learning_start="direct")
+    states = _with_entities(algo)
+    room = _Room(algo, clock)
+    room.run(2)
+    assert algo._start.pulse.active
+    states.values[UNAVAILABLE] = "on"
+    room.run(3)
+    assert algo._start.pulse.active and not algo._start.pulse.history
+
+
+@pytest.mark.parametrize("entity, words", [(DISTURBANCE, "disturbance")])
 def test_an_entity_block_postpones_the_calibration_and_gives_back_the_pulse_it_cut(clock, entity, words):
     algo = _learned()
     states = _with_entities(algo)
@@ -177,16 +190,29 @@ def test_an_entity_block_postpones_the_calibration_and_gives_back_the_pulse_it_c
     assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 1
 
 
+def test_the_heating_unavailable_does_not_interrupt_a_calibration_pulse(clock):
+    algo = _learned()
+    states = _with_entities(algo)
+    room = _Room(algo, clock)
+    room.run(240)
+    assert algo.force_calibration() is True
+    assert room.run(600, until=lambda: algo._start.pulse.state == "heat")
+    states.values[UNAVAILABLE] = "on"
+    room.run(2)
+    cal = _calibration(algo)
+    assert algo._start.pulse.for_calibration and cal["pulses_done"] == 1 and not cal["interruptions"]
+
+
 def test_a_request_under_an_entity_block_starts_and_its_pulses_wait_for_the_end_of_the_block(clock):
     algo = _learned()
     states = _with_entities(algo)
     room = _Room(algo, clock)
     room.run(240)
-    states.values[UNAVAILABLE] = "on"
+    states.values[DISTURBANCE] = "on"
     room.tick()
     assert algo.force_calibration() is True and algo._start.calibration.in_progress
     assert room.run(600, until=lambda: algo._start.pulse.active) is False
-    states.values[UNAVAILABLE] = "off"
+    states.values[DISTURBANCE] = "off"
     assert room.run(600, until=lambda: algo._start.pulse.for_calibration)
 
 
@@ -217,7 +243,7 @@ def test_a_calibration_reading_ended_by_a_block_gives_its_pulse_back(clock):
     if not reading.calibration_in_progress:   # the reading of the pulse still waits for its window
         reading._readings.append({"index": 99, "mode": "heat", "state": STATE_WAITING, "calibration": True,
                                   "fitting": False})
-    states.values[UNAVAILABLE] = "on"
+    states.values[DISTURBANCE] = "on"
     room.tick()
     assert not reading.calibration_in_progress
     assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 0
@@ -285,6 +311,7 @@ def test_heating_unavailable_holds_the_integral_then_for_the_effective_dead_time
     room.run(10)
     live = _published(algo)
     assert algo.integral == held and live["learning"]["block_reason"] == "heating unavailable"
+    assert algo.learning_block.blocked is False
     assert live["temperature"]["integral_hold_source"] == "heating_unavailable"
     states.values[UNAVAILABLE] = "off"
     room.run(1)
@@ -297,6 +324,37 @@ def test_heating_unavailable_holds_the_integral_then_for_the_effective_dead_time
     assert algo.integral == held
     room.run(3)
     assert algo.ctl.integral_hold_mode == "none" and algo.integral != held
+
+
+def test_heating_unavailable_feeds_the_learning_with_zero_delivered_power(clock):
+    algo = _learned()
+    states = _with_entities(algo)
+    room = _Room(algo, clock, temp=TARGET - 1.0)
+    room.run(15)
+    assert algo._committed_on_percent > 0.0
+    states.values[UNAVAILABLE] = "on"
+    algo.learn_win.update = MagicMock(wraps=algo.learn_win.update)
+    room.run(3)
+    assert algo.learning_block.blocked is False
+    assert _published(algo)["learning"]["block_reason"] == "heating unavailable"   # published, not a block
+    assert algo.learn_win.update.call_count > 0
+    # the window checks read the command, the a and the power steps the delivered power
+    assert all(call.kwargs["u_delivered"] == 0.0 for call in algo.learn_win.update.call_args_list)
+    assert any(call.kwargs["u_active"] > 0.0 for call in algo.learn_win.update.call_args_list)
+    assert algo.dt_est.last_power == 0.0
+    assert algo.learning_block.exclusion_for(None, False) == "heating unavailable"   # room history and room model
+
+
+def test_the_delivered_share_is_the_water_ratio_with_the_entity_zero_while_it_is_on_and_one_without_it():
+    from custom_components.vtherm_smartpi.smartpi.learning_block import LearningBlock
+
+    block = LearningBlock(SimpleNamespace(water=SimpleNamespace(learning_ratio=0.6)))
+    block.configure(None, {})
+    assert block.delivered == 1.0                       # without the entity the water ratio is not applied
+    block.configure(None, {CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY: UNAVAILABLE})
+    assert block.delivered == 0.6
+    block.heating_unavailable = True
+    assert block.delivered == 0.0
 
 
 # -- configuration ---------------------------------------------------------------------------------------------

@@ -76,6 +76,8 @@ class LearningWindowManager:
         self._uf_int: float = 0.0
         self._t_int_s: float = 0.0
         self._u_first: float | None = None
+        # Time of the window during which the emitter delivered nothing of the command (heating unavailable)
+        self._paused_s: float = 0.0
 
         # Time spent sliding the window start, summed over the window life:
         # ticks in the expected direction do not clear it.
@@ -225,6 +227,7 @@ class LearningWindowManager:
         self._uf_int = 0.0
         self._t_int_s = 0.0
         self._u_first = None
+        self._paused_s = 0.0
         self._u_count = 0
         self._u_mean = 0.0
         self._u_m2 = 0.0
@@ -365,6 +368,7 @@ class LearningWindowManager:
             "u_mean": self._u_mean,
             "u_m2": self._u_m2,
             "last_extend_method": self._last_extend_method,
+            **({"paused_s": self._paused_s} if self._paused_s else {}),
         }
 
     def resume_after_restart(self, bridged: bool) -> None:
@@ -389,7 +393,7 @@ class LearningWindowManager:
             values = {
                 key: float(saved.get(key) or 0.0)
                 for key in ("T_int_start", "T_ext_start", "u_int", "uf_int", "t_int_s",
-                            "sliding_elapsed_s", "u_mean", "u_m2")
+                            "sliding_elapsed_s", "u_mean", "u_m2", "paused_s")
             }
             u_first = saved.get("u_first")
             u_first = None if u_first is None else float(u_first)
@@ -407,6 +411,7 @@ class LearningWindowManager:
         self._uf_int = values["uf_int"]
         self._t_int_s = values["t_int_s"]
         self._u_first = u_first
+        self._paused_s = values["paused_s"]
         self._sliding_elapsed_s = values["sliding_elapsed_s"]
         self._close_at = wall_to_monotonic_ts(saved.get("close_at_wall"))
         self._u_count = u_count
@@ -452,11 +457,17 @@ class LearningWindowManager:
         raw_temp: float | None = None,
         min_active_window_min: float = 0.0,
         power_scale: float = 1.0,
+        u_delivered: float | None = None,
     ) -> None:
         """Update the learning window, then pool a window closed by this update. ``power_scale`` is the power of the
         full command (smartpi/water_curve.py): the power classes of a window (``U_ON_MIN``, ``U_OFF_MAX``) are shares of
-        it."""
+        it. ``u_delivered``: the power the emitter delivered over the interval (``u_active`` when not given), 0 while
+        the heating is unavailable, scaled by the water ratio of a warming supply (smartpi/learning_block.py). The power
+        steps and the measurement events follow the delivered power; the window classes, its power checks and its early
+        submit rules read the command, as they read the duty of a switch through its on/off cycles, and a is referred to
+        the delivered power averaged over the window."""
         self._set_power_scale(power_scale)
+        u_delivered = u_active if u_delivered is None else u_delivered
         model = self.model(hvac_mode)
         if dt_min > 0:
             self._close_window_at_gap(now, dt_min * 60.0)
@@ -464,14 +475,14 @@ class LearningWindowManager:
             self._steps.observe(
                 now=now,
                 dt_s=dt_min * 60.0,
-                u=clamp(u_active, 0.0, 1.0),
+                u=clamp(u_delivered, 0.0, 1.0),
                 hvac_mode=hvac_mode,
                 model=model,
             )
             self._events.observe(
                 now=now,
                 dt_s=dt_min * 60.0,
-                u=clamp(u_active, 0.0, 1.0),
+                u=clamp(u_delivered, 0.0, 1.0),
                 hvac_mode=hvac_mode,
                 tin_history=self.temperatures.raw,
                 context=(
@@ -507,6 +518,7 @@ class LearningWindowManager:
                 min_active_window_min=self._bootstrap_active_window_min(
                     min_active_window_min, is_hysteresis
                 ),
+                paused=u_delivered <= 0.0 < u_active,
             )
         finally:
             self._updating = False
@@ -661,6 +673,7 @@ class LearningWindowManager:
         a_learning_block_reason: str | None = None,
         raw_temp: float | None = None,
         min_active_window_min: float = 0.0,
+        paused: bool = False,
     ) -> None:
         """
         Update learning window and submit to estimator if conditions met.
@@ -681,6 +694,8 @@ class LearningWindowManager:
             a_learning_block_reason: Diagnostic reason when ON/A learning is blocked.
             raw_temp: Raw measured indoor temperature for the integral balance
                 (defaults to current_temp).
+            paused: The emitter delivered nothing of the command over this
+                interval (heating unavailable).
         """
         # Import here to avoid circular imports at module level
         from .governance import GovernanceDecision
@@ -857,6 +872,8 @@ class LearningWindowManager:
                 else clamp(u_active, 0.0, 1.0)
             )
             self._t_int_s += dt_s
+            if paused:
+                self._paused_s += dt_s
 
             # Current Window Stats
             window_dt_min = self._t_int_s / 60.0
@@ -901,6 +918,7 @@ class LearningWindowManager:
                     self._t_int_s = 0.0
                     self._u_int = 0.0
                     self._uf_int = 0.0
+                    self._paused_s = 0.0
                     label = (
                         f"B flywheel ({dT:+.2f}°C)"
                         if b_wrong_dir
@@ -916,13 +934,17 @@ class LearningWindowManager:
                     )
                     return
 
-            self._balance.observe(
-                now,
-                dt_s,
-                pool_u,
-                current_temp if raw_temp is None else raw_temp,
-                ext_temp,
-            )
+            if paused:
+                # The balance pools stretches at a constant delivered power: a pause ends the segment collected.
+                self._balance.discard()
+            else:
+                self._balance.observe(
+                    now,
+                    dt_s,
+                    pool_u,
+                    current_temp if raw_temp is None else raw_temp,
+                    ext_temp,
+                )
 
             # Try slope quality: submit if robust, extend if not, timeout if limit reached.
             # robust_dTdt_per_min enforces its own internal guards (jumps, amplitude, t-test).
@@ -1043,6 +1065,12 @@ class LearningWindowManager:
         elif u_eff > self._u_on_min:
             # ON phase: a is referred to the delivered power, which equals the
             # applied power while the response lag is unknown.
+            if self._paused_s > 0.0 and self._uf_int / self._t_int_s < self._u_on_min:
+                # Commanded on, but the heating was unavailable for most of the window.
+                estimator.learn_skip_count += 1
+                estimator.learn_last_reason = "skip: heating unavailable for most of the window"
+                self.reset()
+                return
             self._balance.discard()
             estimator.diag_dTdt_method = method
             estimator.learn(

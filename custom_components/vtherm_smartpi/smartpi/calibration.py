@@ -7,8 +7,8 @@ one measurement pulse of the learning stage instead (``request_pulse``, ``REQUES
 a pulse is in progress or already asked for), not a calibration. It is refused while the learning is paused by the
 service (nothing would be measured), while the thermostat is off; it is ignored while one is in progress, except during
 an automatic calibration: the request takes it over (``REQUEST_TAKEN_OVER``), keeping its pulses and readings and dropping its
-quiet-window wait. Under a block of the learning by an entity (heating unavailable, disturbance, water temperature
-missing) it starts and its pulses wait for the end of the block. A request has no minimum interval since the last
+quiet-window wait. Under a block of the learning by an entity (disturbance, water temperature missing) it starts and
+its pulses wait for the end of the block; the heating-unavailable entity does not block it (smartpi/learning_block.py). A request has no minimum interval since the last
 calibration; the automatic calibration (smartpi/auto_calibration.py) waits ``CALIBRATION_MIN_INTERVAL_S`` after the end of
 the last one that was not cancelled. An open window, a guard cut or a power shedding does not refuse it:
 the pulses wait for the room to be ready.

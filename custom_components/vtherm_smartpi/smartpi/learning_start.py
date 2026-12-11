@@ -260,6 +260,12 @@ class LearningStart:
             for record in (self.record, self.model_reading.record):
                 record.note_cycle(start, float(receipt.on_time_sec), float(receipt.cycle_duration_sec), power)
 
+    def forget_cycles(self) -> None:
+        """The heating-unavailable entity changes (smartpi/learning_block.py): the noted switch cycles hold the power of
+        the other state; the records take the power they are fed until the next receipt."""
+        for record in (self.record, self.model_reading.record):
+            record.forget_cycles()
+
     # -- per calculation ---------------------------------------------------------------------------------------
     def begin(self, hvac_mode: object, target: float | None = None) -> None:
         """First call of a calculation: the change of mode and the setpoint log."""
@@ -293,6 +299,7 @@ class LearningStart:
                 dt_est=owner.dt_est,
                 history=owner.learn_win.temperatures.raw,
                 previous_command=previous_command,
+                delivering=getattr(getattr(owner, "learning_block", None), "heating_unavailable", False) is not True,
                 readings_pending=self.reading.wants_pulses(hvac_mode),
                 calibration=calibrating,
                 start_allowed=(calibrating or not self._restart_waiting(now))

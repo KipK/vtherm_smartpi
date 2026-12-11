@@ -23,7 +23,17 @@ Modes (set by the configuration):
   ``hass.states`` at the start of every calculation (``unavailable``, ``unknown`` and a non-numeric state count as no
   value). The water temperature is sampled only while the emitter has been commanded on continuously for the start
   grace (a cold supply at the start of a cycle says nothing about the emitter; the grace is at most half of the on
-  period, so short on times are sampled in their second half), then filtered by a first-order filter.
+  period, so short on times are sampled in their second half), then filtered by a first-order filter. While the
+  heating-unavailable entity is on (smartpi/learning_block.py) the supply water stands: no sample is taken and the
+  factor in force is held. When the heat comes back the flow is restored and the sensor reads the supply as it ramps
+  up: it is sampled at once (the start grace counts from the opening of the valve or the cycle only) and the first
+  sample after the return restarts the filter and the samples of the start grace that follows are taken unfiltered,
+  so the factor follows the ramp.
+  The learning counts the power the emitter delivers now, not the one the factor in force converts: the factor of the
+  present reading (``phi_now``: the same law on the unfiltered supply temperature, with the heat available, once the
+  emitter has been commanded on for the start grace, held over the off part of a switch cycle) over the factor in
+  force is ``learning_ratio`` (smartpi/learning_block.py), 1 without such a reading. Bounded by the clamp of
+  ``phi_now`` to [PHI_FLOOR, 1], the delivered power never exceeds the reference power.
   One ``phi`` is used per commit: a switch adopts a new value at the calculation that opens a new cycle and holds it
   over that cycle, so the command of the cycle and its conversion back to power use the same value; a valve adopts a
   new value per calculation when it moves by more than the deadband. While the value is missing the last ``phi`` is
@@ -31,7 +41,9 @@ Modes (set by the configuration):
   The first ``phi`` waits for ``HEATING_SAMPLES`` heating samples taken at least ``HEATING_SAMPLE_SPACING_S`` apart
   (one sample of the water can be standing water cooling down while the boiler is stopped); until then the division is
   inactive and the learning of ``a`` is skipped (``b`` keeps learning). The median of the last heating samples
-  (``heating_factor``) is the factor at which the learned state changes its unit (smartpi/water_transition.py).
+  (``heating_factor``) is the factor at which the learned state changes its unit (smartpi/water_transition.py). The
+  samples of the ramp after the return of the heat (the unfiltered ones) are not heating samples, and the first ``phi``
+  is not adopted from them.
 - ``without sensor``: the outdoor feed-forward is off (the emitter power is unknown), the division is inactive.
 
 Thresholds that mean a share of the actuator (start of a dead-time measurement, start of a pulse, full and zero
@@ -153,6 +165,10 @@ class WaterCurve:
         self._limited = False           # the factor is clamped (floor or above the reference power)
         self._on_since: float | None = None
         self._on_until: float | None = None   # end of the on period (infinite for an open valve)
+        self._heat_off = False          # the heating was unavailable at the last calculation
+        self._restart_filter = False    # the heat came back: the next sample restarts the filter
+        self._raw_until: float | None = None  # the heat came back: samples are taken unfiltered until then
+        self._phi_now: float | None = None  # factor of the present reading (unfiltered), None without one
         self._cycle_end: float | None = None  # end of the committed cycle of a switch
         self._heating: list[float] = []  # factors of the last heating samples, oldest first
         self._heating_ts: float | None = None  # time of the last heating sample (not saved)
@@ -209,6 +225,14 @@ class WaterCurve:
         if self._too_cold:
             return A_SKIP_TOO_COLD
         return A_SKIP_LIMITED if self._limited else None
+
+    @property
+    def learning_ratio(self) -> float:
+        """Power the emitter delivers now over the power the factor in force converts: the factor of the present
+        reading over the factor in force, 1 without a present reading or when the conversions do not divide."""
+        if not self.dividing or self._phi_now is None:
+            return 1.0
+        return self._phi_now / self._phi
 
     @property
     def too_cold(self) -> bool:
@@ -268,32 +292,46 @@ class WaterCurve:
         return FFResult(u_ff1=0.0, ff_reason=FF_REASON_NO_SENSOR, warmup_scale=result.warmup_scale)
 
     # -- start of a calculation ------------------------------------------------------------------------------
-    def read(self, now: float, hvac_mode: Any, room_temp: float | None, valve_mode: bool) -> None:
+    def read(
+        self, now: float, hvac_mode: Any, room_temp: float | None, valve_mode: bool, heat_available: bool = True,
+    ) -> None:
         """Read the sensor, sample and filter the water temperature when the emitter is established, and derive the
-        factor and its flags."""
+        factor and its flags. ``heat_available`` False (the heating-unavailable entity is on): no sample, the factor in
+        force is held; the first sample after the heat is back restarts the filter."""
         self._active = self.mode != MODE_OFF and hvac_mode != VThermHvacMode_COOL
         if not self._active or self.mode != MODE_WITH_SENSOR:
             return
+        if heat_available and self._heat_off:
+            self._restart_filter = True
+            self._raw_until = now + START_GRACE_S
+        self._heat_off = not heat_available
         value = water_value(self._hass, self._sensor)
         self._value_missing = value is None
+        if not heat_available or value is None or room_temp is None or self._on_since is None:
+            self._phi_now = None
+        elif self._flow_valid(now):
+            # a just-opened valve reads its cold pipe: the opening grace applies
+            self._phi_now = clamp(self._factor(value, room_temp)[1], PHI_FLOOR, 1.0)
+        if not heat_available:
+            return
         sampled = value is not None and self._flow_valid(now)
+        # the supply ramps up after the return of the heat: its samples are not heating samples
+        ramp = self._restart_filter or (self._raw_until is not None and now <= self._raw_until)
         if sampled:
             self._filter(now, value)
         if self._t_w is None or room_temp is None:
             return
-        reference = T_REF[self.emitter] - HALF_DROP_K - T_REF_ROOM
-        excess = mean_excess(self._t_w - room_temp, reference)
+        excess, raw = self._factor(self._t_w, room_temp)
         if excess < TOO_COLD_ENTER_K:
             self._too_cold = True
         elif excess > TOO_COLD_CLEAR_K:
             self._too_cold = False
-        raw = (excess / reference) ** EXPONENT if excess > 0.0 else 0.0
         self._limited = raw <= PHI_FLOOR or raw > 1.0
         self._candidate = clamp(raw, PHI_FLOOR, 1.0)
-        if sampled and (self._heating_ts is None or now - self._heating_ts >= HEATING_SAMPLE_SPACING_S):
+        if sampled and not ramp and (self._heating_ts is None or now - self._heating_ts >= HEATING_SAMPLE_SPACING_S):
             self._heating = [*self._heating, self._candidate][-HEATING_SAMPLES:]
             self._heating_ts = now
-        if self._phi is None and self.heating_factor is None:
+        if self._phi is None and (self.heating_factor is None or ramp):
             return
         if valve_mode:
             adopt = self._phi is None or abs(self._candidate - self._phi) > VALVE_DEADBAND * self._phi
@@ -302,11 +340,19 @@ class WaterCurve:
         if adopt and self._candidate != self._phi:
             self._phi_before, self._phi = self._phi, self._candidate
 
+    def _factor(self, t_water: float, room_temp: float) -> tuple[float, float]:
+        """Excess of the mean water over the room and the unclamped factor at a supply temperature."""
+        reference = T_REF[self.emitter] - HALF_DROP_K - T_REF_ROOM
+        excess = mean_excess(t_water - room_temp, reference)
+        return excess, (excess / reference) ** EXPONENT if excess > 0.0 else 0.0
+
     def _filter(self, now: float, value: float) -> None:
-        """First-order filter of the sampled water temperature (the first sample, or one after a restart, is taken as
-        it is)."""
-        if self._t_w is None or self._t_w_ts is None:
+        """First-order filter of the sampled water temperature (the first sample, one after a restart, or the first one
+        after the heat is back, is taken as it is)."""
+        raw = self._raw_until is not None and now <= self._raw_until
+        if self._t_w is None or self._t_w_ts is None or self._restart_filter or raw:
             self._t_w = value
+            self._restart_filter = False
         else:
             self._t_w += (1.0 - math.exp(-max(now - self._t_w_ts, 0.0) / FILTER_TAU_S)) * (value - self._t_w)
         self._t_w_ts = now
@@ -328,6 +374,7 @@ class WaterCurve:
             return
         if self._on_since is None or self._on_until is None or now > self._on_until + CONTIGUITY_S:
             self._on_since = now
+            self._phi_now = None   # a new on period: no present reading until its grace
         self._on_until = math.inf if valve_mode else now + min(actuator, 1.0) * cycle_s
 
     def commit(self, now: float, actuator: float, valve_mode: bool, cycle_s: float) -> None:

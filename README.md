@@ -27,7 +27,7 @@ SmartPI is an advanced PI-based thermal control algorithm built around a first-o
 - **Anticipation (heating and cooling)**: Reads the temperature the room is about to reach, from its slope and the time between a command and its effect, to lower the command early and limit the overshoot of slow emitters
 - **Safety-First Governance**: A regime-based matrix freezes or unlocks learning and gain adaptation depending on the current operating context
 - **Choice of the learning start**: bootstrap (hysteresis cycles at full power until the model is learned) or direct start (PI regulation from the first minute with light measurement pulses, repeated until the first measurements are kept)
-- **Pausing the learning**: by service, by a disturbance entity (guests, fireplace, sun) or by a heating unavailable entity (boiler off, defrost); the regulation goes on with the model already learned
+- **Pausing the learning**: by service or by a disturbance entity (guests, fireplace, sun); the regulation goes on with the model already learned. A heating unavailable entity (boiler off, defrost) tells SmartPI when the emitter cannot produce: the learning counts no power then and the integral is held
 - **Heating and cooling**: each mode keeps its own learned heating or cooling rate, dead time and emitter lag
 - **Calibration**: a few measurement pulses near the setpoint measure the room again and correct the learned model when it is clearly off; on request (safe to call from an automation) or by itself on a quiet night when the model was never measured
 - **Settling at the setpoint**: inside the deadband the integral keeps running at a reduced speed, and an option adds a share of the proportional term to damp slow swings around the setpoint

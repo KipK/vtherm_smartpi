@@ -41,7 +41,9 @@ ends with the room ``PULSE_HEAT_OVER_C`` or more on the other side of the setpoi
 its heating or stop step counts (when its calibration ends, a pulse in its rest ends at once and a pulse in its heating
 step goes to its stop step). A calibration pulse cut short by a stop or a block of the learning is given back to its
 calibration (smartpi/calibration.py). A pulse whose heating step cannot
-be followed by the dead-time estimator (it did not arm its detection on that start) ends at once and counts.
+be followed by the dead-time estimator (it did not arm its detection on that start) ends at once and counts; while the
+emitter delivers nothing (``delivering`` False: the heating-unavailable entity, smartpi/learning_block.py) the start the
+estimator must arm on is the return of the heat.
 The sequence is the same in COOL, mirrored.
 
 The command, the learning, the measurement events and the dead-time estimator see a pulse as an on/off command:
@@ -186,6 +188,7 @@ class MeasurePulse:
         model_known: bool,
         dt_est: Any,
         previous_command: float = 0.0,
+        delivering: bool = True,
         readings_pending: bool = False,
         calibration: bool = False,
         calibration_pulses_left: bool = False,
@@ -206,7 +209,8 @@ class MeasurePulse:
         (``smartpi.calibration.PulseLimits``), read while a calibration is in progress. ``history``: the raw room
         temperature samples (smartpi/temperature_history.py). ``start_allowed``: a pulse may start now (the quiet
         window of smartpi/pulse_timing.py, and for the pulses of the learning stage the wait after a restart,
-        smartpi/learning_start.py)."""
+        smartpi/learning_start.py). ``delivering``: the emitter delivers the commanded power (False while the heating is
+        unavailable)."""
         self._temps = () if history is None else history
         self._calls += 1
         sign = -1.0 if cooling else 1.0
@@ -270,10 +274,10 @@ class MeasurePulse:
                     # the room is already past the setpoint: no start, and the pulse does not count
                     self._finish(now, "room over the setpoint")
                     return
-                self._enter_heat(now, reason, temp)
+                self._enter_heat(now, reason, temp, delivering)
             return
         if self._state == STATE_HEAT:
-            self._advance_heat(now, temp, cooling, dt_est, demand)
+            self._advance_heat(now, temp, cooling, dt_est, demand, delivering)
             if self._state == STATE_STOP:
                 # the PI takes over at once when the room is far under
                 self._advance_stop(now, temp, sign, demand, event_stage)
@@ -304,24 +308,33 @@ class MeasurePulse:
             "_heat_call": None, "_limits": limits,
         }
 
-    def _enter_heat(self, now: float, reason: str, temp: float) -> None:
+    def _enter_heat(self, now: float, reason: str, temp: float, delivering: bool = True) -> None:
         cur = self._cur
         cur["rest_end_s"], cur["rest_end_reason"] = now, reason
         cur["heat_start_s"], cur["temp_heat_start"] = now, float(temp)
-        cur["_heat_call"] = self._calls
+        # the calculation and the time of the start the estimator arms on: the start of the step, or the return of
+        # the heat when the emitter delivers nothing
+        cur["_heat_call"], cur["_arm_s"] = (self._calls, now) if delivering else (None, None)
         if cur["calibration"]:
             self.calibration_heated += 1
         self._state = STATE_HEAT
 
-    def _advance_heat(self, now: float, temp: float, cooling: bool, dt_est: Any, demand: float) -> None:
+    def _advance_heat(
+        self, now: float, temp: float, cooling: bool, dt_est: Any, demand: float, delivering: bool = True,
+    ) -> None:
         """Wait for the response to the start that the dead-time estimator armed, or for a limit."""
         cur = self._cur
-        if self._calls > cur["_heat_call"]:
-            # The estimator saw the start at the calculation that began the step: it is armed when its detection
-            # of the active response was started at that very instant.
+        if cur["armed"] is None:
+            if not delivering:
+                cur["_heat_call"] = None
+            elif cur["_heat_call"] is None:
+                cur["_heat_call"], cur["_arm_s"] = self._calls, now
+        if cur["_heat_call"] is not None and self._calls > cur["_heat_call"]:
+            # The estimator saw the start at the calculation that began the step (or that saw the heat back): it is
+            # armed when its detection of the active response was started at that very instant.
             if cur["armed"] is None:
                 start = getattr(dt_est, "cool_start_time" if cooling else "heat_start_time", None)
-                cur["armed"] = start is not None and abs(float(start) - cur["heat_start_s"]) < 1e-6
+                cur["armed"] = start is not None and abs(float(start) - cur["_arm_s"]) < 1e-6
                 cur["armed_s"] = now
                 cur["outcome"] = getattr(dt_est, "last_outcome", {}).get("cool" if cooling else "heat")
                 if not cur["armed"]:

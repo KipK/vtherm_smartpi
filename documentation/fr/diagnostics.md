@@ -138,9 +138,13 @@ retour à `off`.
 
 `learning.enabled` est le réglage du service obsolète `set_smartpi_learning`.
 `learning.block_reason` vaut `null` quand SmartPI apprend, sinon la raison pour
-laquelle tout apprentissage est suspendu : `heating unavailable` (entité de
-chauffage indisponible à `on`), `disturbance` (entité de perturbation à `on`),
-`paused` (service) ou `water temperature missing` (chauffage à eau chaude avec une sonde qui ne donne pas de valeur), dans cet ordre quand plusieurs s'appliquent. Sinon il vaut `waiting for water sample` (chauffage à eau chaude avec une sonde qui donne une valeur, avant le premier facteur de puissance de l'émetteur) pendant que seul l'apprentissage de `a` attend.
+laquelle l'apprentissage est suspendu ou ne compte aucune puissance :
+`heating unavailable` (entité de chauffage indisponible à `on` : l'apprentissage
+continue et compte une puissance délivrée nulle pendant ce temps, ce n'est donc pas
+une pause ;
+`learning.last_reason` vaut `skip: heating unavailable for most of the window` pour
+une fenêtre où la chaleur a été indisponible la plupart du temps), `disturbance`
+(entité de perturbation à `on`), `paused` (service) ou `water temperature missing` (chauffage à eau chaude avec une sonde qui ne donne pas de valeur), dans cet ordre quand plusieurs s'appliquent. Sinon il vaut `waiting for water sample` (chauffage à eau chaude avec une sonde qui donne une valeur, avant le premier facteur de puissance de l'émetteur) pendant que seul l'apprentissage de `a` attend.
 
 `control.last_restart` décrit le dernier redémarrage de Home Assistant ou de
 l'intégration. Il vaut `null` avant le premier calcul de la régulation après le
@@ -191,7 +195,7 @@ dernière jusqu'à la demande suivante.
 | `corrected` | Ce que la calibration a corrigé : une liste parmi `heating rate` (vitesse de chauffe), `loss coefficient` (coefficient de pertes) ; vide si rien n'a été corrigé |
 | `heating_rate_decision` | Ce que la dernière lecture concordante a fait de la vitesse de chauffe : `kept: close to the reading` (à moins de 30 %), `corrected: no learned value yet` (la lecture tient lieu de valeur jusqu'à ce que l'apprentissage publie la sienne), `moving: confirmed by the learning` (au moins 3 mesures récentes propres de l'apprentissage confirment la lecture : rien n'est remplacé, l'apprentissage rejoint le nouveau niveau à mesure que ses mesures arrivent), `kept: not confirmed by the learning` (la lecture est seulement publiée) ; `null` tant que deux impulsions ne concordent pas |
 | `automatic` | `true` lorsque la calibration en cours, ou la dernière, a été lancée par SmartPI lui-même (après une mise à jour), `false` lorsqu'elle a été demandée |
-| `interruptions` | Impulsions de la calibration en cours, ou de la dernière, qui ont été interrompues : une liste de `{reason, at}`, `reason` valant `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`, `heating unavailable` ou `water temperature missing`, `at` l'heure locale (ISO 8601) ; vide s'il n'y en a pas |
+| `interruptions` | Impulsions de la calibration en cours, ou de la dernière, qui ont été interrompues : une liste de `{reason, at}`, `reason` valant `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance` ou `water temperature missing`, `at` l'heure locale (ISO 8601) ; vide s'il n'y en a pas |
 | `automatic_status` | Où en est la calibration automatique du mode courant : `not needed` (le modèle de réponse du mode a des événements mesurés, ou rien n'est repris), `waiting: 3 days after the update`, `waiting: quiet night` (toute autre condition, dont la fenêtre calme, est attendue), `waiting: quiet night (first model not measured)` (l'étape d'apprentissage du mode s'est terminée sans valeurs conservées par les lectures du démarrage ; la fenêtre calme avec deux jours d'observation est attendue), `in progress`, `attempts used` (trois calibrations automatiques ont été lancées), `home position unknown` |
 
 Les temps morts après un démarrage mesurés par les impulsions rejoignent les

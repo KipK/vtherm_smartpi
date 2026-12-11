@@ -1,14 +1,10 @@
 """Learning block: every learning stops while the regulation goes on unchanged.
 
-Four causes block the learning, each on its own:
+Three causes block the learning, each on its own:
 
 - the pause of the ``set_smartpi_learning`` service (``paused``, saved with the state);
 - the optional disturbance entity (``disturbance``): an unmeasured heat gain or loss (guests, fireplace, sun,
   auxiliary heater). The integral stays free: it is what compensates the disturbance;
-- the optional heating-unavailable entity (``heating unavailable``): the driven emitter does not produce (boiler off,
-  hot-water priority, heat-pump defrost, tariff cut-off, circulator stopped), in HEAT and COOL alike. The integral is
-  held (``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held for the effective dead
-  time of the emitter through the resume hold (smartpi/resume_hold.py), counted from that instant;
 - the water-temperature sensor of a hot-water emitter has no value (``water temperature missing``,
   smartpi/water_curve.py): while the sensor gives no number. The integral stays free.
 
@@ -17,6 +13,21 @@ Before the first heat output factor of a hot-water emitter, while its sensor giv
 command is still in actuator units then, so ``b``, the dead time, the emitter lag, the measurement events and the
 learning stage go on, and what they learned of ``a`` is converted with the rest once the factor is known
 (smartpi/water_transition.py). It is not a block: none of the effects below apply.
+
+The optional heating-unavailable entity does not block the learning, though its reason is published first (``heating
+unavailable``) while it is on: the driven emitter does not produce (boiler off, hot-water priority, heat-pump defrost,
+tariff cut-off, circulator stopped), in HEAT and COOL alike, and the learning sees zero delivered power (``delivered``);
+while it is off, a hot-water emitter with a sensor delivers the command times the factor of its present supply
+temperature over the factor in force (the supply warms up after the return of the heat: ``learning_ratio``,
+smartpi/water_curve.py). The delivered power feeds the power steps and the a of the a/b windows (a window keeps its
+classes and power checks on the command, as for the on/off cycles of a switch, and refers a to the delivered power
+averaged over it; smartpi/learning_window.py) and the records of the measurement events (a switch's noted cycles are
+forgotten at each change of the entity). The dead-time estimator sees no power while the heating is unavailable and the
+command otherwise (its start of a measurement wants a near-full command), and the arming of a measurement pulse waits
+for the heat. The integral is held (``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held
+for the effective dead time of the emitter through the resume hold (smartpi/resume_hold.py), counted from that instant.
+The room history and the room model, which record the command and not the delivered power, exclude its ticks
+(``exclusion_for``).
 
 An entity is a ``binary_sensor`` or an ``input_boolean``; only the state ``on`` counts as on: ``off``, ``unavailable``,
 ``unknown`` and an absent entity count as off. The states are read at the start of every calculation, the first one
@@ -98,9 +109,7 @@ class LearningBlock:
 
     @property
     def _block_reason(self) -> str | None:
-        """The cause that blocks every learning, None when none does (the heating, then the disturbance first)."""
-        if self.heating_unavailable:
-            return BLOCK_HEATING_UNAVAILABLE
+        """The cause that blocks every learning, None when none does (the disturbance first)."""
         if self.disturbance:
             return BLOCK_DISTURBANCE
         if self.paused:
@@ -109,7 +118,10 @@ class LearningBlock:
 
     @property
     def reason(self) -> str | None:
-        """The published reason: the block, else the wait for a first water sample (only ``a`` waits), else None."""
+        """The published reason: the heating unavailable (the learning sees zero delivered power), else the block, else
+        the wait for a first water sample (only ``a`` waits), else None."""
+        if self.heating_unavailable:
+            return BLOCK_HEATING_UNAVAILABLE
         reason = self._block_reason
         if reason is None and self.water_waiting:
             return BLOCK_WATER_WAITING
@@ -120,14 +132,30 @@ class LearningBlock:
         return self._block_reason is not None
 
     @property
+    def delivered(self) -> float:
+        """Share of the applied power the emitter delivers, which the learning feeds multiply: 0 while the
+        heating-unavailable entity is on, else the water ratio of a hot-water emitter (1 without the entity)."""
+        if self.heating_unavailable:
+            return 0.0
+        return 1.0 if self._heating_unavailable_entity is None else self._owner.water.learning_ratio
+
+    @property
+    def _heat_on(self) -> float:
+        """0 while the heating-unavailable entity is on, else 1."""
+        return 0.0 if self.heating_unavailable else 1.0
+
+    @property
     def exclusion(self) -> str | None:
         """Exclusion reason for the learning components, None when the learning is not blocked."""
         reason = self._block_reason
         return None if reason is None else _EXCLUSION[reason]
 
     def exclusion_for(self, excluded: str | None, safety: bool) -> str | None:
-        """Why the room history or the room model must not learn from this tick: the block, except an open window
-        (the room model follows the air through it), else the reason given, else the safety mode."""
+        """Why the room history or the room model must not learn from this tick: the heating unavailable (they record
+        the command, not the delivered power) or the block, except an open window (the room model follows the air
+        through it), else the reason given, else the safety mode."""
+        if self.heating_unavailable and excluded != RM_EXCLUDED_WINDOW:
+            return _EXCLUSION[BLOCK_HEATING_UNAVAILABLE]
         if self.blocked and excluded != RM_EXCLUDED_WINDOW:
             return self.exclusion
         if excluded is None and safety:
@@ -152,8 +180,14 @@ class LearningBlock:
         self.water_waiting = self._owner.water.waiting
         self._owner._start.cuts.note(time.time(), self.heating_unavailable)   # when calibration pulses may start
         self._apply(now)
+        if was_unavailable != self.heating_unavailable:
+            self._owner._start.forget_cycles()   # the noted cycles hold the power of the other state
         if was_unavailable and not self.heating_unavailable:
             self._heating_back(now)
+
+    def heat_off(self) -> bool:
+        """The heating-unavailable entity is on now (read before the water temperature, smartpi/water_curve.py)."""
+        return entity_on(self._hass, self._heating_unavailable_entity)
 
     def _apply(self, now: float) -> None:
         blocked = self.blocked
@@ -164,7 +198,7 @@ class LearningBlock:
         if blocked:
             owner._start.block(now, self.exclusion, cancel=self.paused)
         owner.learn_win.reset()
-        owner.dt_est.reset_observation(owner._committed_on_percent, keep_history=True)
+        owner.dt_est.reset_observation(owner._committed_on_percent * self._heat_on, keep_history=True)
         _LOGGER.info("%s - SmartPI learning %s", getattr(owner, "_name", ""),
                      f"blocked ({self._block_reason})" if blocked else "resumed")
 
@@ -181,13 +215,15 @@ class LearningBlock:
 
     # -- what the learning sees --------------------------------------------------------------------------------
     def feed_deadtime(self, now: float, tin: float, tin_raw: float | None, u_applied: float, hvac_mode: Any) -> None:
-        """Feed the dead-time estimator; while the learning is blocked only its temperature history is fed."""
+        """Feed the dead-time estimator with the command while the heat is available, no power while it is not; while
+        the learning is blocked only its temperature history is fed."""
         dt_est = self._owner.dt_est
         if self.blocked:
             dt_est.history.append(now, tin, tin_raw)
             return
         # the dead-time thresholds are shares of the full command (smartpi/water_curve.py)
-        dt_est.update(now=now, tin=tin, tin_raw=tin_raw, u_applied=self._owner.water.share(u_applied), hvac_mode=hvac_mode)
+        dt_est.update(now=now, tin=tin, tin_raw=tin_raw, u_applied=self._owner.water.share(u_applied) * self._heat_on,
+                      hvac_mode=hvac_mode)
 
     def records_only(self, now: float, dt_min: float, u: float, ext: float | None) -> bool:
         """While the learning is blocked, feed only the records of the measurement events (they stay continuous) and

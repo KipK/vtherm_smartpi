@@ -261,6 +261,11 @@ class MeasureRecord:
         self._cycles.append((start, on_s, duration_s, power))
         del self._cycles[:-_CYCLES_KEPT]
 
+    def forget_cycles(self) -> None:
+        """Forget the noted cycles (the record keeps its points): the next observations record the power they are
+        given."""
+        self._cycles.clear()
+
     def _heater_power(self, t: float) -> float | None:
         """Emitter power at ``t`` from the noted cycles: the power of the cycle when on, 0 when off, None when no noted
         cycle covers ``t``."""
