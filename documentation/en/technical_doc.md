@@ -645,7 +645,9 @@ start, the last request, the values in force and the corrections are saved
 
 **Timing of the pulses, automatic calibration, report.**
 `pulse_timing.quiet_window(wall, position, log, lag_s, require_history)` (pure) is
-true when: it is dark at the home position (`quiet_periods/solar.py`, `is_dark`);
+true when: it is dark at the home position from `wall` to `wall + D` (`quiet_periods/solar.py`,
+`is_dark(position, wall, until)`, the blocks of a polar night chained; $D$ below), so that the event of the pulse
+is not cut at the sunrise and read in daylight (`ModelReader`);
 the setpoint and the HVAC mode have not changed for `QUIET_STABLE_S = 1 h`
 (`SetpointLog.last_change`, the start of the observation when there is no change);
 and, when the log covers at least `QUIET_DAYS = 2` days (`wall - since`), for

@@ -534,7 +534,9 @@ sans valeurs transmises.
 
 **Moment des impulsions, calibration automatique, rapport.**
 `pulse_timing.quiet_window(wall, position, log, lag_s, require_history)` (pure) est vraie lorsque : il fait nuit à la
-position du domicile (`quiet_periods/solar.py`, `is_dark`) ; la consigne et le mode HVAC n'ont pas changé depuis
+position du domicile de `wall` à `wall + D` (`quiet_periods/solar.py`, `is_dark(position, wall, until)`, les blocs
+d'une nuit polaire enchaînés ; $D$ ci-dessous), pour que l'événement de l'impulsion ne soit pas coupé au lever du
+soleil et lu de jour (`ModelReader`) ; la consigne et le mode HVAC n'ont pas changé depuis
 `QUIET_STABLE_S = 1 h` (`SetpointLog.last_change`, le début de l'observation s'il n'y a aucun changement) ; et, lorsque
 le journal couvre au moins `QUIET_DAYS = 2` jours (`wall - since`), pour $d = 1, 2$ aucun changement n'a lieu dans
 $[t - 24d\,\mathrm{h},\ t - 24d\,\mathrm{h} + D]$ avec $D = \mathrm{clamp}(6S, 3\,\mathrm{h}, 6\,\mathrm{h})$

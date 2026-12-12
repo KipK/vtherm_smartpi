@@ -1,8 +1,9 @@
 """When a measurement pulse may start: the quiet window.
 
 A pulse holds the room away from its setpoint for hours, so it starts only when nothing else is expected to move the
-setpoint: at night (darkness at the home position, smartpi/quiet_periods/solar.py), after the setpoint and the HVAC
-mode have been left alone for ``QUIET_STABLE_S``, and, once the setpoint log covers the two previous days, when the
+setpoint: at night (darkness at the home position, smartpi/quiet_periods/solar.py, from the start to the end of the
+hours looked at after it, so that the event of the pulse is read in darkness), after the setpoint and the HVAC mode
+have been left alone for ``QUIET_STABLE_S``, and, once the setpoint log covers the two previous days, when the
 setpoint did not change in the same hours of those two days (a scheduled change repeats from one day to the next). The
 hours looked at after the start last ``pulse_window_s``: six emitter lags, within ``WINDOW_MIN_S`` and ``WINDOW_MAX_S``
 (three hours when the lag is unknown). All times are wall-clock epoch seconds.
@@ -149,25 +150,33 @@ def cut_expected(wall: float, log: CutLog, lag_s: float | None = None) -> bool:
     return False
 
 
-def is_dark(position: Any, wall: float) -> bool:
-    """True when it is certainly dark at ``position`` at ``wall``."""
-    return any(a <= wall < b for a, b in dark_intervals(position, wall, wall + 1.0))
+def is_dark(position: Any, wall: float, until: float | None = None) -> bool:
+    """True when it is certainly dark at ``position`` at ``wall`` and, with ``until``, without a break up to ``until``
+    (the blocks of a long darkness follow each other)."""
+    end = wall if until is None else max(until, wall)
+    reached = None
+    for a, b in sorted(dark_intervals(position, wall, end + 1.0)):
+        if a <= (wall if reached is None else reached) < b:
+            reached = b
+    return reached is not None and reached > end
 
 
 def quiet_window(
     wall: float, position: Any, log: SetpointLog, lag_s: float | None = None, require_history: bool = False,
 ) -> bool:
-    """True when a pulse may start at ``wall``: it is dark at ``position``, the setpoint and the mode have not changed
-    for ``QUIET_STABLE_S``, and, when the log covers the ``QUIET_DAYS`` previous days, none changed in the hours
-    ``[wall - d days, wall - d days + pulse_window_s(lag_s)]`` of those days. Without that coverage the prediction is
-    skipped, or the window is refused when ``require_history``."""
-    if position is None or log.since is None or not is_dark(position, wall):
+    """True when a pulse may start at ``wall``: it is dark at ``position`` from ``wall`` to the end of the hours
+    looked at, ``wall + pulse_window_s(lag_s)`` (the event of the pulse is then read in darkness, not cut at the
+    sunrise), the setpoint and the mode have not changed for ``QUIET_STABLE_S``, and, when the log covers the
+    ``QUIET_DAYS`` previous days, none changed in the hours ``[wall - d days, wall - d days + pulse_window_s(lag_s)]``
+    of those days. Without that coverage the prediction is skipped, or the window is refused when
+    ``require_history``."""
+    window = pulse_window_s(lag_s)
+    if position is None or log.since is None or not is_dark(position, wall, wall + window):
         return False
     if wall - log.last_change < QUIET_STABLE_S:
         return False
     if wall - log.since < QUIET_DAYS * DAY_S:
         return not require_history
-    window = pulse_window_s(lag_s)
     return not any(
         _changed_between(log.changes, wall - d * DAY_S, wall - d * DAY_S + window) for d in range(1, QUIET_DAYS + 1))
 

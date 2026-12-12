@@ -63,6 +63,20 @@ def test_the_window_needs_darkness_and_a_known_position():
     assert quiet_window(NIGHT, None, _log(NIGHT, 0.5)) is False
 
 
+def test_the_darkness_must_last_over_the_hours_looked_at():
+    # 06:30 local in winter: still dark, but the sunrise comes within the three hours a pulse looks at, so its event
+    # would be cut at the sunrise and read in daylight
+    dawn = datetime(2026, 1, 15, 5, 30, tzinfo=timezone.utc).timestamp()
+    assert is_dark(POSITION, dawn) and not is_dark(POSITION, dawn, dawn + pulse_window_s(None))
+    assert quiet_window(dawn, POSITION, _log(dawn, 0.5)) is False
+    # at 03:00 local three hours of darkness remain, not six: the window follows the emitter lag
+    assert quiet_window(NIGHT, POSITION, _log(NIGHT, 0.5), lag_s=1800.0) is True
+    assert quiet_window(NIGHT, POSITION, _log(NIGHT, 0.5), lag_s=3600.0) is False
+    # the blocks of a polar night follow each other
+    polar = validate_position(80.0, 15.0)
+    assert is_dark(polar, NIGHT, NIGHT + 30.0 * H)
+
+
 def test_the_setpoint_and_the_mode_must_have_been_unchanged_for_an_hour():
     assert quiet_window(NIGHT, POSITION, _log(NIGHT, 5, changes=(0.9,))) is False
     assert quiet_window(NIGHT, POSITION, _log(NIGHT, 5, changes=(1.1,))) is True
@@ -85,12 +99,14 @@ def test_the_two_previous_days_are_looked_at_only_when_the_log_covers_them():
 def test_the_hours_looked_at_follow_six_emitter_lags_within_three_and_six_hours():
     assert pulse_window_s(None) == 3 * H and pulse_window_s(0.0) == 3 * H and pulse_window_s(600.0) == 3 * H
     assert pulse_window_s(3600.0) == 6 * H and pulse_window_s(7200.0) == 6 * H and pulse_window_s(2700.0) == 4.5 * H
-    # a change 24 h - 5 h before: inside the window of an emitter lag of 1 h (6 h), outside the one of 30 min (3 h)
-    log = _log(NIGHT, 3, changes=(24.0 - 5.0,))
-    assert quiet_window(NIGHT, POSITION, log, lag_s=3600.0) is False
-    assert quiet_window(NIGHT, POSITION, log, lag_s=1800.0) is True
-    assert quiet_window(NIGHT, POSITION, log, lag_s=None) is True
-    assert quiet_window(NIGHT, POSITION, _log(NIGHT, 3, changes=(24.0 - 6.5,)), lag_s=7200.0) is True
+    # a change 24 h - 5 h before: inside the window of an emitter lag of 1 h (6 h), outside the one of 30 min (3 h);
+    # at midnight local six hours of darkness remain
+    evening = datetime(2026, 1, 14, 23, 0, tzinfo=timezone.utc).timestamp()
+    log = _log(evening, 3, changes=(24.0 - 5.0,))
+    assert quiet_window(evening, POSITION, log, lag_s=3600.0) is False
+    assert quiet_window(evening, POSITION, log, lag_s=1800.0) is True
+    assert quiet_window(evening, POSITION, log, lag_s=None) is True
+    assert quiet_window(evening, POSITION, _log(evening, 3, changes=(24.0 - 6.5,)), lag_s=7200.0) is True
 
 
 # -- the setpoint log -------------------------------------------------------------------------------------------------

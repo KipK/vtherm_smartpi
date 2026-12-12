@@ -525,7 +525,7 @@ The calibration is summarised in `live.calibration` (see [Diagnostics](diagnosti
 
 A pulse holds the room away from its setpoint for hours, so the pulses of an automatic calibration (see below) start only in a quiet window, and so do the pulses of the direct start's learning stage beyond the first three of a mode when the home position is known (without the two days of observation below). The first three pulses of the direct start's learning stage, the pulse you ask for during it and those of a calibration you request have no timing rule (the wait after a restart, see above, applies to the pulses of the learning stage). At the moment of the start of a pulse of an automatic calibration:
 
-- it is dark at the home position (the position of Home Assistant; the sun is computed, no sensor is needed),
+- it is dark at the home position (the position of Home Assistant; the sun is computed, no sensor is needed), and it stays dark over the time a pulse needs (below), so that its heating response is read at night: a start shortly before sunrise waits for the next evening. A calibration you request has no such rule: ask for one by day when you know that no sun reaches the room,
 - the setpoint and the mode (heating, cooling, off) have not changed for at least 1 hour,
 - when SmartPI has watched the setpoint for at least the two previous days, the setpoint did not change in the same hours of those two days, over the time a pulse needs: six emitter lags, between 3 and 6 hours (3 hours while the lag is unknown). A scheduled change repeats from one day to the next, so this foresees it. Without two days of observation, or without a known home position, no pulse of an automatic calibration starts.
 
