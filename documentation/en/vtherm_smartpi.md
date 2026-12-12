@@ -542,6 +542,8 @@ The response model of a mode is confirmed when two measured events of the mode a
 
 It uses the same path and the same refusals as the service. It stops as soon as the response model of the mode is confirmed, by a calibration or by the events of the regulation. `live.calibration.automatic_status` tells where it stands.
 
+When it cannot start, SmartPI tells you once in the calibration notification of the thermostat: after 3 days spent waiting only for a quiet night (nights too short for a pulse, a setpoint that changes every night, a heating cut expected every night; time when the thermostat is off, the learning blocked or a calibration running does not count), or at once when the home position is unknown. Request a calibration yourself then, at a moment when no sun reaches the room and the setpoint stays unchanged for about the time of a pulse, by day if need be.
+
 #### Report at the end of a calibration
 
 Every calibration, requested or automatic, records the pulses that were interrupted: a `setpoint change`, a `thermostat stopped` (off, window, power shedding), a `mode change`, a `learning paused` (pause of the service), a `disturbance` or a `water temperature missing`, with the time. When the calibration ends, SmartPI fires the `vtherm_smartpi_event` bus event with `type: calibration_ended` and these fields: `result`, `automatic`, `interruptions` (reason and time), `pulses` (pulses that ran), `response_confirmed`, `responses` (heating responses the response model took), `heating_rate` (`agree`, `disagree` or `not read`: whether the heating-rate readings agree), `outcomes` (what became of each response, in plain words) and `retry` (`true` when SmartPI will ask for an automatic calibration again).

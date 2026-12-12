@@ -14,6 +14,14 @@ first quiet window after its learning stage. The request stops as soon as the mo
 by the events of the regulation. The class also keeps the stage clock of the learning stage (``staged``: first time
 the stage ran in the mode without values kept by the start readings or without a response model, read by
 ``LearningStart.stage_overdue``).
+
+When the automatic calibration cannot start, the user is told once, so that a calibration may be requested instead
+(smartpi/calibration_report.py sends the notice): at once when the home position is unknown (``NOTICE_NO_POSITION``:
+no night can be chosen), and after ``AUTO_CALIBRATION_NOTICE_S`` spent waiting for the quiet window alone
+(``NOTICE_NO_NIGHT``: the calibration is due and nothing else holds it back, but no night long enough with the
+setpoint left alone comes; time spent off, blocked or busy is not counted, nor a gap between two calculations beyond
+``NOTICE_GAP_S``). The waiting time and the notices given are kept per mode and dropped when an automatic calibration
+starts or the mode is confirmed.
 Wall-clock epoch seconds.
 """
 from __future__ import annotations
@@ -25,6 +33,12 @@ from .timestamp_utils import normalize_wall_timestamp
 AUTO_CALIBRATION_WAIT_S = 3.0 * 86400.0   # the carried-over state must have lasted this long
 AUTO_CALIBRATION_ATTEMPTS = 3             # automatic calibrations started per mode, at most
 AUTO_CALIBRATION_RETRY_S = 20.0 * 3600.0  # minimum time between two automatic starts in a mode
+AUTO_CALIBRATION_NOTICE_S = AUTO_CALIBRATION_WAIT_S   # waiting for the quiet window this long gives the notice
+NOTICE_GAP_S = 3600.0                     # a longer gap between two calculations is not counted as waiting
+
+NOTICE_NO_NIGHT = "no quiet night"
+NOTICE_NO_POSITION = "home position unknown"
+_NOTICES = (NOTICE_NO_NIGHT, NOTICE_NO_POSITION)
 
 STATUS_NOT_NEEDED = "not needed"
 STATUS_WAIT_UPDATE = "waiting: 3 days after the update"
@@ -49,6 +63,10 @@ class AutoCalibration:
         self.attempts: dict[str, int] = {}
         self.last: dict[str, float] = {}
         self.staged: dict[str, float] = {}   # first time the learning stage ran in the mode without kept values or model
+        self.waited: dict[str, float] = {}   # seconds spent waiting for the quiet window alone
+        self.noticed: dict[str, str] = {}    # notice given for the present wait
+        self.notice: tuple[str, str] | None = None   # (mode, notice) to send, taken once (runtime)
+        self._waiting_at: dict[str, float] = {}      # last calculation that waited for the quiet window (runtime)
 
     def observe_stage(self, wall: float, mode: str, learning_stage: bool, kept: bool, modelled: bool = True) -> None:
         """Once per calculation: the stage clock of ``mode`` runs while its learning stage has no values kept, or values
@@ -65,6 +83,7 @@ class AutoCalibration:
         if confirmed:
             self.seen.pop(mode, None)
             self.unconfirmed.pop(mode, None)
+            self._forget_wait(mode)
         elif carried:
             self.seen.setdefault(mode, wall)
             self.unconfirmed.pop(mode, None)
@@ -89,6 +108,40 @@ class AutoCalibration:
         """An automatic calibration of ``mode`` started."""
         self.attempts[mode] = self.attempts.get(mode, 0) + 1
         self.last[mode] = wall
+        self._forget_wait(mode)
+
+    def _forget_wait(self, mode: str) -> None:
+        self.waited.pop(mode, None)
+        self.noticed.pop(mode, None)
+        self._waiting_at.pop(mode, None)
+
+    def note_wait(self, wall: float, mode: str, waiting: bool) -> None:
+        """Once per calculation with a known home position: ``waiting`` when the calibration of ``mode`` is due and
+        only the quiet window (or an expected heating cut) holds it back. The notice ``NOTICE_NO_NIGHT`` is due once
+        that wait has lasted ``AUTO_CALIBRATION_NOTICE_S``."""
+        last = self._waiting_at.pop(mode, None)
+        if not waiting:
+            return
+        if last is not None:
+            self.waited[mode] = self.waited.get(mode, 0.0) + min(max(wall - last, 0.0), NOTICE_GAP_S)
+        self._waiting_at[mode] = wall
+        if self.waited.get(mode, 0.0) >= AUTO_CALIBRATION_NOTICE_S:
+            self._give(mode, NOTICE_NO_NIGHT)
+
+    def note_no_position(self, mode: str) -> None:
+        """The calibration of ``mode`` is due but the home position is unknown: the notice ``NOTICE_NO_POSITION``."""
+        self._waiting_at.pop(mode, None)
+        self._give(mode, NOTICE_NO_POSITION)
+
+    def _give(self, mode: str, notice: str) -> None:
+        if self.noticed.get(mode) != notice:
+            self.noticed[mode] = notice
+            self.notice = (mode, notice)
+
+    def take_notice(self) -> tuple[str, str] | None:
+        """The notice to send (mode, kind), once."""
+        notice, self.notice = self.notice, None
+        return notice
 
     def status(self, wall: float, in_progress: bool, position_known: bool) -> str:
         """Plain status of the current mode for the published diagnostics (``in_progress``: an automatic calibration is
@@ -107,10 +160,12 @@ class AutoCalibration:
         return STATUS_WAIT_UPDATE if wall - self.seen[mode] < AUTO_CALIBRATION_WAIT_S else STATUS_WAIT_NIGHT
 
     def save(self) -> dict[str, Any] | None:
-        if not (self.seen or self.unconfirmed or self.attempts or self.last or self.staged):
+        if not (self.seen or self.unconfirmed or self.attempts or self.last or self.staged or self.waited
+                or self.noticed):
             return None
         return {"seen": dict(self.seen), "unconfirmed": dict(self.unconfirmed), "attempts": dict(self.attempts),
-                "last": dict(self.last), "staged": dict(self.staged)}
+                "last": dict(self.last), "staged": dict(self.staged), "waited": dict(self.waited),
+                "noticed": dict(self.noticed)}
 
     def load(self, saved: object) -> None:
         """Restore what ``save`` wrote (the keys of an earlier version that this class no longer keeps are ignored: the
@@ -126,3 +181,9 @@ class AutoCalibration:
         for mode, n in (saved.get("attempts") if isinstance(saved.get("attempts"), dict) else {}).items():
             if isinstance(mode, str) and isinstance(n, int) and not isinstance(n, bool) and n >= 0:
                 self.attempts[mode] = min(n, AUTO_CALIBRATION_ATTEMPTS)
+        for mode, value in (saved.get("waited") if isinstance(saved.get("waited"), dict) else {}).items():
+            if isinstance(mode, str) and isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                self.waited[mode] = float(value)
+        for mode, notice in (saved.get("noticed") if isinstance(saved.get("noticed"), dict) else {}).items():
+            if isinstance(mode, str) and notice in _NOTICES:
+                self.noticed[mode] = notice

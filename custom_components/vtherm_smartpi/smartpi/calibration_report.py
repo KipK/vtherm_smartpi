@@ -12,6 +12,11 @@ will be asked for again gives the bus event only. The notification says what hap
 measured and why the response is not confirmed, heating-rate readings, interruptions), what it means for the
 regulation and what to do; the advice on the setpoint is given only when a setpoint change interrupted a pulse. Texts
 come from the ``issues`` section of the translations.
+
+The notice that the automatic calibration cannot start (``LearningStart.take_notice``, smartpi/auto_calibration.py) uses
+the same notification: no quiet night came for days, or the home position is unknown; it suggests requesting a
+calibration at a moment when no sun reaches the room. It is given once per wait; a later calibration report replaces
+it and a confirmed calibration dismisses it. It gives no bus event.
 """
 from __future__ import annotations
 
@@ -23,6 +28,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.helpers import translation
 
 from ..const import DOMAIN, EventType
+from .auto_calibration import NOTICE_NO_POSITION
 from .calibration import HEATING_RATE_AGREE, HEATING_RATE_DISAGREE, RESULT_CANCELLED
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,6 +59,20 @@ _TEXTS = {   # translation key -> English text used when the translation is miss
     "calibration_action_request": "You can request a calibration again later.",
     "calibration_advice_setpoint": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably "
                                    "at night.",
+}
+_NOTICE_KEYS = {NOTICE_NO_POSITION: "calibration_notice_no_position"}
+_NOTICE_KEY_NO_NIGHT = "calibration_notice_no_night"
+_NOTICE_TEXTS = {   # translation key -> English message used when the translation is missing
+    "calibration_notice_no_night": "SmartPI has found no quiet night for the automatic calibration of {name} in "
+                                   "{days} days: a pulse needs a night of about {duration} with the setpoint "
+                                   "unchanged. You can request a calibration yourself (service "
+                                   "force_smartpi_calibration) at a moment when no sun reaches the room and the "
+                                   "setpoint stays unchanged for about {duration}, by day too.",
+    "calibration_notice_no_position": "The home position is not set in Home Assistant: SmartPI cannot choose a night "
+                                      "for the automatic calibration of {name}. Set the home location in Home "
+                                      "Assistant, or request a calibration yourself (service "
+                                      "force_smartpi_calibration) at a moment when no sun reaches the room and the "
+                                      "setpoint stays unchanged for about {duration}.",
 }
 _TITLE = "SmartPI calibration of {name}"
 _MESSAGE = "Calibration of {name}: {result}.\n\n{details}\n\n{meaning}\n\n{action}"
@@ -129,9 +149,35 @@ async def async_report_calibration(thermostat: Any, report: dict[str, Any]) -> N
         _LOGGER.exception("%s - Calibration report failed", getattr(thermostat, "entity_id", ""))
 
 
+def compose_notice(words: dict[str, str], name: str, notice: dict[str, Any]) -> str:
+    """The text of the notice that the automatic calibration cannot start, with the translations ``words``."""
+    key = _NOTICE_KEYS.get(notice["notice"], _NOTICE_KEY_NO_NIGHT)
+    return words.get(f"{_PREFIX}.{key}.description", _NOTICE_TEXTS[key]).format(
+        name=name, days=notice.get("waited_days", 0), duration=f"{round(notice['duration_s'] / 3600.0)} h")
+
+
+async def async_notify_waiting(thermostat: Any, notice: dict[str, Any]) -> None:
+    """Create the notification of the thermostat for ``notice``; a failure is logged, never raised."""
+    hass = thermostat.hass
+    try:
+        words = await translation.async_get_translations(hass, hass.config.language, "issues", {DOMAIN})
+        name = getattr(thermostat, "name", None) or thermostat.entity_id
+        title = words.get(f"{_PREFIX}.calibration_report.title", _TITLE).format(name=name)
+        persistent_notification.async_create(hass, compose_notice(words, name, notice), title=title,
+                                             notification_id=notification_id(thermostat))
+    except Exception:  # pylint: disable=broad-except
+        _LOGGER.exception("%s - Calibration notice failed", getattr(thermostat, "entity_id", ""))
+
+
 def schedule_report(thermostat: Any, algo: Any) -> None:
-    """Called by the handler after each calculation: send the report of a calibration that has just ended, if any."""
-    take = getattr(getattr(algo, "_start", None), "take_report", None)  # pylint: disable=protected-access
+    """Called by the handler after each calculation: send the report of a calibration that has just ended and the
+    notice that the automatic calibration cannot start, if any."""
+    start = getattr(algo, "_start", None)  # pylint: disable=protected-access
+    take = getattr(start, "take_report", None)
     report = take() if callable(take) else None
     if isinstance(report, dict):
         thermostat.hass.async_create_task(async_report_calibration(thermostat, report))
+    take = getattr(start, "take_notice", None)
+    notice = take() if callable(take) else None
+    if isinstance(notice, dict):
+        thermostat.hass.async_create_task(async_notify_waiting(thermostat, notice))

@@ -280,6 +280,14 @@
       "title": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night.",
       "description": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night."
     },
+    "calibration_notice_no_night": {
+      "title": "No quiet night for the automatic calibration",
+      "description": "SmartPI has found no quiet night for the automatic calibration of {name} in {days} days: a pulse needs a night of about {duration} with the setpoint unchanged. You can request a calibration yourself (service force_smartpi_calibration) at a moment when no sun reaches the room and the setpoint stays unchanged for about {duration}, by day too."
+    },
+    "calibration_notice_no_position": {
+      "title": "Home position unknown for the automatic calibration",
+      "description": "The home position is not set in Home Assistant: SmartPI cannot choose a night for the automatic calibration of {name}. Set the home location in Home Assistant, or request a calibration yourself (service force_smartpi_calibration) at a moment when no sun reaches the room and the setpoint stays unchanged for about {duration}."
+    },
     "deprecated_learning_pause": {
       "title": "SmartPI: deprecated learning pause",
       "description": "The SmartPI learning of {name} was paused with the action vtherm_smartpi.set_smartpi_learning. This action is deprecated and will be removed in a future version.\n\nTo suspend the learning, set a disturbance entity in the SmartPI settings and turn it on instead, for example from the automation that calls this action."

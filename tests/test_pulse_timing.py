@@ -13,8 +13,12 @@ from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_COOL, VThe
 from custom_components.vtherm_smartpi.smartpi import calibration_report
 from custom_components.vtherm_smartpi.smartpi.auto_calibration import (
     AUTO_CALIBRATION_ATTEMPTS,
+    AUTO_CALIBRATION_NOTICE_S,
     AUTO_CALIBRATION_RETRY_S,
     AUTO_CALIBRATION_WAIT_S,
+    NOTICE_GAP_S,
+    NOTICE_NO_NIGHT,
+    NOTICE_NO_POSITION,
     AutoCalibration,
 )
 from custom_components.vtherm_smartpi.smartpi.calibration import (
@@ -283,6 +287,110 @@ def test_the_auto_state_loads_tolerantly():
         assert auto.seen == {} and auto.attempts == {}
     auto.load({"attempts": {"heat": 9}})
     assert auto.attempts == {"heat": AUTO_CALIBRATION_ATTEMPTS}
+
+
+# -- the notice when the automatic calibration cannot start -----------------------------------------------------------
+def test_waiting_three_days_for_a_quiet_night_gives_one_notice(clock):
+    algo = _learned()
+    start = algo._start
+    wall = NOON
+    _prime(algo, clock, wall)
+    steps = int(AUTO_CALIBRATION_NOTICE_S // (0.5 * H))
+    for _ in range(steps):                          # due, held back by the quiet window only (by day, or a moving setpoint)
+        _prime(algo, clock, wall)
+        algo._start.setpoints.changes = [wall - 0.5 * H]
+        assert _auto(algo) is False
+        wall += 0.5 * H
+    assert start.take_notice() is None
+    _prime(algo, clock, wall)
+    start.setpoints.changes = [wall - 0.5 * H]
+    assert _auto(algo) is False
+    notice = start.take_notice()
+    assert notice["notice"] == NOTICE_NO_NIGHT and notice["mode"] == "heat" and notice["waited_days"] == 3
+    assert notice["duration_s"] == pulse_window_s(algo.anticipation_horizon(VThermHvacMode_HEAT).seconds)
+    assert start.take_notice() is None              # taken once
+    _prime(algo, clock, wall + 0.5 * H)
+    start.setpoints.changes = [wall]
+    assert _auto(algo) is False and start.take_notice() is None   # given once per wait
+
+
+def test_time_held_back_by_something_else_or_a_long_gap_is_not_waiting(clock):
+    auto = AutoCalibration()
+    auto.note_wait(0.0, "heat", True)
+    auto.note_wait(10 * H, "heat", True)            # a gap: at most an hour counts
+    assert auto.waited == {"heat": NOTICE_GAP_S}
+    auto.note_wait(10.5 * H, "heat", False)         # off, blocked, busy: not counted, and the next wait starts again
+    auto.note_wait(20 * H, "heat", True)
+    assert auto.waited == {"heat": NOTICE_GAP_S}
+    algo = _learned()
+    _prime(algo, clock, NOON)
+    algo._last_restart_reason = "off"
+    for _ in range(4):
+        clock.wall += H
+        _auto(algo)
+    assert algo._start.auto.waited == {}
+
+
+def test_a_start_or_a_confirmation_ends_the_wait_and_its_notice():
+    auto = AutoCalibration()
+    auto.waited, auto.noticed = {"heat": AUTO_CALIBRATION_NOTICE_S}, {"heat": NOTICE_NO_NIGHT}
+    auto.started(0.0, "heat")
+    assert auto.waited == {} and auto.noticed == {}
+    auto.waited, auto.noticed = {"heat": 1.0}, {"heat": NOTICE_NO_NIGHT}
+    auto.observe(0.0, "heat", carried=False, confirmed=True)
+    assert auto.waited == {} and auto.noticed == {}
+
+
+def test_a_due_calibration_without_a_home_position_gives_its_notice_at_once(clock):
+    algo = _learned()
+    _prime(algo, clock, NIGHT)
+    algo._start.model_reading.position = None
+    assert _auto(algo) is False
+    notice = algo._start.take_notice()
+    assert notice["notice"] == NOTICE_NO_POSITION
+    assert _auto(algo) is False and algo._start.take_notice() is None
+    _prime(algo, clock, NIGHT, seen_days=1.0)            # not due yet: no notice
+    algo._start.auto.noticed = {}
+    algo._start.model_reading.position = None
+    assert _auto(algo) is False and algo._start.take_notice() is None
+
+
+def test_the_wait_and_its_notice_are_saved_and_load_tolerantly():
+    auto = AutoCalibration()
+    auto.waited, auto.noticed = {"heat": 7200.0}, {"heat": NOTICE_NO_NIGHT}
+    other = AutoCalibration()
+    other.load(auto.save())
+    assert other.waited == {"heat": 7200.0} and other.noticed == {"heat": NOTICE_NO_NIGHT}
+    other.load({"waited": {"heat": -1, "cool": "x"}, "noticed": {"heat": "other"}})
+    assert other.waited == {} and other.noticed == {}
+
+
+async def test_the_notice_uses_the_notification_of_the_thermostat(notifier):
+    create, _dismiss = notifier
+    thermostat = _thermostat()
+    await calibration_report.async_notify_waiting(
+        thermostat, {"mode": "heat", "notice": NOTICE_NO_NIGHT, "waited_days": 3, "duration_s": 3 * H})
+    message = create.call_args.args[1]
+    assert create.call_args.kwargs["notification_id"] == "vtherm_smartpi_calibration_uid1"
+    assert "no quiet night" in message and "in 3 days" in message and "about 3 h" in message
+    assert "force_smartpi_calibration" in message and "no sun reaches the room" in message
+    await calibration_report.async_notify_waiting(
+        thermostat, {"mode": "heat", "notice": NOTICE_NO_POSITION, "waited_days": 0, "duration_s": 3 * H})
+    assert "home position is not set" in create.call_args.args[1]
+    assert thermostat.hass.bus.async_fire.call_count == 0
+
+
+async def test_the_handler_side_function_sends_a_pending_notice_once(clock):
+    algo = _learned()
+    _prime(algo, clock, NIGHT)
+    algo._start.model_reading.position = None
+    _auto(algo)
+    thermostat = _thermostat()
+    tasks = []
+    thermostat.hass.async_create_task = lambda coro: (tasks.append(coro.__qualname__), coro.close())
+    calibration_report.schedule_report(thermostat, algo)
+    calibration_report.schedule_report(thermostat, algo)
+    assert tasks == ["async_notify_waiting"]
 
 
 # -- the start of the pulses -------------------------------------------------------------------------------------------
@@ -622,6 +730,9 @@ def test_every_word_of_the_report_is_translated_in_english_french_and_german():
         for key, english in calibration_report._TEXTS.items():
             placeholders = set(re.findall(r"{\w+}", english))
             assert issues[key]["title"] and set(re.findall(r"{\w+}", issues[key]["title"])) == placeholders, key
+        for key, english in calibration_report._NOTICE_TEXTS.items():
+            placeholders = set(re.findall(r"{\w+}", english))
+            assert issues[key]["title"] and set(re.findall(r"{\w+}", issues[key]["description"])) == placeholders, key
         report = issues["calibration_report"]
         for placeholder in ("{name}", "{result}", "{details}", "{meaning}", "{action}"):
             assert placeholder in report["description"]

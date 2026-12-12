@@ -402,7 +402,8 @@ class LearningStart:
     def _auto_calibrate(self, hvac_mode: object, learning_stage: bool) -> None:
         """Ask for the calibration of the mode when its response model is not confirmed (smartpi/auto_calibration.py):
         the same request, with the same refusals, as the service; the quiet window, with the two-day history, and no
-        heating cut expected decide the moment. Nothing without a known home position."""
+        heating cut expected decide the moment. Nothing without a known home position. The wait for the quiet window
+        alone, and a due calibration without a home position, are noted for the notice to the user (``take_notice``)."""
         if hvac_mode not in (VThermHvacMode_HEAT, VThermHvacMode_COOL):
             return
         mode, wall, cal = str(hvac_mode), time.time(), self.calibration
@@ -413,13 +414,32 @@ class LearningStart:
         )
         self._seed_from_readings(hvac_mode)
         position = self.model_reading.position
-        if (learning_stage or position is None or self._blocked() or cal.in_progress or cal.too_soon()
-                or getattr(self._owner, "_last_restart_reason", None) == "off" or not self.auto.due(wall, mode)):
+        held = (learning_stage or self._blocked() or cal.in_progress or cal.too_soon()
+                or getattr(self._owner, "_last_restart_reason", None) == "off" or not self.auto.due(wall, mode))
+        if position is None:
+            if not held:
+                self.auto.note_no_position(mode)
+            return
+        if held:
+            self.auto.note_wait(wall, mode, False)
             return
         lag = self._lag_s(hvac_mode)
         if quiet_window(wall, position, self.setpoints, lag, require_history=True) and not cut_expected(
                 wall, self.cuts, lag) and self.request_calibration(self.phase, True, automatic=True):
             self.auto.started(wall, mode)
+        else:
+            self.auto.note_wait(wall, mode, True)
+
+    def take_notice(self) -> dict[str, Any] | None:
+        """The notice that the automatic calibration cannot start, once (smartpi/calibration_report.py sends it): the
+        mode, the kind (``NOTICE_NO_NIGHT`` or ``NOTICE_NO_POSITION``), the days waited and ``duration_s``, the time a
+        pulse keeps the setpoint busy."""
+        notice = self.auto.take_notice()
+        if notice is None:
+            return None
+        mode, kind = notice
+        return {"mode": mode, "notice": kind, "waited_days": round(self.auto.waited.get(mode, 0.0) / 86400.0),
+                "duration_s": pulse_window_s(self._lag_s(mode))}
 
     def _note_interruptions(self) -> None:
         """Give the interruptions of calibration pulses to the calibration in progress (its end report lists them)."""

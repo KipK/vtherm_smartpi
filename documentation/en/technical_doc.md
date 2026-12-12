@@ -696,6 +696,16 @@ mode without values kept by the readings (`observe_stage`, `LearningStart.stage_
 nor `unconfirmed`, then `in progress`, `attempts used`, `home position unknown`,
 `waiting: quiet night (response not confirmed)` for an unconfirmed mode,
 `waiting: 3 days after the update` or `waiting: quiet night` for a carried one.
+When the calibration is due and nothing but the quiet window (or an expected cut) holds it back,
+`AutoCalibration.note_wait` adds the time since the previous such calculation (at most
+`NOTICE_GAP_S = 1 h`) to `waited`; any other hold resets the count of that wait. After
+`AUTO_CALIBRATION_NOTICE_S = 3 days` the notice `no quiet night` is given once, and at once
+`home position unknown` when the calibration is due without a position (`note_no_position`);
+`noticed` keeps the notice given. Both are saved in `auto_calibration` (`waited`, `noticed`) and dropped
+when an automatic calibration starts or the mode is confirmed. `LearningStart.take_notice` gives it once to
+`calibration_report.schedule_report`, which shows it in the calibration notification of the thermostat
+(`async_notify_waiting`, texts `issues.calibration_notice_no_night` and `calibration_notice_no_position`),
+with no bus event.
 
 Each calibration records the interruptions of its pulses (`MeasurePulse.interrupted`
 taken by `LearningStart._note_interruptions`; reasons `setpoint change`, `thermostat

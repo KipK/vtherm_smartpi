@@ -280,6 +280,14 @@
       "title": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts.",
       "description": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts."
     },
+    "calibration_notice_no_night": {
+      "title": "Keine ruhige Nacht für die automatische Kalibrierung",
+      "description": "SmartPI hat in {days} Tagen keine ruhige Nacht für die automatische Kalibrierung von {name} gefunden: Ein Impuls braucht eine Nacht von etwa {duration} mit unverändertem Sollwert. Sie können selbst eine Kalibrierung anfordern (Dienst force_smartpi_calibration), zu einem Zeitpunkt, an dem keine Sonne den Raum erreicht und der Sollwert etwa {duration} unverändert bleibt, auch tagsüber."
+    },
+    "calibration_notice_no_position": {
+      "title": "Standort des Zuhauses für die automatische Kalibrierung unbekannt",
+      "description": "Der Standort des Zuhauses ist in Home Assistant nicht festgelegt: SmartPI kann keine Nacht für die automatische Kalibrierung von {name} wählen. Legen Sie den Standort des Zuhauses in Home Assistant fest oder fordern Sie selbst eine Kalibrierung an (Dienst force_smartpi_calibration), zu einem Zeitpunkt, an dem keine Sonne den Raum erreicht und der Sollwert etwa {duration} unverändert bleibt."
+    },
     "deprecated_learning_pause": {
       "title": "SmartPI: veraltete Lernpause",
       "description": "Das SmartPI-Lernen von {name} wurde mit der Aktion vtherm_smartpi.set_smartpi_learning pausiert. Diese Aktion ist veraltet und wird in einer zukünftigen Version entfernt.\n\nUm das Lernen auszusetzen, legen Sie in den SmartPI-Einstellungen eine Störungs-Entität fest und schalten Sie diese stattdessen ein, zum Beispiel aus der Automatisierung, die diese Aktion aufruft."
