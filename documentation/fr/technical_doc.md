@@ -140,7 +140,7 @@ L'apprentissage repose sur `LearningWindowManager` et sur une fenêtre glissante
 - conserve l'apprentissage passif OFF/`b` sous ses garde-fous physiques existants ;
   les réponses dues uniquement à une perturbation ne sont pas bloquées par ce gate
   de consigne,
-- n'ouvre aucune fenêtre de l'étape d'apprentissage (bootstrap ou démarrage direct) avant la publication du modèle de réponse du mode, provisoire compris (`skip: learning stage - response model not yet published`, 3.7), sauf si l'étape dure depuis `LEARNING_STAGE_MAX_S` (3 jours) dans le mode sans valeurs conservées par les lectures (`LearningStart.stage_overdue`, horloge `AutoCalibration.staged`, publié `learning.start.stage_limit`) : les fenêtres s'ouvrent alors sans modèle et les impulsions de l'étape s'arrêtent (une impulsion demandée par l'utilisateur démarre toujours),
+- n'ouvre aucune fenêtre de l'étape d'apprentissage (bootstrap ou démarrage direct) avant la publication du modèle de réponse du mode, provisoire compris (`skip: learning stage - response model not yet published`, 3.7), sauf si l'étape dure depuis `LEARNING_STAGE_MAX_S` (3 jours) dans le mode sans valeurs conservées par les lectures, ou avec des valeurs conservées et sans modèle de réponse ajusté (`LearningStart.stage_overdue`, horloge `AutoCalibration.staged`, publié `learning.start.stage_limit`) : les fenêtres s'ouvrent alors sans modèle ou, avec des valeurs conservées, sur le modèle amorcé par le retard de l'émetteur $S$ conservé par les lectures ($\theta = \tau_e = S/2$, `LearningStart._seed_from_readings`, publié `start readings`, `dead time assumed`), et les impulsions de l'étape s'arrêtent (une impulsion demandée par l'utilisateur démarre toujours),
 - applique une pause après reprise (`LEARNING_PAUSE_RESUME_MIN = 20`),
 - retarde le début de fenêtre jusqu'à l'extinction de la réponse transitoire (`skip: response transient (a|b)`), avec les attentes du modèle de réponse (3.7) : une fenêtre `a` débute au moins `min(θ + τ_e, moitié de l'épisode actif médian)` après l'échelon de puissance, une fenêtre `b` au moins `θ + τ_e` après la coupure de puissance. Sans modèle (hors étape d'apprentissage), il n'y a pas d'attente,
 - ne soumet pas une fenêtre active plus courte qu'un cycle PWM (`active_window_shorter_than_cycle`) : sa durée est fixée avant ses données, car arrêter dès qu'une fenêtre courte paraît significative favorise les pentes les plus fortes parmi les données bruitées. Pendant le bootstrap, le chauffage fonctionne à pleine puissance entre les seuils d'hystérésis et une phase de chauffe peut être plus courte qu'un cycle : le minimum est alors plafonné à la moitié de la phase de chauffe médiane (`AB_SETTLE_ACTIVE_CAP_FRAC`), mesurée sur les phases précédentes,
@@ -691,6 +691,14 @@ que l'amorçage tient, sauf si la racine de la moyenne des carrés de ses résid
 l'amorçage sur sa fenêtre (`prediction_rms_c`, `CALIBRATION_CLEARER_RATIO = 0.5`) : `accepted, not clearer than the
 values in force: does not replace them`. Sur une sonde grossière, un ajustement et l'amorçage restent tous deux dans
 l'escalier des lectures, et deux impulsions d'une même calibration ne sont pas des mesures indépendantes.
+
+Une étape d'apprentissage qui conserve des valeurs de ses lectures mais n'a aucun événement ajusté au bout de
+`LEARNING_STAGE_MAX_S` (tous les ajustements rejetés : sur un émetteur lent à plusieurs retards dans une pièce massive,
+un retard pur et un premier ordre restent à plus de `FIT_MAX_RMS_STEPS` pas de sonde de la température de la pièce)
+amorce le modèle du mode avec le retard de l'émetteur $S$ conservé par les lectures, $\theta = \tau_e = S/2$, publié en
+`start readings`, `dead time assumed`. Il est remplacé comme l'amorçage d'un état sauvegardé (deux événements qui se
+confirment) et n'est pas un état repris pour la calibration automatique (`ResponseModel.carried` faux,
+`ResponseModel.from_readings` vrai) : l'horloge de l'étape continue de tourner.
 
 ### 3.8 Périodes calmes du modèle de pièce
 

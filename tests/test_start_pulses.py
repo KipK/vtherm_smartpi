@@ -233,7 +233,7 @@ def test_the_windows_of_an_overdue_learning_stage_open_without_a_response_model(
     assert algo.est.learn_last_reason != "skip: learning stage - response model not yet published"
 
 
-def test_values_kept_before_the_limit_end_the_stage_clock(clock):
+def test_values_kept_with_a_response_model_before_the_limit_end_the_stage_clock(clock):
     from custom_components.vtherm_smartpi.smartpi.learning_start import LEARNING_STAGE_MAX_S
 
     algo = _direct()
@@ -241,6 +241,7 @@ def test_values_kept_before_the_limit_end_the_stage_clock(clock):
     _look(algo, 1000.0)
     staged = start.auto.staged["heat"]
     start.reading._kept["heat"] = dict(KEPT)
+    start.model.seed("heat", 120.0, 300.0)
     _look(algo, 1060.0)
     clock.wall = staged + LEARNING_STAGE_MAX_S
     assert "heat" not in start.auto.staged and start.stage_overdue(VThermHvacMode_HEAT) is False
@@ -618,3 +619,84 @@ def test_the_auto_state_survives_a_restart_and_loads_tolerantly(clock):
     for bad in (None, 3, {"staged": 3, "unconfirmed": []}, {"unconfirmed": {"heat": "x"}}):
         again.load(bad)
         assert again.staged == {} and again.unconfirmed == {}
+
+
+# -- a learning stage whose readings keep values but whose events never give a response model --------------------------
+def _bootstrap() -> SmartPI:
+    algo = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0, name="SP")
+    algo.est.ensure_hvac_mode(VThermHvacMode_HEAT)
+    return algo
+
+
+def test_values_kept_without_a_response_model_seed_the_model_from_the_kept_lag_after_three_days(clock):
+    """Every fit rejected (a floor with two lags in a massive room): the values kept by the readings stop no clock;
+    three days into the stage the model of the mode starts on the kept lag, the dead time assumed, and the windows of
+    the stage open on it."""
+    from custom_components.vtherm_smartpi.smartpi.learning_start import LEARNING_STAGE_MAX_S, STAGE_LIMIT_NO_MODEL
+
+    algo = _bootstrap()
+    start = algo._start
+    start.reading._kept["heat"] = dict(KEPT, lag_s=6000.0)
+    _look(algo, 1000.0)
+    assert start.learning_stage and start.auto.staged.get("heat") is not None   # kept values, no model: the clock runs
+    assert algo.learn_win.model(VThermHvacMode_HEAT) is None
+    assert start.stage_overdue(VThermHvacMode_HEAT) is False
+    clock.wall = start.auto.staged["heat"] + LEARNING_STAGE_MAX_S
+    _look(algo, 2000.0)
+    model = algo.learn_win.model(VThermHvacMode_HEAT)
+    assert model == {"theta_s": 3000.0, "tau_e_s": 3000.0, "source": "start_readings", "confidence": "dead time assumed"}
+    assert start.stage_overdue(VThermHvacMode_HEAT) is True                     # the seed is no fitted model
+    assert start.learning_stage                                                 # the a/b windows end the stage
+    live = algo.get_published_diagnostics()
+    assert live["learning"]["start"]["stage_limit"] == STAGE_LIMIT_NO_MODEL
+    assert live["model"]["response_source"] == "start readings"
+    assert live["model"]["response_confidence"] == "dead time assumed"
+    assert start.model.carried("heat") is False                                # not a carried-over state
+    clock.wall += 3600.0
+    _look(algo, 3000.0)
+    assert algo.learn_win.model(VThermHvacMode_HEAT)["theta_s"] == 3000.0        # seeded once
+
+
+def test_a_fitted_response_model_stops_the_clock_of_a_stage_with_values_kept(clock):
+    algo = _bootstrap()
+    start = algo._start
+    start.reading._kept["heat"] = dict(KEPT)
+    _look(algo, 1000.0)
+    assert start.auto.staged.get("heat") is not None
+    start.model.seed("heat", 120.0, 300.0)      # a model of the mode (any source but the start readings)
+    _look(algo, 2000.0)
+    assert "heat" not in start.auto.staged
+    start.model.reset()
+    start.model.seed("heat", 120.0, 300.0, "start_readings")
+    _look(algo, 3000.0)
+    assert start.auto.staged.get("heat") is not None   # the seed of the start readings does not stop it
+
+
+def test_the_clock_of_a_stage_without_values_kept_is_unchanged():
+    auto = AutoCalibration()
+    auto.observe_stage(10.0, "heat", True, False)
+    auto.observe_stage(20.0, "heat", True, False, False)
+    assert auto.staged == {"heat": 10.0}
+    auto.observe_stage(30.0, "heat", True, True)                 # values kept, a model (the default)
+    assert auto.staged == {}
+    auto.observe_stage(40.0, "heat", True, True, False)          # values kept, no model
+    assert auto.staged == {"heat": 40.0}
+    auto.observe_stage(50.0, "heat", False, True, False)         # the stage is over
+    assert auto.staged == {}
+
+
+def test_the_seed_of_the_start_readings_survives_a_restart_and_two_events_replace_it(clock):
+    from custom_components.vtherm_smartpi.smartpi.response_model import ResponseModel
+
+    model = ResponseModel()
+    model.seed("heat", 3000.0, 3000.0, "start_readings")
+    model.seed("cool", 100.0, 200.0)
+    again = ResponseModel()
+    again.load(json.loads(json.dumps(model.save())))
+    assert again.values("heat")["source"] == "start_readings" and again.from_readings("heat")
+    assert again.values("cool")["source"] == "previous" and again.carried("cool") and not again.from_readings("cool")
+    saved = json.loads(json.dumps(model.save()))
+    saved["seed"]["heat"]["source"] = "unknown"
+    again.load(saved)
+    assert again.values("heat")["source"] == "previous"         # an unknown source reads as the carried-over one
+    assert "source" not in model.save()["seed"]["cool"]         # the carried-over seed saves as before

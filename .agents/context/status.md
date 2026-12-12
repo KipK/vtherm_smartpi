@@ -21,6 +21,8 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.1.
 
 - **VT opening remap compensated under valve linearization** (shipped in 1.1.0): repair only when not compensable (max closing < 100, valves set differently). Next: field check on a TRVZB with the 3 % threshold.
 
+- **Stage limit without a fitted model** (unreleased, `CHANGELOG.md`): kept values and no fitted response model in 3 days seed the model from the kept lag (`decisions.md`). Open: slow multi-lag floors keep `a`, `b` and the kept lag about a third low (one-lag delivered-power model); a fit rms bound relative to the rise is not studied.
+
 - **Room model option**: the room history and the room model are an experimental option, off by default (`algorithm-room-model.md`). Shipped in 1.0.2 (Equinox hides its room model tab when the block is absent). Next: field check on one room with the option on.
 
 ## Next steps (owner's order)

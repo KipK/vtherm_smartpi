@@ -168,7 +168,7 @@ the model is in; the bootstrap start shows `0` pulses and no pulse in progress.
 | `kept_a` | Kept heating rate in °C/min at full power (5 decimals), `null` when none are kept |
 | `kept_b` | Kept loss coefficient in 1/min (6 decimals), `null` when none are kept |
 | `kept_lag_s` | Kept emitter lag in seconds, `null` when none are kept |
-| `stage_limit` | `no values kept in 3 days` while the learning stage of the mode has run 3 days without values kept: its pulses stop and the learning windows open without a response model; `null` otherwise |
+| `stage_limit` | `no values kept in 3 days` while the learning stage of the mode has run 3 days without values kept: its pulses stop and the learning windows open without a response model; `no response model in 3 days` while it has run 3 days with values kept but without a fitted response model (every fit of its events rejected): the response model of the mode starts on the emitter lag kept by the readings (source `start readings`) and the learning windows open on it; `null` otherwise |
 
 `calibration` summarises the calibration requested with the
 `force_smartpi_calibration` service or started by SmartPI itself (see **Calibration** in the
@@ -284,8 +284,8 @@ gains read the dead time after a start, not this model.
 |---|---|
 | `model.dead_time_s` | Dead time in seconds, `null` without a model |
 | `model.response_time_constant_s` | Rest of the emitter lag in seconds (the part after the dead time), `null` without a model |
-| `model.response_source` | Source of the latest accepted event: `measurement pulses`, `bootstrap`, `calibration`, `regulation`, or `previous version` (values carried over from a saved state without a response model, until two accepted events agree; a single event does not replace them); `null` without a model |
-| `model.response_confidence` | `measured` (two events agree on the emitter lag within 20 %), `provisional` (one event, or values carried over from a saved state), `dead time assumed` (no event tells the dead time apart, a dead time fitted at 0 included: half of the emitter lag is assumed as dead time); `null` without a model |
+| `model.response_source` | Source of the latest accepted event: `measurement pulses`, `bootstrap`, `calibration`, `regulation`, `previous version` (values carried over from a saved state without a response model, until two accepted events agree; a single event does not replace them), or `start readings` (the emitter lag kept by the start readings, when the learning stage got no fitted model in 3 days; replaced the same way); `null` without a model |
+| `model.response_confidence` | `measured` (two events agree on the emitter lag within 20 %), `provisional` (one event, or values carried over from a saved state), `dead time assumed` (no event tells the dead time apart, a dead time fitted at 0 included, or the emitter lag of the start readings: half of the emitter lag is assumed as dead time); `null` without a model |
 
 `analysis.learning.response_model`:
 

@@ -109,10 +109,11 @@ feedforward
 learning
 - `stage`: `bootstrap`; `measurement pulses` (direct start, before the first model); `learning` (fewer than 31 samples
   of a or b); `monitoring` (history full, time constant reliable); `degraded` (history full, time constant unreliable).
-- `bootstrap_status`: `step1 - waiting response model` (no learning window before the mode's first response model),
+- `bootstrap_status`: `step1 - waiting response model` (no learning window before a response model),
   `step2 - collecting emeas: A:n/5 B:n/5` (collecting a and b measurements).
 - `start.mode`: `bootstrap` or `direct`; `start.pulse`: `none`, `rest`, `full power`, `stop`; `start.stage_limit`:
-  `no values kept in 3 days` (the stage stopped its pulses, its windows open without a response model) or null.
+  `no values kept in 3 days` (pulses stopped, windows open without a model), `no response model in 3 days` (model
+  from the kept lag) or null.
 - `block_reason` (null while learning): `heating unavailable` (entity on; not a pause: the learning goes on and
   counts no power delivered meanwhile); else every learning is paused, in this priority: `disturbance` (entity on),
   `paused` (set_smartpi_learning service), `water temperature missing` (hot-water sensor without value); otherwise `waiting for water sample` (no hot-water factor yet: it waits for three
@@ -157,10 +158,10 @@ calibration
 
 model
 - `response_confidence`: `measured` (two events agree within 20 %), `provisional` (one event or values carried over),
-  `dead time assumed` (no event told the dead time apart: half of the emitter lag is assumed as dead time); null
-  without a model.
+  `dead time assumed` (half of the emitter lag taken as dead time); null without a model.
 - `response_source` (latest accepted event): `measurement pulses`, `bootstrap`, `calibration`, `regulation`,
-  `previous version` (carried over from a saved state, until two events agree); null without a model.
+  `previous version` (saved state, until two events agree), `start readings` (kept lag, no fit in 3 days);
+  null without a model.
 - `confidence` (a/b model): `ab_bootstrap`, `ab_learning` (direct start before the first model), `ab_ok`,
   `ab_degraded`, `ab_bad`.
 

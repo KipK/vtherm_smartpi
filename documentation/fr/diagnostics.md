@@ -172,7 +172,7 @@ amorçage affiche `0` impulsion et aucune impulsion en cours.
 | `kept_a` | Vitesse de chauffe conservée en °C/min à pleine puissance (5 décimales), `null` si aucune n'est conservée |
 | `kept_b` | Coefficient de pertes conservé en 1/min (6 décimales), `null` si aucun n'est conservé |
 | `kept_lag_s` | Retard de l'émetteur conservé en secondes, `null` si aucun n'est conservé |
-| `stage_limit` | `no values kept in 3 days` tant que l'étape d'apprentissage du mode dure depuis 3 jours sans valeurs conservées : ses impulsions s'arrêtent et les fenêtres d'apprentissage s'ouvrent sans modèle de réponse ; `null` sinon |
+| `stage_limit` | `no values kept in 3 days` tant que l'étape d'apprentissage du mode dure depuis 3 jours sans valeurs conservées : ses impulsions s'arrêtent et les fenêtres d'apprentissage s'ouvrent sans modèle de réponse ; `no response model in 3 days` tant qu'elle dure depuis 3 jours avec des valeurs conservées mais sans modèle de réponse ajusté (tous les ajustements de ses événements rejetés) : le modèle de réponse du mode part du retard de l'émetteur conservé par les lectures (source `start readings`) et les fenêtres d'apprentissage s'ouvrent sur lui ; `null` sinon |
 
 `calibration` résume la calibration demandée avec le service
 `force_smartpi_calibration` ou lancée par SmartPI lui-même (voir **Calibration** dans la
@@ -289,8 +289,8 @@ temps mort après un démarrage, pas ce modèle.
 |---|---|
 | `model.dead_time_s` | Temps mort en secondes, `null` sans modèle |
 | `model.response_time_constant_s` | Reste du retard de l'émetteur en secondes (la part après le temps mort), `null` sans modèle |
-| `model.response_source` | Origine du dernier événement accepté : `measurement pulses`, `bootstrap`, `calibration`, `regulation`, ou `previous version` (valeurs reprises d'un état sauvegardé sans modèle de réponse, jusqu'à ce que deux événements acceptés concordent ; un événement seul ne les remplace pas) ; `null` sans modèle |
-| `model.response_confidence` | `measured` (deux événements concordent sur le retard de l'émetteur à 20 % près), `provisional` (un événement, ou valeurs reprises d'un état sauvegardé), `dead time assumed` (aucun événement ne distingue le temps mort, un temps mort ajusté à 0 compris : la moitié du retard de l'émetteur est supposée comme temps mort) ; `null` sans modèle |
+| `model.response_source` | Origine du dernier événement accepté : `measurement pulses`, `bootstrap`, `calibration`, `regulation`, `previous version` (valeurs reprises d'un état sauvegardé sans modèle de réponse, jusqu'à ce que deux événements acceptés concordent ; un événement seul ne les remplace pas), ou `start readings` (le retard de l'émetteur conservé par les lectures du démarrage, lorsque l'étape d'apprentissage n'a obtenu aucun modèle ajusté en 3 jours ; remplacé de la même façon) ; `null` sans modèle |
+| `model.response_confidence` | `measured` (deux événements concordent sur le retard de l'émetteur à 20 % près), `provisional` (un événement, ou valeurs reprises d'un état sauvegardé), `dead time assumed` (aucun événement ne distingue le temps mort, un temps mort ajusté à 0 compris, ou retard de l'émetteur des lectures du démarrage : la moitié du retard de l'émetteur est supposée comme temps mort) ; `null` sans modèle |
 
 `analysis.learning.response_model` :
 

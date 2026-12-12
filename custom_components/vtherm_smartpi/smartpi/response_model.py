@@ -55,6 +55,12 @@ confirms it). It stays the reference of the outlier rule meanwhile. A model save
 rule) is repaired at load (``repair``): a mode whose seed can be computed again from the saved state and was dropped
 gets it back as its reference, and its saved events are read again in order through the rule.
 
+A learning stage that keeps values from its start readings but whose events never give a fit (a slow emitter with
+several lags in a massive room fits one delay and one first order only within a few sensor steps) seeds the model of
+the mode once its stage limit is reached (smartpi/learning_start.py): S = the emitter lag kept by the readings,
+theta = tau_e = S / 2. That seed is published as ``start readings``, ``dead time assumed``, and is replaced as the
+other one is (two events that confirm each other); it is not a carried-over state for the automatic calibration.
+
 Prediction: each fed event carries the rms of the model in force before it on its window (theta and tau_e fixed,
 ``a``, ``b`` and the start temperature solved); the median of the last ``PREDICTIONS_KEPT`` is published. Shown only.
 
@@ -99,10 +105,12 @@ CALIBRATION_CLEARER_RATIO = 0.5   # a calibration event replaces a seed only whe
                                   # rms of the seed on its window
 
 SOURCE_PREVIOUS = "previous"
+SOURCE_START_READINGS = "start_readings"
 _SOURCES = {
     SOURCE_PULSE: "measurement pulses", SOURCE_BOOTSTRAP: "bootstrap", SOURCE_CALIBRATION: "calibration",
-    SOURCE_REGULATION: "regulation", SOURCE_PREVIOUS: "previous version",
+    SOURCE_REGULATION: "regulation", SOURCE_PREVIOUS: "previous version", SOURCE_START_READINGS: "start readings",
 }
+_SEED_SOURCES = (SOURCE_PREVIOUS, SOURCE_START_READINGS)
 CONFIDENCE_MEASURED = "measured"
 CONFIDENCE_PROVISIONAL = "provisional"
 CONFIDENCE_ASSUMED = "dead time assumed"
@@ -175,7 +183,9 @@ class ResponseModel:
         events = self._events.get(mode) or []
         seed = self._seed.get(mode)
         if seed is not None:
-            return dict(seed, source=SOURCE_PREVIOUS, confidence=CONFIDENCE_PROVISIONAL)
+            source = seed.get("source", SOURCE_PREVIOUS)
+            confidence = CONFIDENCE_ASSUMED if source == SOURCE_START_READINGS else CONFIDENCE_PROVISIONAL
+            return {"theta_s": seed["theta_s"], "tau_e_s": seed["tau_e_s"], "source": source, "confidence": confidence}
         if not events:
             return None
         s_pub = statistics.median(e["s_s"] for e in events)
@@ -207,8 +217,10 @@ class ResponseModel:
         return sum(outcome in _FED for outcome in self._cal_outcomes)
 
     def carried(self, mode: object) -> bool:
-        """Whether the values carried over by an upgrade (the seed) still stand for ``mode``."""
-        return (None if mode is None else str(mode)) in self._seed
+        """Whether the values carried over by an upgrade (the seed of source ``previous version``) still stand for
+        ``mode``."""
+        seed = self._seed.get(None if mode is None else str(mode))
+        return seed is not None and seed.get("source", SOURCE_PREVIOUS) == SOURCE_PREVIOUS
 
     def effective_dead_time_s(self, mode: object) -> float | None:
         """theta + tau_e / 2."""
@@ -333,10 +345,18 @@ class ResponseModel:
         self._peaks.append((mode, float(tau_e_s)))
         del self._peaks[:-PEAK_SAMPLES_KEPT]
 
-    def seed(self, mode: str, theta_s: float, tau_e_s: float) -> None:
-        """Values of the previous estimators, published until two events fed to ``mode`` agree."""
+    def from_readings(self, mode: object) -> bool:
+        """Whether the seed of the start readings (no fitted event behind it) stands for ``mode``."""
+        seed = self._seed.get(None if mode is None else str(mode))
+        return seed is not None and seed.get("source") == SOURCE_START_READINGS
+
+    def seed(self, mode: str, theta_s: float, tau_e_s: float, source: str = SOURCE_PREVIOUS) -> None:
+        """Values of the previous estimators (or of the start readings, ``source``), published until two events fed to
+        ``mode`` agree."""
         if not _agreed(self._events.get(mode) or []):
             self._seed[mode] = {"theta_s": float(theta_s), "tau_e_s": float(tau_e_s)}
+            if source != SOURCE_PREVIOUS:
+                self._seed[mode]["source"] = source
 
     def repair(self, seeds: dict[str, tuple[float, float]]) -> None:
         """A model saved before the outlier rule: each mode of ``seeds`` (theta_s, tau_e_s computed again from the
@@ -412,7 +432,9 @@ class ResponseModel:
         for mode, seed in _items(saved.get("seed")):
             if mode in (MODE_HEAT, MODE_COOL) and isinstance(seed, dict) and all(
                     _number(seed.get(k)) is not None for k in ("theta_s", "tau_e_s")):
-                self.seed(mode, seed["theta_s"], seed["tau_e_s"])
+                source = seed.get("source", SOURCE_PREVIOUS)
+                self.seed(mode, seed["theta_s"], seed["tau_e_s"],
+                          source if source in _SEED_SOURCES else SOURCE_PREVIOUS)
         self.last = dict(saved["last"]) if isinstance(saved.get("last"), dict) else None
         self.last_reason = saved["last_reason"] if isinstance(saved.get("last_reason"), str) else None
         for p in saved.get("peaks") if isinstance(saved.get("peaks"), list) else []:

@@ -12,7 +12,8 @@ A mode that holds only the values carried over by an upgrade (the seed of the re
 ``previous version``) waits ``AUTO_CALIBRATION_WAIT_S`` in that state first; any other unconfirmed mode is due at the
 first quiet window after its learning stage. The request stops as soon as the mode is confirmed, by a calibration or
 by the events of the regulation. The class also keeps the stage clock of the learning stage (``staged``: first time
-the stage ran in the mode with no values kept by the start readings, read by ``LearningStart.stage_overdue``).
+the stage ran in the mode without values kept by the start readings or without a response model, read by
+``LearningStart.stage_overdue``).
 Wall-clock epoch seconds.
 """
 from __future__ import annotations
@@ -47,11 +48,12 @@ class AutoCalibration:
         self.unconfirmed: dict[str, float] = {}   # first time the mode was seen unconfirmed after its learning stage
         self.attempts: dict[str, int] = {}
         self.last: dict[str, float] = {}
-        self.staged: dict[str, float] = {}   # first time the learning stage ran in the mode with no values kept
+        self.staged: dict[str, float] = {}   # first time the learning stage ran in the mode without kept values or model
 
-    def observe_stage(self, wall: float, mode: str, learning_stage: bool, kept: bool) -> None:
-        """Once per calculation: the stage clock of ``mode`` runs while its learning stage has no values kept."""
-        if learning_stage and not kept:
+    def observe_stage(self, wall: float, mode: str, learning_stage: bool, kept: bool, modelled: bool = True) -> None:
+        """Once per calculation: the stage clock of ``mode`` runs while its learning stage has no values kept, or values
+        kept and no response model of the mode (``modelled``): every fit of its events was rejected."""
+        if learning_stage and not (kept and modelled):
             self.staged.setdefault(mode, wall)
         else:
             self.staged.pop(mode, None)

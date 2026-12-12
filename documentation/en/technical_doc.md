@@ -141,9 +141,13 @@ Learning relies on `LearningWindowManager` and on a sliding window that:
   response model of the mode is published, provisional included
   (`skip: learning stage - response model not yet published`, 3.7), unless the
   stage has run `LEARNING_STAGE_MAX_S` (3 days) in the mode without values kept by
-  the readings (`LearningStart.stage_overdue`, clock `AutoCalibration.staged`,
-  published `learning.start.stage_limit`): the windows then open without a model
-  and the pulses of the stage stop (a pulse asked for by the user still starts),
+  the readings, or with values kept and no fitted response model
+  (`LearningStart.stage_overdue`, clock `AutoCalibration.staged`, published
+  `learning.start.stage_limit`): the windows then open without a model, or, with
+  values kept, on the model seeded from the emitter lag $S$ kept by the readings
+  ($\theta = \tau_e = S/2$, `LearningStart._seed_from_readings`, published
+  `start readings`, `dead time assumed`), and the pulses of the stage stop (a pulse
+  asked for by the user still starts),
 - applies a post-resume pause (`LEARNING_PAUSE_RESUME_MIN = 20`),
 - delays the window start until the response transient has decayed
   (`skip: response transient (a|b)`), with the waits of the response model (3.7):
@@ -848,6 +852,16 @@ square residual is at most half that of the seed on its window
 than the values in force: does not replace them`. On a coarse sensor a fit and
 the seed both stay within the staircase of the readings, and two pulses of one
 calibration are not independent measures.
+
+A learning stage that keeps values from its readings but has no fitted event after
+`LEARNING_STAGE_MAX_S` (every fit rejected: on a slow emitter with several lags in
+a massive room, one delay and one first order stay further than
+`FIT_MAX_RMS_STEPS` sensor steps from the room temperature) seeds the model of the
+mode with the emitter lag $S$ kept by the readings, $\theta = \tau_e = S/2$,
+published as `start readings`, `dead time assumed`. It is replaced like the seed
+of a saved state (two events that confirm each other) and is not a carried-over
+state for the automatic calibration (`ResponseModel.carried` is false,
+`ResponseModel.from_readings` true): the stage clock keeps running over it.
 
 ### 3.8 Quiet periods of the room model
 

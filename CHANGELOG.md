@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 - VTherm dashboard: the SmartPI widget shows a calibration in progress during its whole length, between pulses too, and tells an automatic calibration from a requested one; the Regulation page has a Calibration block (last result, response confirmed, responses read, heating-rate readings, pulses, interruptions, automatic status, last calibration).
 - `live.calibration` gains `response_confirmed`, `responses_read` and `heating_rate_reading` (additive); `result` uses `response confirmed` for a success (`readings agree` stays for a calibration saved by an earlier version); `automatic_status` uses `waiting: quiet night (response not confirmed)` instead of `waiting: quiet night (first model not measured)`. The `calibration_ended` bus event gains `pulses`, `response_confirmed`, `responses`, `heating_rate`, `outcomes` and `retry`.
 
+### Learning
+
+- A learning stage that keeps values from its start readings but gets no response model (every fit of its heating events rejected, as with a slow underfloor heating in a massive room and a 0.01 °C sensor) no longer waits for one forever: after 3 days in the mode the response model starts on the emitter lag kept by the readings (dead time assumed as half of it) and the learning windows open on it, so the stage ends. Before, the bootstrap of such a room never ended. Rooms whose response model is published within 3 days are unchanged.
+- `learning.start.stage_limit` takes `no response model in 3 days` in that case; `model.response_source` takes `start readings` (with `model.response_confidence` `dead time assumed`) until two events confirm each other.
+
 ### Diagnostics
 
 - The SmartPI diagnostics sensor follows a change of the entity id of its thermostat. It stayed on the former entity id and stopped updating until the SmartPI entry was reloaded. Home Assistant changes the entity id of the diagnostics sensor itself in place.
