@@ -105,7 +105,8 @@ class _Room:
                             hvac_mode=mode)
         if mode != VThermHvacMode_OFF and not self.algo.command_is_on_off:
             self.algo._commit_applied_command(self.algo.on_percent, mode, cycle_start=True)
-        self.algo._start.reading.run_queued_sync()   # the fit of a reading, run by the handler in the product
+        self.algo._start.reading.run_queued_sync()   # the fits of the readings, run by the handler in the product
+        self.algo._start.model_reading.run_queued_sync()
         self.trace.append((self.clock.mono, self.algo._start.pulse.state, self.algo.committed_on_percent))
 
     def run(self, minutes: int, until=None, mode=None) -> bool:
@@ -283,6 +284,24 @@ def test_no_pulse_starts_once_the_response_is_confirmed_and_the_end_waits_for_th
     monkeypatch.setattr(reader, "calibration_in_progress", property(lambda self: False))
     room.tick()
     assert _calibration(algo)["result"] == RESULT_CONFIRMED
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_the_end_after_the_last_pulse_waits_for_its_response_which_may_still_confirm_it(clock, monkeypatch, confirmed):
+    algo, room = _start_pulse(clock)
+    start = algo._start
+    start.pulse.interrupt(clock.mono, "calibration ended")
+    start.calibration.pulses = PULSE_MAX_COUNT
+    monkeypatch.setattr(type(start.model_reading), "calibration_in_progress", property(lambda self: True))
+    for _ in range(30):
+        room.tick()
+    assert start.calibration.in_progress and not start.pulse.for_calibration
+    if confirmed:
+        _confirm(algo)
+    else:
+        monkeypatch.setattr(type(start.model_reading), "calibration_in_progress", property(lambda self: False))
+    room.tick()
+    assert _calibration(algo)["result"] == (RESULT_CONFIRMED if confirmed else RESULT_PULSES_DONE)
 
 
 def test_a_pulse_ended_during_its_rest_does_not_count_and_the_next_one_starts_at_once(clock):

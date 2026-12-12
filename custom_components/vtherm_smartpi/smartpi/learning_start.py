@@ -515,7 +515,7 @@ class LearningStart:
     def _follow_calibration(self, now: float, hvac_mode: object, learning_stage: bool, temp: float | None) -> None:
         """Note the dead time measured by a calibration pulse and what the calibration has measured, then end the
         calibration when its end has come. Once its response is confirmed, a pulse in its rest hands back and no other
-        starts. A cancellation ends its pulse at once; any other end first ends the pulse in progress cleanly: a pulse
+        starts; before that, the end also waits for the response readings of its pulses, which may still confirm it. A cancellation ends its pulse at once; any other end first ends the pulse in progress cleanly: a pulse
         in its rest hands back at once, one heating goes to its stop step, one in its stop step goes on, and the
         calibration ends at the calculation where that pulse ends."""
         cal = self.calibration
@@ -528,9 +528,12 @@ class LearningStart:
         cal.progress(confirmed, self.model.calibration_responses, heating_rate)
         if confirmed and self.pulse.for_calibration and self.pulse.state == STATE_REST:
             self.pulse.interrupt(now, "calibration ended")
+        waiting = self.reading.calibration_in_progress
+        if not confirmed:   # the response of the last pulse may still confirm it
+            waiting = waiting or self.model_reading.calibration_in_progress
         result = cal.check(
             now, hvac_mode, learning_stage, pulse_active=self.pulse.for_calibration,
-            readings_waiting=self.reading.calibration_in_progress, confirmed=confirmed, max_pulses=PULSE_MAX_COUNT,
+            readings_waiting=waiting, confirmed=confirmed, max_pulses=PULSE_MAX_COUNT,
         )
         if result is None:
             return
