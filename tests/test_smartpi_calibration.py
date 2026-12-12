@@ -29,7 +29,7 @@ from custom_components.vtherm_smartpi.smartpi.calibration import (
     REQUEST_OFF,
     REQUEST_PAUSED,
     REQUEST_STARTED,
-    RESULT_AGREED,
+    RESULT_CONFIRMED,
     RESULT_CANCELLED,
     RESULT_IN_PROGRESS,
     RESULT_PULSES_DONE,
@@ -235,10 +235,15 @@ def test_pulses_are_counted_spaced_and_at_most_three_then_the_calibration_ends(c
     assert all(s - e >= CALIBRATION_GAP_MIN_S for s, e in zip(starts[1:], ends))
     cal = _calibration(algo)
     assert cal["state"] == "idle" and cal["pulses_done"] == len(starts)
-    assert cal["result"] in (RESULT_AGREED, RESULT_PULSES_DONE) and cal["last_time"] is not None
+    assert cal["result"] in (RESULT_CONFIRMED, RESULT_PULSES_DONE) and cal["last_time"] is not None
 
 
 # -- ends and interruptions --------------------------------------------------------------------------------------
+def _confirm(algo: SmartPI, mode: str = "heat") -> None:
+    """Two events of the calibration in progress confirm each other in the response model."""
+    algo._start.model._cal[mode] = None
+
+
 def _start_pulse(clock) -> tuple[SmartPI, _Room]:
     algo = _learned()
     room = _Room(algo, clock)
@@ -252,6 +257,32 @@ def _heating_pulse(clock) -> tuple[SmartPI, _Room]:
     algo, room = _start_pulse(clock)
     assert room.run(300, until=lambda: algo._start.pulse.state == "heat")
     return algo, room
+
+
+def test_a_confirmed_response_without_agreeing_readings_ends_the_calibration_without_correction(clock):
+    algo, room = _start_pulse(clock)
+    _confirm(algo)
+    room.tick()
+    cal = _calibration(algo)
+    assert cal["result"] == RESULT_CONFIRMED and cal["corrected"] == [] and cal["reading_a"] is None
+    assert cal["response_confirmed"] is True and cal["heating_rate_reading"] == "not read"
+    assert algo._start.take_report()["response_confirmed"] is True
+
+
+def test_no_pulse_starts_once_the_response_is_confirmed_and_the_end_waits_for_the_readings(clock, monkeypatch):
+    algo, room = _start_pulse(clock)
+    reader = type(algo._start.reading)
+    monkeypatch.setattr(reader, "calibration_in_progress", property(lambda self: True))
+    _confirm(algo)
+    room.tick()
+    assert algo._start.pulse.history[-1]["end_reason"] == "calibration ended"   # the pulse in its rest hands back
+    for _ in range(600):
+        room.tick()
+        assert not algo._start.pulse.for_calibration
+    assert algo._start.calibration.in_progress and _calibration(algo)["state"] == "waiting"
+    monkeypatch.setattr(reader, "calibration_in_progress", property(lambda self: False))
+    room.tick()
+    assert _calibration(algo)["result"] == RESULT_CONFIRMED
 
 
 def test_a_pulse_ended_during_its_rest_does_not_count_and_the_next_one_starts_at_once(clock):
@@ -268,13 +299,17 @@ def test_a_pulse_ended_during_its_rest_does_not_count_and_the_next_one_starts_at
     assert clock.mono - ended < CALIBRATION_GAP_MIN_S   # no gap after a pulse that measured nothing
 
 
-def test_two_agreeing_readings_end_the_calibration_and_its_pulse(clock):
+def test_a_confirmed_response_ends_the_calibration_and_its_pulse(clock):
     algo, room = _start_pulse(clock)
     algo._start.reading._cal_kept = {"heat": {"mode": "heat", "a_per_min": 0.05, "lag_s": 480.0, "b_per_min": 0.002,
                                               "pulses": [1, 2], "at_s": clock.mono}}
     room.tick()
+    assert algo._start.calibration.in_progress           # the heating-rate readings agree: not enough to end it
+    _confirm(algo)
+    room.tick()
     cal = _calibration(algo)
-    assert cal["result"] == RESULT_AGREED and cal["state"] == "idle"
+    assert cal["result"] == RESULT_CONFIRMED and cal["state"] == "idle"
+    assert cal["response_confirmed"] is True and cal["heating_rate_reading"] == "agree"
     assert cal["reading_a"] == 0.05 and cal["reading_b"] == 0.002 and cal["reading_lag_s"] == 480
     assert algo._start.pulse.active is False and algo._start.pulse.history[-1]["end_reason"] == "calibration ended"
 
@@ -522,13 +557,15 @@ def _modelled(start: str = "bootstrap", a: float = A_ROOM, b: float = B_ROOM, mo
 
 
 def _agree(algo: SmartPI, clock: _Clock, room: _Room, a=A_ROOM, b=B_ROOM, lag=480.0, b_agree=True, mode="heat") -> None:
-    """A calibration whose two readings agree on ``a``, ``b`` and ``lag`` ends at the next calculation."""
+    """A calibration whose response is confirmed and whose two readings agree on ``a``, ``b`` and ``lag`` ends at the
+    next calculation."""
     assert algo.force_calibration() is True
     room.tick(VThermHvacMode_COOL if mode == "cool" else None)
     algo._start.reading._cal_kept = {mode: {"mode": mode, "a_per_min": a, "lag_s": lag, "b_per_min": b,
                                             "b_agree": b_agree, "pulses": [1, 2], "at_s": clock.mono}}
+    _confirm(algo, mode)
     room.tick(VThermHvacMode_COOL if mode == "cool" else None)
-    assert _calibration(algo)["result"] == RESULT_AGREED
+    assert _calibration(algo)["result"] == RESULT_CONFIRMED
 
 
 def _no_own_heating_rate(algo: SmartPI, collected: list[float] | None = None) -> None:
@@ -769,8 +806,10 @@ def _cal_heating(clock, a: float = A_ROOM) -> tuple[SmartPI, _Room]:
 
 
 def _keep(algo: SmartPI, clock: _Clock, a: float) -> None:
+    """The response of the calibration is confirmed and its readings agree on ``a``."""
     algo._start.reading._cal_kept = {"heat": {"mode": "heat", "a_per_min": a, "lag_s": 480.0, "b_per_min": B_ROOM,
                                               "b_agree": True, "pulses": [1, 2], "at_s": clock.mono}}
+    _confirm(algo)
 
 
 def test_an_end_during_the_heating_step_lets_the_pulse_stop_and_the_calibration_ends_with_it(clock):
@@ -787,7 +826,7 @@ def test_an_end_during_the_heating_step_lets_the_pulse_stop_and_the_calibration_
     ended = pulse.history[-1]
     assert ended["end_reason"] != "calibration ended" and ended["end_s"] == clock.mono   # its own stop rules
     cal = _calibration(algo)
-    assert cal["result"] == RESULT_AGREED and cal["corrected"] == ["heating rate"] and algo.est.a == pytest.approx(0.08)
+    assert cal["result"] == RESULT_CONFIRMED and cal["corrected"] == ["heating rate"] and algo.est.a == pytest.approx(0.08)
     assert algo.phase == SmartPIPhase.STABLE
 
 

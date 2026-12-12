@@ -182,19 +182,23 @@
     },
     "calibration_report": {
       "title": "SmartPI-Kalibrierung von {name}",
-      "description": "Kalibrierung von {name}: {result}.\n\nUnterbrechungen der Impulse:\n{interruptions}\n\nEin Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts, oder fordern Sie die Kalibrierung später erneut an."
+      "description": "Kalibrierung von {name}: {result}.\n\n{details}\n\n{meaning}\n\n{action}"
+    },
+    "calibration_result_confirmed": {
+      "title": "die Verzögerung des Heizkörpers und die Totzeit sind gemessen",
+      "description": "die Verzögerung des Heizkörpers und die Totzeit sind gemessen"
     },
     "calibration_result_agreed": {
       "title": "die Messwerte stimmen überein",
       "description": "die Messwerte stimmen überein"
     },
     "calibration_result_pulses_done": {
-      "title": "die Impulse sind abgeschlossen, ohne zwei übereinstimmende Messwerte",
-      "description": "die Impulse sind abgeschlossen, ohne zwei übereinstimmende Messwerte"
+      "title": "die Impulse sind abgeschlossen, aber die Heizantwort konnte nicht bestätigt werden",
+      "description": "die Impulse sind abgeschlossen, aber die Heizantwort konnte nicht bestätigt werden"
     },
     "calibration_result_time_limit": {
-      "title": "die Zeitgrenze von 48 Stunden wurde erreicht",
-      "description": "die Zeitgrenze von 48 Stunden wurde erreicht"
+      "title": "die Zeitgrenze von 48 Stunden wurde erreicht, bevor die Heizantwort bestätigt war",
+      "description": "die Zeitgrenze von 48 Stunden wurde erreicht, bevor die Heizantwort bestätigt war"
     },
     "calibration_result_cancelled": {
       "title": "die Kalibrierung wurde abgebrochen",
@@ -232,9 +236,49 @@
       "title": "warten auf erste Wassermessung",
       "description": "warten auf erste Wassermessung"
     },
-    "calibration_none": {
-      "title": "keine",
-      "description": "keine"
+    "calibration_cause_too_few": {
+      "title": "Zu wenige Heizantworten konnten gemessen werden: {responses} für {pulses} Impulse.",
+      "description": "Zu wenige Heizantworten konnten gemessen werden: {responses} für {pulses} Impulse."
+    },
+    "calibration_cause_disagree": {
+      "title": "Die {responses} gemessenen Heizantworten stimmen nicht miteinander überein.",
+      "description": "Die {responses} gemessenen Heizantworten stimmen nicht miteinander überein."
+    },
+    "calibration_heating_rate_agree": {
+      "title": "Die Messwerte der Heizrate stimmen überein.",
+      "description": "Die Messwerte der Heizrate stimmen überein."
+    },
+    "calibration_heating_rate_disagree": {
+      "title": "Die Messwerte der Heizrate stimmen nicht überein.",
+      "description": "Die Messwerte der Heizrate stimmen nicht überein."
+    },
+    "calibration_heating_rate_not_read": {
+      "title": "Die Heizrate konnte nicht gemessen werden.",
+      "description": "Die Heizrate konnte nicht gemessen werden."
+    },
+    "calibration_no_interruption": {
+      "title": "Kein Impuls wurde unterbrochen.",
+      "description": "Kein Impuls wurde unterbrochen."
+    },
+    "calibration_interruptions": {
+      "title": "Unterbrechungen der Impulse:",
+      "description": "Unterbrechungen der Impulse:"
+    },
+    "calibration_meaning": {
+      "title": "Die Regelung läuft mit den gelernten Werten weiter, und das Lernen geht mit den Sollwertänderungen weiter.",
+      "description": "Die Regelung läuft mit den gelernten Werten weiter, und das Lernen geht mit den Sollwertänderungen weiter."
+    },
+    "calibration_action_retry": {
+      "title": "SmartPI versucht es in einer ruhigen Nacht von selbst erneut: Es ist nichts zu tun.",
+      "description": "SmartPI versucht es in einer ruhigen Nacht von selbst erneut: Es ist nichts zu tun."
+    },
+    "calibration_action_request": {
+      "title": "Sie können später erneut eine Kalibrierung anfordern.",
+      "description": "Sie können später erneut eine Kalibrierung anfordern."
+    },
+    "calibration_advice_setpoint": {
+      "title": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts.",
+      "description": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts."
     },
     "deprecated_learning_pause": {
       "title": "SmartPI: veraltete Lernpause",

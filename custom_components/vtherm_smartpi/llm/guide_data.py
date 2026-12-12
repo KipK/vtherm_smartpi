@@ -133,27 +133,27 @@ learning
 - Dominant skip reason in window_outcomes_24h = root cause. Numbers in reasons are normalised to `#` there.
 
 calibration
-- `state`: `idle` (none in progress), `waiting` (between pulses, PI regulates), `rest`, `full power`, `stop` (step of the
-  pulse in progress).
-- `result`: null before any, `in progress`, `readings agree` (two pulses agree), `pulses done` (three pulses without
-  agreement, nothing corrected), `time limit` (48 hours), `cancelled` (mode change, learning stage back, learning reset
-  or paused).
+- `state`: `idle` (none in progress), `waiting` (between pulses, PI regulates), `rest`, `full power`, `stop` (pulse
+  steps).
+- `result`: null, `in progress`, `response confirmed` (two events confirm dead time and emitter lag), `pulses done`
+  (three pulses without that), `time limit` (48 h), `cancelled`, `readings agree` (earlier version).
+  `response_confirmed`, `responses_read`, `heating_rate_reading` (`agree`, `disagree`, `not read`): what it measured.
 - `last_request`: `started`, `refused: learning stage`, `refused: learning paused`, `refused: thermostat off`,
   `ignored: in progress` (also for a request while a measurement pulse runs or is awaited), `started: automatic one taken over`
   (a request during an automatic calibration), `started: measurement pulse` (a request during the learning stage of the
   direct start: one measurement pulse of the learning, not a calibration; the bootstrap start, or a direct start whose
   readings already kept values and whose response model is published, is `refused: learning stage`).
-- `heating_rate_decision` (after two agreeing pulses):
+- `heating_rate_decision` (when two heating-rate readings agree):
   `kept: close to the reading` (within 30 %);
   `corrected: no learned value yet` (the reading stands until the learning publishes its own);
   `moving: confirmed by the learning` (3 recent own measures confirm it, the learning moves to the new level);
   `kept: not confirmed by the learning` (the reading is only published).
   `corrected` lists what was corrected: `heating rate`, `loss coefficient`.
 - `interruptions`: list of {reason, at}, reason `setpoint change`, `thermostat stopped`, `mode change`, `learning
-  paused`. `automatic`: started by SmartPI after an update.
-- `automatic_status`: `not needed`, `waiting: 3 days after the update`, `waiting: quiet night`,
-  `waiting: quiet night (first model not measured)` (the learning stage ended with no values kept by the start
-  readings), `in progress`, `attempts used` (three automatic calibrations started), `home position unknown`.
+  paused`. `automatic`: started by SmartPI.
+- `automatic_status`: `not needed` (response model confirmed, or learning stage), `waiting: 3 days after the update`,
+  `waiting: quiet night`, `waiting: quiet night (response not confirmed)`, `in progress`, `attempts used` (three),
+  `home position unknown`.
 
 model
 - `response_confidence`: `measured` (two events agree within 20 %), `provisional` (one event or values carried over),
@@ -372,11 +372,14 @@ _FINDINGS = (
      "Read calibration.result and interruptions (setpoint change, thermostat stopped, mode change, learning paused, "
      "disturbance, water temperature missing)."),
     ("calibration_time_limit", "warning",
-     "The calibration ended at its 48 hour limit.",
-     "Read calibration.pulses_done and interruptions; the user can request a new calibration."),
-    ("calibration_no_agreement", "info",
-     "Three pulses were read without two agreeing: nothing was corrected.",
-     "Read calibration.result and pulses_done; the user can request a new calibration."),
+     "The calibration ended at its 48 hour limit without confirming the heating response.",
+     "Read calibration.pulses_done, responses_read and interruptions; an automatic retry follows while attempts are "
+     "left (automatic_status), else the user can request a new calibration."),
+    ("calibration_not_confirmed", "info",
+     "Three pulses did not confirm the heating response (dead time and emitter lag).",
+     "Read calibration.responses_read (under 2: too few responses measured; 2 or more: they do not agree) and "
+     "analysis.learning.response_model.last; the regulation goes on with its learned values, an automatic retry "
+     "follows while attempts are left."),
     ("valve_dpercent_filter", "warning",
      "Versatile Thermostat holds small opening changes (regulation threshold).",
      "Read valve.vt_dpercent; a setting of Versatile Thermostat the user may lower."),

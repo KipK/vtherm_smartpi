@@ -22,7 +22,7 @@ from custom_components.vtherm_smartpi.smartpi.calibration import (
     REQUEST_OFF,
     REQUEST_PAUSED,
     REQUEST_PULSE_STARTED,
-    RESULT_AGREED,
+    RESULT_CONFIRMED,
 )
 from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SOURCE_PULSE, SOURCE_REGULATION
 from custom_components.vtherm_smartpi.smartpi.measure_pulse import (
@@ -502,26 +502,35 @@ def test_a_forced_pulse_that_started_leaves_the_following_ones_to_the_usual_rule
     assert not start.pulse.active                        # the usual 6 h gap holds after it
 
 
-# -- the automatic calibration after a learning stage without kept values ---------------------------------------------
+# -- the automatic calibration of a mode whose response model is not confirmed --------------------------------------------
+_FIT = {"theta_s": 60.0, "tau_e_s": 440.0, "s_s": 500.0, "split_ok": True, "rms_c": 0.01, "reject": None}
+
+
+def _provisional(algo: SmartPI) -> None:
+    """The response model of the mode holds one event: nothing is carried over, nothing is confirmed."""
+    algo._start.model._seed.pop(MODE_HEAT, None)
+    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, dict(_FIT), 0.0)
+    assert not algo._start.model.carried(MODE_HEAT) and not algo._start.model.confirmed(MODE_HEAT)
+
+
 def _measured(algo: SmartPI) -> None:
-    """The response model of the mode holds two events that agree: nothing is carried over."""
-    fit = {"theta_s": 60.0, "tau_e_s": 440.0, "s_s": 500.0, "split_ok": True, "rms_c": 0.01, "reject": None}
-    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, fit, 0.0)
-    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, dict(fit, tau_e_s=460.0, s_s=520.0), 1.0)
-    assert not algo._start.model.carried(MODE_HEAT)
+    """The response model of the mode holds two events that agree: it is confirmed."""
+    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, dict(_FIT), 0.0)
+    algo._start.model.add(MODE_HEAT, SOURCE_PULSE, dict(_FIT, tau_e_s=460.0, s_s=520.0), 1.0)
+    assert algo._start.model.confirmed(MODE_HEAT)
 
 
 def _after_a_stage(clock, wall: float = NIGHT, **prime) -> SmartPI:
-    """A thermostat whose learning stage was seen in heat with no values kept and has just ended."""
+    """A thermostat whose learning stage was seen in heat with an unconfirmed response model and has just ended."""
     algo = _learned()
-    _measured(algo)
+    _provisional(algo)
     _prime(algo, clock, wall, seen_days=None, **prime)
     algo._start._auto_calibrate(VThermHvacMode_HEAT, True)
-    assert algo._start.auto.staged == {"heat": wall} and algo._start.auto.lost == {}
+    assert algo._start.auto.staged == {"heat": wall} and algo._start.auto.unconfirmed == {}
     return algo
 
 
-def test_a_mode_that_leaves_the_stage_without_kept_values_gets_a_calibration_at_the_first_quiet_night(clock):
+def test_an_unconfirmed_mode_gets_a_calibration_at_the_first_quiet_night_after_its_stage(clock):
     algo = _after_a_stage(clock)
     assert _calibration(algo)["automatic_status"] == "not needed"          # during the stage nothing is asked
     assert _auto(algo) is True                                             # no 3 days wait
@@ -530,10 +539,10 @@ def test_a_mode_that_leaves_the_stage_without_kept_values_gets_a_calibration_at_
     assert algo._start.auto.attempts == {"heat": 1} and algo._start.auto.staged == {}
 
 
-def test_the_calibration_after_the_stage_waits_for_the_quiet_window_with_two_days_of_history_and_a_position(clock):
+def test_the_calibration_of_an_unconfirmed_mode_waits_for_the_quiet_window_with_two_days_of_history_and_a_position(clock):
     algo = _after_a_stage(clock, NOON)
     assert _auto(algo) is False
-    assert _calibration(algo)["automatic_status"] == "waiting: quiet night (first model not measured)"
+    assert _calibration(algo)["automatic_status"] == "waiting: quiet night (response not confirmed)"
     _prime(algo, clock, NIGHT, since_days=1.5, seen_days=None)
     assert _auto(algo) is False
     _prime(algo, clock, NIGHT, seen_days=None)
@@ -543,42 +552,37 @@ def test_the_calibration_after_the_stage_waits_for_the_quiet_window_with_two_day
     assert _auto(algo) is True
 
 
-def test_no_calibration_after_the_stage_when_values_are_kept(clock):
-    algo = _after_a_stage(clock)
-    algo._start.reading._kept = {"heat": dict(KEPT)}
-    assert _auto(algo) is False
-    assert algo._start.auto.lost == {} and algo._start.auto.staged == {}
-    assert _calibration(algo)["automatic_status"] == "not needed"
-    # values kept during the stage leave nothing to ask for either
-    other = _learned()
-    _measured(other)
-    _prime(other, clock, NIGHT, seen_days=None)
-    other._start.reading._kept = {"heat": dict(KEPT)}
-    other._start._auto_calibrate(VThermHvacMode_HEAT, True)
-    assert other._start.auto.staged == {}
+def test_the_response_model_decides_whatever_the_values_kept(clock):
+    kept = _after_a_stage(clock)
+    kept._start.reading._kept = {"heat": dict(KEPT)}
+    assert _auto(kept) is True                                   # values kept, response model unconfirmed
+    confirmed = _learned()
+    _measured(confirmed)
+    _prime(confirmed, clock, NIGHT, seen_days=None)
+    confirmed._start._auto_calibrate(VThermHvacMode_HEAT, True)
+    assert _auto(confirmed) is False                             # no values kept, response model confirmed
+    assert confirmed._start.auto.unconfirmed == {} and _calibration(confirmed)["automatic_status"] == "not needed"
 
 
-def test_a_state_that_never_saw_the_stage_asks_for_nothing(clock):
+def test_a_confirmed_state_asks_for_nothing(clock):
     algo = _learned()
     _measured(algo)
     _prime(algo, clock, NIGHT, seen_days=None)
     assert _auto(algo) is False and _calibration(algo)["automatic_status"] == "not needed"
 
 
-def test_the_calibration_after_the_stage_stops_when_one_agreed_or_the_attempts_are_used(clock):
+def test_the_calibration_of_an_unconfirmed_mode_stops_once_confirmed_or_when_the_attempts_are_used(clock):
     algo = _after_a_stage(clock)
     assert _auto(algo) is True
     start = algo._start
     start.follow_calibration(clock.mono, VThermHvacMode_HEAT, TARGET)     # the first look gives it its mode
-    start.reading._cal_kept = {"heat": {"mode": "heat", "a_per_min": 0.05, "lag_s": 480.0, "b_per_min": 0.002,
-                                        "pulses": [1, 2], "at_s": clock.mono}}
+    start.model._cal["heat"] = None                                       # two of its events confirm each other
     start.follow_calibration(clock.mono, VThermHvacMode_HEAT, TARGET)
-    assert start.calibration.result == RESULT_AGREED
-    assert start.auto.done == {"heat"} and start.auto.lost == {}
+    assert start.calibration.result == RESULT_CONFIRMED
+    _measured(algo)                                                       # and the model holds them
     clock.advance(3 * DAY_S)
     _prime(algo, clock, NIGHT + 3 * DAY_S, seen_days=None)
-    start._auto_calibrate(VThermHvacMode_HEAT, True)         # the stage back in the mode: nothing more is asked
-    assert start.auto.staged == {} and _auto(algo) is False
+    assert _auto(algo) is False and start.auto.unconfirmed == {}
     # attempts used
     used = _after_a_stage(clock)
     used._start.auto.attempts, used._start.auto.last = {"heat": AUTO_CALIBRATION_ATTEMPTS}, {"heat": NIGHT - DAY_S}
@@ -586,30 +590,31 @@ def test_the_calibration_after_the_stage_stops_when_one_agreed_or_the_attempts_a
     assert _auto(used) is False and _calibration(used)["automatic_status"] == "attempts used"
 
 
-def test_the_upgrade_case_is_unchanged_and_wins_over_the_stage(clock):
+def test_the_upgrade_case_keeps_its_three_days_wait(clock):
     algo = _learned()                                        # the seeded model is carried over
     _prime(algo, clock, NIGHT, seen_days=2.0)
-    algo._start.auto.lost["heat"] = NIGHT - 5 * DAY_S
+    algo._start.auto.unconfirmed["heat"] = NIGHT - 5 * DAY_S
     assert _auto(algo) is False and _calibration(algo)["automatic_status"] == "waiting: 3 days after the update"
     _prime(algo, clock, NIGHT, seen_days=3.0)
     assert _auto(algo) is True
 
 
-def test_the_stage_state_survives_a_restart_and_loads_tolerantly(clock):
+def test_the_auto_state_survives_a_restart_and_loads_tolerantly(clock):
     algo = _after_a_stage(clock)
-    algo._start._auto_calibrate(VThermHvacMode_HEAT, False)    # the stage ends: lost
-    assert algo._start.auto.lost == {"heat": NIGHT}
-    algo._start.auto.done.add("cool")
+    algo._start._auto_calibrate(VThermHvacMode_HEAT, False)    # the stage ends: unconfirmed
+    assert algo._start.auto.unconfirmed == {"heat": NIGHT}
     saved = json.loads(json.dumps(algo.save_state()))
     other = SmartPI(hass=MagicMock(), cycle_min=10, minimal_activation_delay=0, minimal_deactivation_delay=0, name="R")
     other.load_state(saved)
     auto = other._start.auto
-    assert auto.lost == {"heat": NIGHT} and auto.done == {"cool"} and auto.staged == {}
+    assert auto.unconfirmed == {"heat": NIGHT} and auto.staged == {}
     staged = AutoCalibration()
     staged.observe_stage(50.0, "heat", True, False)
     again = AutoCalibration()
     again.load(json.loads(json.dumps(staged.save())))
     assert again.staged == {"heat": 50.0}
-    for bad in (None, 3, {"staged": 3, "lost": [], "done": "x"}, {"lost": {"heat": "x"}, "done": [3, None]}):
+    again.load({"lost": {"heat": 10.0}, "done": ["heat"], "staged": {"heat": 20.0}})   # keys of an earlier version
+    assert again.staged == {"heat": 20.0} and again.unconfirmed == {}
+    for bad in (None, 3, {"staged": 3, "unconfirmed": []}, {"unconfirmed": {"heat": "x"}}):
         again.load(bad)
-        assert again.staged == {} and again.lost == {} and again.done == set()
+        assert again.staged == {} and again.unconfirmed == {}

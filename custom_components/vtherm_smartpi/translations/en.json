@@ -182,19 +182,23 @@
     },
     "calibration_report": {
       "title": "SmartPI calibration of {name}",
-      "description": "Calibration of {name}: {result}.\n\nPulse interruptions:\n{interruptions}\n\nA pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night, or request the calibration again later."
+      "description": "Calibration of {name}: {result}.\n\n{details}\n\n{meaning}\n\n{action}"
+    },
+    "calibration_result_confirmed": {
+      "title": "the emitter lag and the dead time are measured",
+      "description": "the emitter lag and the dead time are measured"
     },
     "calibration_result_agreed": {
       "title": "the readings agreed",
       "description": "the readings agreed"
     },
     "calibration_result_pulses_done": {
-      "title": "the pulses are done without two agreeing readings",
-      "description": "the pulses are done without two agreeing readings"
+      "title": "the pulses are done, but the heating response could not be confirmed",
+      "description": "the pulses are done, but the heating response could not be confirmed"
     },
     "calibration_result_time_limit": {
-      "title": "the time limit of 48 hours was reached",
-      "description": "the time limit of 48 hours was reached"
+      "title": "the time limit of 48 hours was reached before the heating response was confirmed",
+      "description": "the time limit of 48 hours was reached before the heating response was confirmed"
     },
     "calibration_result_cancelled": {
       "title": "the calibration was cancelled",
@@ -232,9 +236,49 @@
       "title": "waiting for water sample",
       "description": "waiting for water sample"
     },
-    "calibration_none": {
-      "title": "none",
-      "description": "none"
+    "calibration_cause_too_few": {
+      "title": "Too few heating responses could be measured: {responses} for {pulses} pulses.",
+      "description": "Too few heating responses could be measured: {responses} for {pulses} pulses."
+    },
+    "calibration_cause_disagree": {
+      "title": "The {responses} heating responses measured do not agree with each other.",
+      "description": "The {responses} heating responses measured do not agree with each other."
+    },
+    "calibration_heating_rate_agree": {
+      "title": "The heating rate readings agree.",
+      "description": "The heating rate readings agree."
+    },
+    "calibration_heating_rate_disagree": {
+      "title": "The heating rate readings do not agree.",
+      "description": "The heating rate readings do not agree."
+    },
+    "calibration_heating_rate_not_read": {
+      "title": "The heating rate could not be read.",
+      "description": "The heating rate could not be read."
+    },
+    "calibration_no_interruption": {
+      "title": "No pulse was interrupted.",
+      "description": "No pulse was interrupted."
+    },
+    "calibration_interruptions": {
+      "title": "Pulse interruptions:",
+      "description": "Pulse interruptions:"
+    },
+    "calibration_meaning": {
+      "title": "The regulation goes on with the values it has learned, and the learning goes on with the setpoint changes.",
+      "description": "The regulation goes on with the values it has learned, and the learning goes on with the setpoint changes."
+    },
+    "calibration_action_retry": {
+      "title": "SmartPI will try again by itself on a quiet night: there is nothing to do.",
+      "description": "SmartPI will try again by itself on a quiet night: there is nothing to do."
+    },
+    "calibration_action_request": {
+      "title": "You can request a calibration again later.",
+      "description": "You can request a calibration again later."
+    },
+    "calibration_advice_setpoint": {
+      "title": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night.",
+      "description": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night."
     },
     "deprecated_learning_pause": {
       "title": "SmartPI: deprecated learning pause",

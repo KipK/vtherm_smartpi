@@ -544,7 +544,8 @@ a pulse of the calibration commands the output; between pulses the regulation
 runs in the stable phase. The events of the calibration pulses (source
 `calibration`) are read like the others but form a set of their own, tested
 among themselves only: two agreeing readings (`a` and emitter lag within 20 %) give the
-reading of the calibration. `EventReader.start_calibration(now)` keeps the complete
+reading of the calibration. The same events also feed the response model, which judges the
+calibration (below). `EventReader.start_calibration(now)` keeps the complete
 readings of the previous calibrations that found no partner (at most
 `CALIBRATION_CARRY_READINGS` = 2 per mode, completed less than `CALIBRATION_CARRY_S` = 7 days
 ago, `at_wall` saved with them; a reading saved without it is not kept), so a reading of
@@ -554,7 +555,8 @@ within 20 %). At the end on that reading, `LearningStart._correct` compares `a`
 and `b` with the values in force in the mode of the calibration (`|a|`, `b`; the
 anticipation horizon in use is published beside the emitter lag of the reading) and
 takes as candidates those with `|reading - in force| > CALIBRATION_CORRECT_REL * reading`
-(0.30):
+(0.30). This applies at any end but a cancellation, when two readings of the heating
+rate agree:
 
 - `a`: the two readings of one calibration share the conditions of one day, so
   the reading never overrides the learning's own measures alone and nothing is
@@ -596,10 +598,23 @@ a correction is not moved into the integral: the proportional term acts on the e
 usual, and a change of `Ki` only rescales the integral (`SmartPIController.transfer_gains`). A bootstrap start whose `b`
 stands from a correction does not return to its learning stage. The event
 detector and the power steps observe the pulses as any heating phase.
-A calibration ends when two of its readings agree (`readings agree`), when its
-pulses are done and their readings have ended (`pulses done`), or
-`CALIBRATION_MAX_S = 48 h` after its first calculation (`time limit`); its
-readings in progress then end. When that end comes during a calibration pulse,
+A calibration measures the response model first: the a/b learning reads the
+delay and the first order of the emitter from it. `LearningStart._follow_calibration`
+reads at each calculation whether two events of the calibration confirm each other in
+the response model (`ResponseModel.calibration_confirmed`: two events of the calibration
+that may confirm and agree on $S$ within 20 %), how many events the model took
+(`calibration_responses`) and whether the heating-rate readings agree
+(`agree` with an agreeing reading of the calibration, `disagree` with two or more complete
+readings, carried ones included, that do not agree, `not read` with fewer), and
+publishes them (`Calibration.progress`). `Calibration.check` ends the calibration with
+`response confirmed` when the response is confirmed and the readings of its pulses
+have ended (no reading waiting for its window or its fit); no pulse starts once the
+response is confirmed (`calibration_pulses_left`), and a pulse in its rest hands back
+at once. Otherwise it ends with `pulses done` when its pulses are done and their
+readings have ended, with `time limit` `CALIBRATION_MAX_S = 48 h` after its first
+calculation, or with `cancelled`; its readings in progress then end. The result
+`readings agree` is kept only as the result of a calibration saved by an earlier
+version. When that end comes during a calibration pulse,
 the pulse ends first: in its rest it hands back at once, in its heating step it
 goes to its stop step (`MeasurePulse.stop_heating`, reason `calibration ended`),
 in its stop step it goes on; the calibration ends at the calculation where the
@@ -654,32 +669,51 @@ known, never for an expected cut (a burner that cuts every few minutes would hol
 them back for good; a cut inside a pulse leaves it one event). Nothing else of the pulse logic changes.
 
 `LearningStart._auto_calibrate` (rules in `auto_calibration.py`) runs at each
-calculation in HEAT or COOL. `AutoCalibration.observe` records the wall time at
-which the response model of the mode was first seen carried over (source
-`previous version`, `ResponseModel.carried`) and forgets it when two events of the
-mode confirm each other. It asks for a
+calculation in HEAT or COOL. `AutoCalibration.observe` records, per mode, the wall
+time at which the response model of the mode was first seen carried over (source
+`previous version`, `ResponseModel.carried`: `seen`) or, outside the learning
+stage, otherwise not confirmed (`ResponseModel.confirmed`: two events confirm each
+other and no seed stands, the split of $\theta$ not required: `unconfirmed`), and
+forgets both when the mode is confirmed. It asks for a
 calibration (`request_calibration(automatic=True)`, the refusals of the service)
-when `due` (seen for `AUTO_CALIBRATION_WAIT_S = 3 days`, or, for a mode whose learning
-stage ended with no values kept by the start readings (`AutoCalibration.observe_stage`:
-`staged` while the stage runs, `lost` when it ends, cleared by kept values or by
-`agreed`, a calibration of the mode that ended on agreeing readings), at once, fewer than
+when `due` (a carried mode seen for `AUTO_CALIBRATION_WAIT_S = 3 days`, any other
+unconfirmed mode at once; fewer than
 `AUTO_CALIBRATION_ATTEMPTS = 3` attempts in the mode, the last one at least
 `AUTO_CALIBRATION_RETRY_S = 20 h` ago), the learning stage is over, the learning is
-not blocked, the thermostat is on, no calibration is in progress, the last one
-ended more than `CALIBRATION_MIN_INTERVAL_S` ago, the home position is known,
+not blocked, the thermostat is on, no calibration is in progress, the last one that
+was not cancelled ended more than `CALIBRATION_MIN_INTERVAL_S` ago, the home position is known,
 the quiet window with `require_history` holds and no cut is expected; an attempt counts when the request
-starts. The state is saved as `auto_calibration` (`seen`, `attempts`, `last`,
-`staged`, `lost` per mode, `done`). `automatic_status` is published from it.
+starts. The state is saved as `auto_calibration` (`seen`, `unconfirmed`, `attempts`, `last`,
+`staged` per mode). `AutoCalibration.staged` is the clock of the learning stage of the
+mode without values kept by the readings (`observe_stage`, `LearningStart.stage_overdue`).
+`automatic_status` is published from the state: `not needed` for a mode in neither `seen`
+nor `unconfirmed`, then `in progress`, `attempts used`, `home position unknown`,
+`waiting: quiet night (response not confirmed)` for an unconfirmed mode,
+`waiting: 3 days after the update` or `waiting: quiet night` for a carried one.
 
 Each calibration records the interruptions of its pulses (`MeasurePulse.interrupted`
 taken by `LearningStart._note_interruptions`; reasons `setpoint change`, `thermostat
 stopped`, `mode change`, `learning paused`, `disturbance`,
 `water temperature missing`), saved with the calibration with its
 `automatic` flag. `Calibration.finish` leaves a report (`take_report`, once; a
-learning reset leaves none). The handler calls `calibration_report.schedule_report`
-after its calculation; a task fires the `calibration_ended` event and creates, replaces
-or dismisses the notification `vtherm_smartpi_calibration_<unique id>` (texts from the
-`issues` translations), catching and logging every exception.
+learning reset leaves none): `result`, `automatic`, `mode`, `interruptions`, `pulses`,
+`response_confirmed`, `responses`, `heating_rate`; `LearningStart.take_report` adds
+`outcomes` (the outcome of each event of the calibration in the response model, plain
+words), `retry` (the response is not confirmed, the home position is known and the mode
+has automatic attempts left) and `duration_s` (the pulse window, for the advice). The
+handler calls `calibration_report.schedule_report` after its calculation; a task fires
+the `calibration_ended` event (fields `result`, `automatic`, `interruptions`, `pulses`,
+`response_confirmed`, `responses`, `heating_rate`, `outcomes`, `retry`) and, for the
+notification `vtherm_smartpi_calibration_<unique id>` (texts from the `issues`
+translations), dismisses it when the response is confirmed (interrupted pulses or
+not) and creates or replaces it when the response is not confirmed and the user can act:
+the calibration was requested, or it was automatic and `retry` is false (attempts used,
+or home position unknown). Its text gives the result, the pulses, the responses measured
+and the cause (fewer than two, or not agreeing; omitted for a cancelled calibration), the
+heating-rate reading (omitted for a cancelled one), the interruptions, what it means for
+the regulation and the action (nothing when `retry`, else a request later); the advice on
+the setpoint is added only when a `setpoint change` interrupted a pulse. Every exception
+is caught and logged.
 
 The record, the readings in progress, the kept values and the pulses started are
 saved (`measure_events`, `event_reading`, `measure_pulse` and `learning_start`,
@@ -766,8 +800,8 @@ of $[0, S]$: effective dead time $3S/4$); $\tau_e = S - \theta$, at least 60 s
 of the fit and does not tell it apart: the fit only found it shorter than its grid. One event publishes the model as `provisional`, two events that
 confirm each other (their $S$ agree within 20 %) make it `measured`, no event that tells $\theta$ apart
 makes it `dead time assumed`. An event faster than the sensor can tell
-confirms no other event: two of them do not agree, whatever their $S$. The events of a calibration join the history;
-when two of them confirm each other and their mean is off the $S$ of the history by
+confirms no other event: two of them do not agree, whatever their $S$. The events of a calibration join the history; when two of them confirm each other
+(`calibration_confirmed`, which judges the end of the calibration) and their mean is off the $S$ of the history by
 more than 30 %, those two replace it. Derived values: effective dead time
 $\theta + \tau_e/2$, emitter lag $\theta + \tau_e$, settling waits of the a/b
 learning (3.7). Each confirmed peak after a cut also gives a peak sample
@@ -1396,7 +1430,7 @@ This separation avoids keeping P and I frozen only because the hysteresis still 
 | `feedforward.py`       | `u_ff1` computation, signed FF gain `b/a` and warmup scale, transfer of a calibration step into the integral |
 | `ff_ab_confidence.py`  | confidence policy for `a/b`                                 |
 | `governance.py`        | freeze decisions                                            |
-| `calibration.py`       | calibration on request: requests, pulse limits, end, correction rule, published summary |
+| `calibration.py`       | calibration: requests, pulse limits, end on the response model, correction rule, published summary |
 | `guards.py`            | `guard_cut` and `guard_kick`                                |
 | `restart_bridge.py`    | the one decision on whether a restart is bridged, consulted by every component, and the context of the last tick |
 | `quiet_periods/`       | darkness from the home position (`astral`), plateaus, setback runs, episodes, keys and regulated start of the quiet periods |
@@ -1689,7 +1723,7 @@ are specific to the current Home Assistant session.
 | `CALIBRATION_DEPTH_CAP_C`         | `0.8`     |
 | `CALIBRATION_FALL_WINDOW_S`       | `900`     |
 
-`CALIBRATION_MAX_S` is in `const.py`, the others in `calibration.py`. The pulses of a calibration otherwise use the constants of the measurement pulses (`measure_pulse.py`). `CALIBRATION_MIN_INTERVAL_S` conditions the automatic calibration only.
+`CALIBRATION_MAX_S` is in `const.py`, the others in `calibration.py`. The pulses of a calibration otherwise use the constants of the measurement pulses (`measure_pulse.py`). `CALIBRATION_MIN_INTERVAL_S` conditions the automatic calibration only (it counts from the end of the last calibration that was not cancelled).
 
 ### 6.5 Pulse timing and automatic calibration
 

@@ -468,7 +468,7 @@ avec la puissance engagée, une fois par calcul ; ses mesures rejoignent la méd
 toute autre. La phase est `Calibration` tant qu'une impulsion de la calibration commande la sortie ; entre
 deux impulsions, la régulation fonctionne en phase stable. Les événements des impulsions de calibration
 (source `calibration`) sont lus comme les autres mais forment un ensemble à part, comparés entre eux
-seulement : deux lectures concordantes (`a` et retard de l'émetteur à 20 % près) donnent la lecture de la calibration.
+seulement : deux lectures concordantes (`a` et retard de l'émetteur à 20 % près) donnent la lecture de la calibration. Les mêmes événements alimentent aussi le modèle de réponse, qui juge la calibration (ci-dessous).
 `EventReader.start_calibration(now)` garde les lectures complètes des calibrations précédentes restées sans partenaire
 (au plus `CALIBRATION_CARRY_READINGS` = 2 par mode, terminées depuis moins de `CALIBRATION_CARRY_S` = 7 jours, `at_wall`
 sauvegardé avec elles ; une lecture sauvegardée sans lui n'est pas gardée), si bien qu'une lecture de la nouvelle
@@ -476,7 +476,7 @@ calibration peut concorder avec l'une d'elles ; un mode dont la dernière calibr
 concordante contient (`a`, `b`, retard de l'émetteur, et si les deux `b` concordent à 20 % près). À la fin sur cette lecture,
 `LearningStart._correct` compare `a` et `b` aux valeurs en vigueur dans le mode de la calibration
 (`|a|`, `b` ; l'horizon d'anticipation en usage est publié à côté du retard de l'émetteur de la lecture) et retient comme
-candidats ceux pour lesquels `|lecture - en vigueur| > CALIBRATION_CORRECT_REL * lecture` (0,30) :
+candidats ceux pour lesquels `|lecture - en vigueur| > CALIBRATION_CORRECT_REL * lecture` (0,30). Ceci vaut pour toute fin hors annulation, lorsque deux lectures de la vitesse de chauffe concordent :
 
 - `a` : les deux lectures d'une calibration partagent les conditions d'une même journée, si bien que la
   lecture ne prime jamais seule sur les mesures propres de l'apprentissage et que rien n'est effacé
@@ -511,10 +511,7 @@ l'intégrale. Un changement de `Kp` qui suit une correction n'est pas reporté
 dans l'intégrale : le terme proportionnel agit sur l'erreur comme d'habitude, et un changement de `Ki` ne fait que
 remettre l'intégrale à l'échelle (`SmartPIController.transfer_gains`). Un démarrage par bootstrap dont `b` est posé par une correction ne revient pas à son étape
 d'apprentissage. Le détecteur d'événements et les échelons de puissance observent les impulsions comme
-toute phase de chauffe. Une calibration se termine lorsque deux de ses lectures concordent (`readings
-agree`), lorsque ses impulsions sont faites et leurs lectures terminées (`pulses done`), ou
-`CALIBRATION_MAX_S = 48 h` après son premier calcul (`time limit`) ; ses lectures en cours se terminent
-alors. Lorsque cette fin arrive pendant une impulsion de la calibration, l'impulsion se termine d'abord : au
+toute phase de chauffe. La calibration mesure d'abord le modèle de réponse : l'apprentissage de `a` et `b` en lit le temps mort et le premier ordre de l'émetteur. `LearningStart._follow_calibration` lit à chaque calcul si deux événements de la calibration se confirment dans le modèle de réponse (`ResponseModel.calibration_confirmed` : deux événements de la calibration qui peuvent se confirmer et concordent sur $S$ à 20 % près), combien d'événements le modèle a pris (`calibration_responses`) et si les lectures de la vitesse de chauffe concordent (`agree` lorsqu'une lecture concordante de la calibration existe, `disagree` avec deux lectures complètes ou plus, reprises comprises, qui ne concordent pas, `not read` avec moins), et les publie (`Calibration.progress`). `Calibration.check` termine la calibration avec `response confirmed` lorsque la réponse est confirmée et que les lectures de ses impulsions sont terminées (aucune lecture n'attend sa fenêtre ou son ajustement) ; aucune impulsion ne démarre une fois la réponse confirmée (`calibration_pulses_left`), et une impulsion au repos rend la main aussitôt. Sinon elle se termine avec `pulses done` lorsque ses impulsions sont faites et leurs lectures terminées, avec `time limit` `CALIBRATION_MAX_S = 48 h` après son premier calcul, ou avec `cancelled` ; ses lectures en cours se terminent alors. Le résultat `readings agree` n'est gardé que comme résultat d'une calibration sauvegardée par une version antérieure. Lorsque cette fin arrive pendant une impulsion de la calibration, l'impulsion se termine d'abord : au
 repos elle rend la main aussitôt, dans son étape de chauffe elle passe à son étape d'arrêt
 (`MeasurePulse.stop_heating`, raison `calibration ended`), dans son étape d'arrêt elle continue ; la
 calibration se termine au calcul où l'impulsion se termine, avant que le PI calcule, et les corrections
@@ -559,27 +556,9 @@ attendue (un brûleur qui coupe toutes les quelques minutes les retiendrait pour
 la laisse un seul événement). Rien
 d'autre de la logique des impulsions ne change.
 
-`LearningStart._auto_calibrate` (règles dans `auto_calibration.py`) s'exécute à chaque calcul en HEAT ou COOL.
-`AutoCalibration.observe` enregistre l'instant (temps mural) où le modèle de réponse du mode a été vu repris pour la
-première fois (source `previous version`, `ResponseModel.carried`) et l'oublie dès que deux événements du mode se confirment. Il demande une
-calibration (`request_calibration(automatic=True)`, les refus du service) lorsque `due` (vu depuis
-`AUTO_CALIBRATION_WAIT_S = 3 jours`, ou, pour un mode dont l'étape d'apprentissage s'est terminée sans valeurs conservées par les
-lectures du démarrage (`AutoCalibration.observe_stage` : `staged` pendant l'étape, `lost` à sa fin, effacé par des valeurs
-conservées ou par `agreed`, une calibration du mode terminée sur des lectures concordantes), tout de suite, moins de `AUTO_CALIBRATION_ATTEMPTS = 3` tentatives dans le mode, la dernière il y a
-au moins `AUTO_CALIBRATION_RETRY_S = 20 h`), que l'étape d'apprentissage est terminée, que l'apprentissage n'est pas
-bloqué, que le thermostat est allumé, qu'aucune calibration n'est en cours, que la dernière s'est terminée il y a plus de
-`CALIBRATION_MIN_INTERVAL_S`, que la position du domicile est connue, que la fenêtre calme avec `require_history`
-est vraie et qu'aucune coupure n'est attendue ; une tentative compte quand la demande démarre. L'état est sauvegardé sous `auto_calibration` (`seen`,
-`attempts`, `last`, `staged`, `lost` par mode, `done`). `automatic_status` en est publié.
+`LearningStart._auto_calibrate` (règles dans `auto_calibration.py`) s'exécute à chaque calcul en HEAT ou COOL. `AutoCalibration.observe` enregistre, par mode, l'instant (temps mural) où le modèle de réponse du mode a été vu repris pour la première fois (source `previous version`, `ResponseModel.carried` : `seen`) ou, hors de l'étape d'apprentissage, sinon non confirmé (`ResponseModel.confirmed` : deux événements se confirment mutuellement et aucune amorce ne subsiste, la répartition de $\theta$ n'étant pas exigée : `unconfirmed`), et les oublie tous deux dès que le mode est confirmé. Il demande une calibration (`request_calibration(automatic=True)`, les refus du service) lorsque `due` (un mode repris vu depuis `AUTO_CALIBRATION_WAIT_S = 3 jours`, tout autre mode non confirmé tout de suite ; moins de `AUTO_CALIBRATION_ATTEMPTS = 3` tentatives dans le mode, la dernière il y a au moins `AUTO_CALIBRATION_RETRY_S = 20 h`), que l'étape d'apprentissage est terminée, que l'apprentissage n'est pas bloqué, que le thermostat est allumé, qu'aucune calibration n'est en cours, que la dernière calibration non annulée s'est terminée il y a plus de `CALIBRATION_MIN_INTERVAL_S`, que la position du domicile est connue, que la fenêtre calme avec `require_history` est vraie et qu'aucune coupure n'est attendue ; une tentative compte quand la demande démarre. L'état est sauvegardé sous `auto_calibration` (`seen`, `unconfirmed`, `attempts`, `last`, `staged` par mode). `AutoCalibration.staged` est l'horloge de l'étape d'apprentissage du mode sans valeurs conservées par les lectures (`observe_stage`, `LearningStart.stage_overdue`). `automatic_status` en est publié à partir de l'état : `not needed` pour un mode ni `seen` ni `unconfirmed`, puis `in progress`, `attempts used`, `home position unknown`, `waiting: quiet night (response not confirmed)` pour un mode non confirmé, `waiting: 3 days after the update` ou `waiting: quiet night` pour un mode repris.
 
-Chaque calibration enregistre les interruptions de ses impulsions (`MeasurePulse.interrupted` repris par
-`LearningStart._note_interruptions` ; raisons `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`,
-`water temperature missing`),
-sauvegardées avec la calibration et son indicateur `automatic`. `Calibration.finish` laisse un rapport (`take_report`,
-une seule fois ; une réinitialisation de l'apprentissage n'en laisse pas). Le gestionnaire appelle
-`calibration_report.schedule_report` après son calcul ; une tâche émet l'événement `calibration_ended` et crée,
-remplace ou supprime la notification `vtherm_smartpi_calibration_<unique id>` (textes des traductions `issues`), en
-interceptant et journalisant toute exception.
+Chaque calibration enregistre les interruptions de ses impulsions (`MeasurePulse.interrupted` repris par `LearningStart._note_interruptions` ; raisons `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance`, `water temperature missing`), sauvegardées avec la calibration et son indicateur `automatic`. `Calibration.finish` laisse un rapport (`take_report`, une seule fois ; une réinitialisation de l'apprentissage n'en laisse pas) : `result`, `automatic`, `mode`, `interruptions`, `pulses`, `response_confirmed`, `responses`, `heating_rate` ; `LearningStart.take_report` ajoute `outcomes` (le résultat de chaque événement de la calibration dans le modèle de réponse, en mots simples), `retry` (la réponse n'est pas confirmée, la position du domicile est connue et le mode a encore des tentatives automatiques) et `duration_s` (la durée de la fenêtre d'impulsions, pour le conseil). Le gestionnaire appelle `calibration_report.schedule_report` après son calcul ; une tâche émet l'événement `calibration_ended` (champs `result`, `automatic`, `interruptions`, `pulses`, `response_confirmed`, `responses`, `heating_rate`, `outcomes`, `retry`) et, pour la notification `vtherm_smartpi_calibration_<unique id>` (textes des traductions `issues`), la supprime lorsque la réponse est confirmée (impulsions interrompues ou non) et la crée ou la remplace lorsque la réponse n'est pas confirmée et que l'utilisateur peut agir : la calibration a été demandée, ou elle était automatique et `retry` est faux (tentatives épuisées, ou position du domicile inconnue). Son texte donne le résultat, les impulsions, les réponses mesurées et la cause (moins de deux, ou pas de concordance ; omise pour une calibration annulée), la lecture de la vitesse de chauffe (omise pour une calibration annulée), les interruptions, ce que cela change pour la régulation et l'action (rien lorsque `retry`, sinon une demande plus tard) ; le conseil sur la consigne n'est ajouté que lorsqu'un `setpoint change` a interrompu une impulsion. Toute exception est interceptée et journalisée.
 
 L'enregistrement, les lectures en cours, les valeurs retenues et les impulsions démarrées sont sauvegardés
 (`measure_events`, `event_reading`, `measure_pulse` et `learning_start`, et `starting_values` dans
@@ -668,7 +647,7 @@ se confirment (leurs $S$ concordent à 20 % près) le rendent `measured`, et auc
 le rend `dead time assumed`. Un événement plus rapide que ce que la sonde peut distinguer ne
 confirme aucun autre événement : deux d'entre eux ne concordent pas, quel que soit leur $S$.
 Les événements d'une calibration rejoignent l'historique ;
-lorsque deux d'entre eux se confirment et que leur moyenne s'écarte de plus de 30 %
+lorsque deux d'entre eux se confirment (`calibration_confirmed`, qui juge la fin de la calibration) et que leur moyenne s'écarte de plus de 30 %
 du $S$ de l'historique, ces deux-là le remplacent. Grandeurs dérivées : temps mort
 effectif $\theta + \tau_e/2$, retard de l'émetteur $\theta + \tau_e$, attentes de
 stabilisation de l'apprentissage de a/b (3.7). Chaque pic confirmé après une coupure donne aussi un
@@ -1094,7 +1073,7 @@ Cette séparation évite de garder P et I gelés uniquement parce que l'hystér�
 | `feedforward.py`       | calcul de `u_ff1`, gain FF signé `b/a`, facteur de montée en charge, transfert d'un saut de calibration dans l'intégrale |
 | `ff_ab_confidence.py`  | politique de confiance sur `a/b`                         |
 | `governance.py`        | décisions de gel                                         |
-| `calibration.py`       | calibration sur demande : demandes, limites des impulsions, fin, règle de correction, résumé publié |
+| `calibration.py`       | calibration : demandes, limites des impulsions, fin sur le modèle de réponse, règle de correction, résumé publié |
 | `guards.py`            | `guard_cut` et `guard_kick`                              |
 | `restart_bridge.py`    | décision unique de pontage ou non d'un redémarrage, consultée par chaque composant, et contexte du dernier calcul |
 | `quiet_periods/`       | obscurité d'après la position de la maison (`astral`), plateaux, séquences de baisse de consigne, épisodes, clés et début régulé des périodes calmes |
@@ -1333,7 +1312,7 @@ sont propres à la session Home Assistant courante.
 | `CALIBRATION_DEPTH_CAP_C`         | `0.8`     |
 | `CALIBRATION_FALL_WINDOW_S`       | `900`     |
 
-`CALIBRATION_MAX_S` est dans `const.py`, les autres dans `calibration.py`. Pour le reste, les impulsions d'une calibration utilisent les constantes des impulsions de mesure (`measure_pulse.py`). `CALIBRATION_MIN_INTERVAL_S` ne conditionne que la calibration automatique.
+`CALIBRATION_MAX_S` est dans `const.py`, les autres dans `calibration.py`. Pour le reste, les impulsions d'une calibration utilisent les constantes des impulsions de mesure (`measure_pulse.py`). `CALIBRATION_MIN_INTERVAL_S` ne conditionne que la calibration automatique (il compte depuis la fin de la dernière calibration non annulée).
 
 ### 6.5 Moment des impulsions et calibration automatique
 

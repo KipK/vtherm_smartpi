@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Calibration
+
+- A calibration is judged on the response model (dead time and emitter lag), what the a/b learning needs first: it ends with `response confirmed` as soon as two of its pulses confirm each other in the response model, without a further pulse. Before, it ended only when two pulses also agreed on the heating rate, and a calibration that had measured the dead time and the emitter lag could end with `pulses done` and a failure notification. The heating-rate correction keeps its rules and applies at any end but a cancellation when two readings of the heating rate agree; the loss coefficient stays published only.
+- The automatic calibration is asked for while the response model of the mode is not confirmed (no two events that agree), after the learning stage, at a quiet night, at most three attempts 20 hours apart (the three days wait after an upgrade is kept). Before, it was asked for after an upgrade or when the learning stage ended without values kept by the start readings: a mode with kept values but no measured response model got none.
+- The end notification appears only when the response is not confirmed and the user can act: a requested calibration, or an automatic one that SmartPI will not ask for again. It says how many pulses ran, how many heating responses were measured and why the response is not confirmed (too few responses, or responses that do not agree), whether the heating-rate readings agree, the interruptions, that the regulation goes on with its learned values, and what to do (nothing when SmartPI tries again by itself). The advice to keep the setpoint unchanged is given only when a setpoint change interrupted a pulse. A confirmed calibration dismisses the notification, interrupted pulses or not.
+- VTherm dashboard: the SmartPI widget shows a calibration in progress during its whole length, between pulses too, and tells an automatic calibration from a requested one; the Regulation page has a Calibration block (last result, response confirmed, responses read, heating-rate readings, pulses, interruptions, automatic status, last calibration).
+- `live.calibration` gains `response_confirmed`, `responses_read` and `heating_rate_reading` (additive); `result` uses `response confirmed` for a success (`readings agree` stays for a calibration saved by an earlier version); `automatic_status` uses `waiting: quiet night (response not confirmed)` instead of `waiting: quiet night (first model not measured)`. The `calibration_ended` bus event gains `pulses`, `response_confirmed`, `responses`, `heating_rate`, `outcomes` and `retry`.
+
 ### Diagnostics
 
 - The SmartPI diagnostics sensor follows a change of the entity id of its thermostat. It stayed on the former entity id and stopped updating until the SmartPI entry was reloaded. Home Assistant changes the entity id of the diagnostics sensor itself in place.

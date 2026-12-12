@@ -88,6 +88,7 @@ CLOSED_SETS = {
     "calibration.result": set(calibration._RESULTS),
     "calibration.last_request": set(calibration._REQUESTS),
     "calibration.heating_rate_decision": set(calibration._DECISIONS),
+    "calibration.heating_rate_reading": set(calibration._HEATING_RATE),
     "calibration.corrected": set(calibration._WORDS.values()),
     "calibration.interruptions": set(measure_pulse.INTERRUPTIONS.values()),
     "calibration.automatic_status": constants(auto_calibration, "STATUS_"),

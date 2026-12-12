@@ -12,8 +12,8 @@ import type { TemplateResult } from "lit";
 import { analysisCharts, readAnalysis } from "./analysis.js";
 import type { AnalysisCharts, AnalysisValues } from "./analysis.js";
 import { CARD_FRAME, SmartPiElement, sharedStyles } from "./base.js";
-import { WAITING, lookup } from "./codes.js";
-import { MISSING, formatNumber } from "./format.js";
+import { AUTOMATIC_STATUSES, CALIBRATION_RESULTS, HEATING_RATE_READINGS, INTERRUPTION_REASONS, WAITING, lookup } from "./codes.js";
+import { MISSING, formatDateTime, formatNumber } from "./format.js";
 import { t } from "./translations.js";
 import type { TranslationKey } from "./translations.js";
 
@@ -71,6 +71,13 @@ export class SmartPiAnalysisPage extends SmartPiElement {
         margin: 2px 0 0;
         font-size: 1.125rem;
         font-weight: 500;
+      }
+      dd ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 0.875rem;
+        font-weight: 400;
       }
       dd .bar {
         margin-top: 4px;
@@ -130,7 +137,7 @@ export class SmartPiAnalysisPage extends SmartPiElement {
             <vtherm-smartpi-heating-widget .hass=${this.hass} .thermostatId=${this.thermostatId} .narrow=${this.narrow} .language=${this.language}></vtherm-smartpi-heating-widget>
           </ha-card>
         </div>
-        <ha-card style=${CARD_FRAME}><div class="card-content">${this._renderModel(values)}${this._renderLearning(values)}</div></ha-card>
+        <ha-card style=${CARD_FRAME}><div class="card-content">${this._renderModel(values)}${this._renderLearning(values)}${this._renderCalibration(values)}</div></ha-card>
         <ha-card style=${CARD_FRAME}>
           <div class="card-content">
             <h2>${t("analysis.charts.model")}</h2>
@@ -181,6 +188,54 @@ export class SmartPiAnalysisPage extends SmartPiElement {
         ${this._item("analysis.learning.count_a", this._count(values.countA, values.targetA, t("analysis.learning.count_a")))}
         ${this._item("analysis.learning.count_b", this._count(values.countB, values.targetB, t("analysis.learning.count_b")))}
       </dl>`;
+  }
+
+  /** The last calibration: whether it confirmed the response model (the aim), then what it read and what is left to do. */
+  private _renderCalibration(values: AnalysisValues): TemplateResult {
+    const hass = this.hass;
+    if (hass === undefined) {
+      return html``;
+    }
+    const calibration = values.calibration;
+    return html`<h3>${t("analysis.calibration.title")}</h3>
+      <dl>
+        ${this._item("analysis.calibration.result", this.value(this._known(CALIBRATION_RESULTS, calibration.result)))}
+        ${this._item("analysis.calibration.confirmed", this.value(this._yesNo(calibration.responseConfirmed)))}
+        ${this._item("analysis.calibration.responses", this.value(formatNumber(calibration.responsesRead, hass, 0)))}
+        ${this._item("analysis.calibration.rate", this.value(this._known(HEATING_RATE_READINGS, calibration.heatingRateReading)))}
+        ${this._item("analysis.calibration.pulses", this.value(formatNumber(calibration.pulsesDone, hass, 0)))}
+        ${this._item("analysis.calibration.interruptions", this._interruptions(calibration.interruptions))}
+        ${this._item("analysis.calibration.automatic", this.value(this._known(AUTOMATIC_STATUSES, calibration.automaticStatus)))}
+        ${this._item("analysis.calibration.last", this.value(formatDateTime(calibration.lastTime, hass)))}
+      </dl>
+      <p class="note">${t("analysis.calibration.note")}</p>`;
+  }
+
+  /** The text of a code of a table, the code as it is when unknown, the dash when missing. */
+  private _known(table: Readonly<Record<string, TranslationKey>>, code: string | undefined): string {
+    if (code === undefined) {
+      return MISSING;
+    }
+    const key = lookup(table, code);
+    return key === undefined ? code : t(key);
+  }
+
+  private _yesNo(value: boolean | undefined): string {
+    return value === undefined ? MISSING : t(value ? "common.yes" : "common.no");
+  }
+
+  /** The interrupted pulses with their reason and time, `none` for an empty list, the dash when the list is not published. */
+  private _interruptions(list: AnalysisValues["calibration"]["interruptions"]): TemplateResult {
+    const hass = this.hass;
+    if (hass === undefined || list === undefined) {
+      return this.value(MISSING);
+    }
+    if (list.length === 0) {
+      return html`${t("analysis.calibration.no_interruptions")}`;
+    }
+    return html`<ul>
+      ${list.map((item) => html`<li>${this._known(INTERRUPTION_REASONS, item.reason)} (${formatDateTime(item.at, hass)})</li>`)}
+    </ul>`;
   }
 
   private _renderChart(config: AnalysisCharts[keyof AnalysisCharts]): TemplateResult {

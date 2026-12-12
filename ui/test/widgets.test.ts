@@ -292,6 +292,60 @@ describe("the status widget", () => {
     await element.updateComplete;
     expect(render.mock.calls.length).toBe(base + 3);
   });
+
+  describe("the calibration indicator", () => {
+    const calibrationLive = (calibration: Record<string, unknown> | undefined, activity = "at setpoint") =>
+      liveBlock({
+        summary: { step: "ready", step_progress_percent: null, activity, waiting_for: null },
+        ...(calibration === undefined ? {} : { calibration }),
+      });
+
+    it.each([
+      [true, "waiting", "Automatic calibration: waiting between two pulses"],
+      [true, "rest", "Automatic calibration: resting before a pulse"],
+      [true, "full power", "Automatic calibration: full power pulse"],
+      [true, "stop", "Automatic calibration: heating stopped"],
+      [false, "waiting", "Calibration requested: waiting between two pulses"],
+      [false, "rest", "Calibration requested: resting before a pulse"],
+      [false, "full power", "Calibration requested: full power pulse"],
+      [false, "stop", "Calibration requested: heating stopped"],
+    ])("shows a calibration with automatic=%s in the %s state", async (automatic, state, text) => {
+      registerThermostat(hass, calibrationLive({ state, automatic }));
+      const element = await mount<SmartPiStatusWidget>(STATUS, hass);
+      const indicator = element.shadowRoot?.querySelector(".calibration");
+      expect(indicator?.textContent?.replace(/\s+/g, " ").trim()).toBe(text);
+      expect(indicator?.querySelector("ha-icon")?.getAttribute("icon")).toBe("mdi:tune-vertical");
+    });
+
+    it("shows it between two pulses, where the activity does not name the calibration", async () => {
+      registerThermostat(hass, calibrationLive({ state: "waiting", automatic: true }));
+      const element = await mount<SmartPiStatusWidget>(STATUS, hass);
+      expect(textOf(element)).toContain("At the setpoint, holding");
+      expect(element.shadowRoot?.querySelector(".calibration")).not.toBeNull();
+    });
+
+    it("keeps the activity line during a pulse", async () => {
+      registerThermostat(hass, calibrationLive({ state: "full power", automatic: false }, "calibration pulse"));
+      const element = await mount<SmartPiStatusWidget>(STATUS, hass);
+      expect(textOf(element)).toContain("Calibration in progress");
+      expect(element.shadowRoot?.querySelector(".calibration")).not.toBeNull();
+    });
+
+    it("is hidden when the calibration is idle, absent or not published", async () => {
+      for (const calibration of [{ state: "idle", automatic: false }, { state: null }, undefined]) {
+        document.body.replaceChildren();
+        registerThermostat(hass, calibrationLive(calibration));
+        const element = await mount<SmartPiStatusWidget>(STATUS, hass);
+        expect(element.shadowRoot?.querySelector(".calibration")).toBeNull();
+      }
+    });
+
+    it("says only `Calibration` when the origin is not published, and shows an unknown step as it is", async () => {
+      registerThermostat(hass, calibrationLive({ state: "cooling", automatic: null }));
+      const element = await mount<SmartPiStatusWidget>(STATUS, hass);
+      expect(element.shadowRoot?.querySelector(".calibration")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Calibration: cooling");
+    });
+  });
 });
 
 /** The rows of the recorder for `hours` hours of a settled thermostat, one every 30 minutes, ending now. */

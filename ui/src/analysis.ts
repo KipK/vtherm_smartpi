@@ -19,6 +19,32 @@ const PER_HOUR = 60;
 /** The learning stage whose counts are the bootstrap samples; the other stages count the accepted updates. */
 const BOOTSTRAP_STAGE = "bootstrap";
 
+/** A pulse of a calibration that was cut short. */
+export interface CalibrationInterruption {
+  readonly reason: string;
+  /** When it happened, as published (a date and time), undefined when not published. */
+  readonly at: string | undefined;
+}
+
+/** The last calibration. A value is undefined when it is not published. */
+export interface CalibrationValues {
+  /** How the last calibration ended, or `in progress`. */
+  readonly result: string | undefined;
+  /** Whether the response model (dead time and emitter lag) was confirmed by the calibration. */
+  readonly responseConfirmed: boolean | undefined;
+  /** The responses of the calibration that the response model took. */
+  readonly responsesRead: number | undefined;
+  /** What the readings of the heating rate said (`agree`, `disagree`, `not read`). */
+  readonly heatingRateReading: string | undefined;
+  readonly pulsesDone: number | undefined;
+  /** The interrupted pulses, undefined when the list is not published. */
+  readonly interruptions: readonly CalibrationInterruption[] | undefined;
+  /** Where the automatic calibration stands. */
+  readonly automaticStatus: string | undefined;
+  /** When the last calibration ended, as published. */
+  readonly lastTime: string | undefined;
+}
+
 /** The values of the room model and of the learning. A value is undefined when it is not published. */
 export interface AnalysisValues {
   /** A, in °C per hour at full power. */
@@ -40,11 +66,35 @@ export interface AnalysisValues {
   readonly countB: number | undefined;
   readonly targetA: number | undefined;
   readonly targetB: number | undefined;
+  /** The calibration. */
+  readonly calibration: CalibrationValues;
 }
 
 /** A value per hour from a value per minute. */
 function perHour(value: number | undefined): number | undefined {
   return value === undefined ? undefined : value * PER_HOUR;
+}
+
+/** Read the calibration block of `live`; an entry of the interruptions without a reason is dropped. */
+function readCalibration(block: Readonly<Record<string, unknown>> | undefined): CalibrationValues {
+  const list = block?.["interruptions"];
+  const interruptions = Array.isArray(list)
+    ? list.flatMap((item): CalibrationInterruption[] => {
+        const entry = recordOf(item);
+        const reason = textOf(entry?.["reason"]);
+        return reason === undefined ? [] : [{ reason, at: textOf(entry?.["at"]) }];
+      })
+    : undefined;
+  return {
+    result: textOf(block?.["result"]),
+    responseConfirmed: typeof block?.["response_confirmed"] === "boolean" ? block["response_confirmed"] : undefined,
+    responsesRead: numberOf(block?.["responses_read"]),
+    heatingRateReading: textOf(block?.["heating_rate_reading"]),
+    pulsesDone: numberOf(block?.["pulses_done"]),
+    interruptions,
+    automaticStatus: textOf(block?.["automatic_status"]),
+    lastTime: textOf(block?.["last_time"]),
+  };
 }
 
 /**
@@ -74,6 +124,7 @@ export function readAnalysis(state: HassState | undefined): AnalysisValues | und
     countB: numberOf(learning?.[bootstrap ? "emea_samples_b" : "accepted_updates_b"]),
     targetA: numberOf(learning?.[bootstrap ? "bootstrap_target_a" : "history_target"]),
     targetB: numberOf(learning?.[bootstrap ? "bootstrap_target_b" : "history_target"]),
+    calibration: readCalibration(recordOf(live["calibration"])),
   };
 }
 

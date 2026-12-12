@@ -50,9 +50,9 @@ If in doubt, keep the bootstrap.
 
 ## When to ask for a calibration
 
-The calibration (`force_smartpi_calibration` service) runs a new measurement of the room with at most three pulses near the setpoint, and corrects the model if it is clearly wrong. It is useful:
+The calibration (`force_smartpi_calibration` service) runs a new measurement of the room with at most three pulses near the setpoint. It measures the response of the room first (dead time and emitter lag) and stops as soon as two pulses confirm each other there; it also corrects the heating rate when its readings agree and the value in use is clearly wrong. It is useful:
 
-- **after an update from a previous version** of SmartPI, as long as the diagnostics show "previous version" as the source of the response model. SmartPI starts one by itself after 3 days, on a night when the setpoint stays unchanged according to the two previous nights (the home location must be set); `calibration.automatic_status` tells what it is waiting for. You can also request it yourself without waiting;
+- **after an update from a previous version** of SmartPI, as long as the diagnostics show "previous version" as the source of the response model. SmartPI starts one by itself after 3 days, on a night when the setpoint stays unchanged according to the two previous nights (the home location must be set); it does the same, without the 3 days, for any mode whose response model is still not confirmed after its learning stage, at most 3 attempts, 20 hours apart. `calibration.automatic_status` tells what it is waiting for. You can also request it yourself without waiting;
 - after a change of radiator, sensor, or major work;
 - if the room repeatedly overshoots or stays too slow to reach the setpoint.
 
@@ -61,7 +61,7 @@ For it to succeed:
 - choose a time when **the setpoint will not change for several hours**; at night, at the night setpoint, works well;
 - **do not turn off the thermostat** and do not pause the learning during that time;
 - avoid unmeasured heat losses or gains during the pulses (a door to a cold room left open, guests, a fireplace): both pulses would be biased alike. A heating rate the learning has already measured is changed only when its own recent measures confirm the reading; otherwise the reading is only published (`calibration.heating_rate_decision`);
-- the result appears in the diagnostics card (`calibration.result`). If a pulse is interrupted or the calibration fails, a Home Assistant notification gives the reason; you can request a new calibration right away.
+- the result appears in the diagnostics card (`calibration.result`): `response confirmed` means it succeeded. When the response is not confirmed, a Home Assistant notification gives the reason (for a calibration you requested, or an automatic one SmartPI will not repeat); you can request a new calibration right away.
 
 ## When to reset the learning
 

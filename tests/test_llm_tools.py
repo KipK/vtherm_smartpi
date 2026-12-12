@@ -307,7 +307,7 @@ def test_calibration_valve_water_and_model_findings() -> None:
     assert codes(live_tree(**{"calibration.result": "cancelled"}))["calibration_interrupted"]["severity"] == "warning"
     assert "calibration_interrupted" in codes(live_tree(**{"calibration.interruptions": [{"reason": "setpoint change"}]}))
     assert "calibration_time_limit" in codes(live_tree(**{"calibration.result": "time limit"}))
-    assert "calibration_no_agreement" in codes(live_tree(**{"calibration.result": "pulses done"}))
+    assert "calibration_not_confirmed" in codes(live_tree(**{"calibration.result": "pulses done"}))
 
     valve = codes(live_tree(valve={"issues": ["dpercent_filter", "opening_remap"], "vt_dpercent": 5.0,
                                    "vt_period_min": 1.0, "opening_remap_active": True}))

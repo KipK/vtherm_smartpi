@@ -9,7 +9,7 @@ import { css, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 
 import { SmartPiElement, sharedStyles } from "./base.js";
-import { ACTIVITIES, STEP_ICONS, STEP_LABELS, STEP_TRACK, PULSES_STAGE, WAITING, WAIT_PAUSED, lookup, stepLineKey } from "./codes.js";
+import { ACTIVITIES, CALIBRATION_IDLE, CALIBRATION_STEPS, STEP_ICONS, STEP_LABELS, STEP_TRACK, PULSES_STAGE, WAITING, WAIT_PAUSED, lookup, stepLineKey } from "./codes.js";
 import type { TrackStep } from "./codes.js";
 import type { SmartPiDiagnostics } from "./entities.js";
 import { MISSING, formatNumber, formatPercent } from "./format.js";
@@ -84,6 +84,12 @@ export class SmartPiStatusWidget extends SmartPiElement {
       .activity.unknown {
         color: var(--secondary-text-color);
       }
+      .calibration {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+      }
       .waiting {
         margin-top: 12px;
         padding: 8px 12px;
@@ -153,7 +159,7 @@ export class SmartPiStatusWidget extends SmartPiElement {
     }
     return html`<h2>${title}</h2>
       ${this._renderTrack(diagnostics)} ${this._renderProgress(diagnostics)} ${this._renderLine(diagnostics)}
-      ${this._renderActivity(diagnostics)} ${this._renderWaiting(diagnostics)}`;
+      ${this._renderActivity(diagnostics)} ${this._renderCalibration(diagnostics)} ${this._renderWaiting(diagnostics)}`;
   }
 
   /** The three steps, the current one marked by an icon, a bold text and a border (never by color alone). */
@@ -212,6 +218,25 @@ export class SmartPiStatusWidget extends SmartPiElement {
         <ha-icon icon=${known?.icon ?? "mdi:help-circle-outline"}></ha-icon>
         <span>${known !== undefined ? t(known.key) : raw !== undefined ? raw : this.value(MISSING)}</span>
       </div>`;
+  }
+
+  /**
+   * The calibration, whenever one is under way. The activity names it only during a pulse step, so the state itself is read: between
+   * two pulses nothing else says that a calibration goes on. An unknown step is shown as it is.
+   */
+  private _renderCalibration(diagnostics: SmartPiDiagnostics): TemplateResult | typeof nothing {
+    const state = diagnostics.calibrationState;
+    if (state === undefined || state === CALIBRATION_IDLE) {
+      return nothing;
+    }
+    const origin =
+      diagnostics.calibrationAutomatic === undefined
+        ? t("calibration.indicator.unknown")
+        : t(diagnostics.calibrationAutomatic ? "calibration.indicator.automatic" : "calibration.indicator.requested");
+    const stepKey = lookup(CALIBRATION_STEPS, state);
+    return html`<div class="calibration">
+      <ha-icon icon="mdi:tune-vertical"></ha-icon><span>${origin}: ${stepKey === undefined ? state : t(stepKey)}</span>
+    </div>`;
   }
 
   /** What the learning waits for, only when it waits for something. */

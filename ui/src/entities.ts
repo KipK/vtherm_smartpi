@@ -45,6 +45,10 @@ export interface SmartPiDiagnostics {
   readonly indoor: number | undefined;
   /** The setpoint. */
   readonly setpoint: number | undefined;
+  /** The step of a calibration (`idle` when none runs), or another code, shown as it is. Undefined when it is not published. */
+  readonly calibrationState: string | undefined;
+  /** Whether the calibration was started by SmartPI (true) or requested by the user (false). Undefined when it is not published. */
+  readonly calibrationAutomatic: boolean | undefined;
 }
 
 /** Whether the values of a thermostat say that it regulates with SmartPI. */
@@ -108,6 +112,7 @@ export function readDiagnostics(state: HassState | undefined): SmartPiDiagnostic
   const learning = recordOf(live["learning"]);
   const power = recordOf(live["power"]);
   const temperature = recordOf(live["temperature"]);
+  const calibration = recordOf(live["calibration"]);
   return {
     step: textOf(summary?.["step"]),
     progress: numberOf(summary?.["step_progress_percent"]),
@@ -118,5 +123,7 @@ export function readDiagnostics(state: HassState | undefined): SmartPiDiagnostic
     powerPercent: numberOf(power?.["applied_percent"]),
     indoor: numberOf(temperature?.["indoor"]),
     setpoint: numberOf(temperature?.["setpoint"]),
+    calibrationState: textOf(calibration?.["state"]),
+    calibrationAutomatic: typeof calibration?.["automatic"] === "boolean" ? calibration["automatic"] : undefined,
   };
 }

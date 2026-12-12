@@ -1,17 +1,19 @@
-"""Automatic calibration of a mode whose response model still holds only the values carried over by an upgrade.
+"""Automatic calibration of a mode whose response model is not confirmed.
 
-A thermostat upgraded from an earlier version starts with a response model seeded from its saved dead time (source
-``previous version``, no event). When that state has lasted ``AUTO_CALIBRATION_WAIT_S`` in the current mode, SmartPI asks
-for one calibration by itself, through the path and the refusal rules of the service (smartpi/learning_start.py
-``request_calibration``), at a quiet window (smartpi/pulse_timing.py, the two-day history required) and at most
-``AUTO_CALIBRATION_ATTEMPTS`` times per mode, ``AUTO_CALIBRATION_RETRY_S`` apart. It stops for good once the mode has a
-measured model (two events that agree replace the carried-over values), and does nothing without a known home position.
+A calibration measures the response model above all (smartpi/calibration.py): the a/b learning reads the delay and the
+first order of the emitter from it, and the regulation learns ``a`` and ``b`` by itself afterwards. So SmartPI asks
+for one calibration by itself when the response model of the current mode is not confirmed (no two events that
+confirm each other, ``ResponseModel.confirmed``), through the path and the refusal rules of the service
+(smartpi/learning_start.py ``request_calibration``), at a quiet window (smartpi/pulse_timing.py, the two-day history
+required) and at most ``AUTO_CALIBRATION_ATTEMPTS`` times per mode, ``AUTO_CALIBRATION_RETRY_S`` apart. Nothing is
+asked during the learning stage nor without a known home position.
 
-The same request is made for a mode that left the learning stage without values kept by the start readings
-(smartpi/event_reading.py), whichever start mode: no wait, it is due at the first quiet window once the two-day history
-exists, with the same attempts and spacing. The stage of a mode is seen without kept values (``staged``); when it ends
-and none are kept, the mode is ``lost`` until a calibration of the mode agreed (``done``), values are kept or the attempts
-are used. A state that never saw the stage of a mode without kept values asks for nothing. Wall-clock epoch seconds.
+A mode that holds only the values carried over by an upgrade (the seed of the response model, source
+``previous version``) waits ``AUTO_CALIBRATION_WAIT_S`` in that state first; any other unconfirmed mode is due at the
+first quiet window after its learning stage. The request stops as soon as the mode is confirmed, by a calibration or
+by the events of the regulation. The class also keeps the stage clock of the learning stage (``staged``: first time
+the stage ran in the mode with no values kept by the start readings, read by ``LearningStart.stage_overdue``).
+Wall-clock epoch seconds.
 """
 from __future__ import annotations
 
@@ -26,58 +28,60 @@ AUTO_CALIBRATION_RETRY_S = 20.0 * 3600.0  # minimum time between two automatic s
 STATUS_NOT_NEEDED = "not needed"
 STATUS_WAIT_UPDATE = "waiting: 3 days after the update"
 STATUS_WAIT_NIGHT = "waiting: quiet night"
-STATUS_WAIT_FIRST_NIGHT = "waiting: quiet night (first model not measured)"
+STATUS_WAIT_UNCONFIRMED = "waiting: quiet night (response not confirmed)"
 STATUS_IN_PROGRESS = "in progress"
 STATUS_ATTEMPTS = "attempts used"
 STATUS_NO_POSITION = "home position unknown"
 
 
 class AutoCalibration:
-    """Per mode (``"heat"``, ``"cool"``): when the carried-over state was first seen, the attempts and the last one."""
+    """Per mode (``"heat"``, ``"cool"``): when the carried-over state or the unconfirmed state was first seen, the
+    attempts and the last one, and the stage clock of the learning stage."""
 
     def __init__(self) -> None:
         self.reset()
 
     def reset(self) -> None:
         self.mode: str | None = None   # mode of the last observation (runtime)
-        self.seen: dict[str, float] = {}
+        self.seen: dict[str, float] = {}          # first time only the carried-over values stood in the mode
+        self.unconfirmed: dict[str, float] = {}   # first time the mode was seen unconfirmed after its learning stage
         self.attempts: dict[str, int] = {}
         self.last: dict[str, float] = {}
         self.staged: dict[str, float] = {}   # first time the learning stage ran in the mode with no values kept
-        self.lost: dict[str, float] = {}     # when the stage ended in the mode with no values kept
-        self.done: set[str] = set()          # modes where a calibration agreed
 
     def observe_stage(self, wall: float, mode: str, learning_stage: bool, kept: bool) -> None:
-        """Once per calculation: follow the learning stage of ``mode`` and whether the readings kept values in it."""
-        if kept or mode in self.done:
-            self.staged.pop(mode, None)
-            self.lost.pop(mode, None)
-        elif learning_stage:
+        """Once per calculation: the stage clock of ``mode`` runs while its learning stage has no values kept."""
+        if learning_stage and not kept:
             self.staged.setdefault(mode, wall)
-        elif self.staged.pop(mode, None) is not None:
-            self.lost.setdefault(mode, wall)
-
-    def agreed(self, mode: str | None) -> None:
-        """A calibration of ``mode`` ended on two agreeing readings: nothing more is asked for in that mode."""
-        if mode is not None:
-            self.done.add(mode)
-            self.lost.pop(mode, None)
-
-    def observe(self, wall: float, mode: str, carried: bool) -> None:
-        """Once per calculation: remember when the carried-over state of ``mode`` was first seen, forget it when the
-        mode has a measured model (two events that agree)."""
-        self.mode = mode
-        if carried:
-            self.seen.setdefault(mode, wall)
         else:
+            self.staged.pop(mode, None)
+
+    def observe(self, wall: float, mode: str, carried: bool, confirmed: bool, learning_stage: bool = False) -> None:
+        """Once per calculation: remember when ``mode`` was first seen holding only the carried-over values, or
+        unconfirmed after its learning stage; forget both once its response model is confirmed."""
+        self.mode = mode
+        if confirmed:
             self.seen.pop(mode, None)
+            self.unconfirmed.pop(mode, None)
+        elif carried:
+            self.seen.setdefault(mode, wall)
+            self.unconfirmed.pop(mode, None)
+        elif not learning_stage:
+            self.seen.pop(mode, None)
+            self.unconfirmed.setdefault(mode, wall)
 
     def due(self, wall: float, mode: str) -> bool:
-        """True when the state of ``mode`` has lasted long enough, attempts are left and the last one is old enough."""
+        """True when ``mode`` needs a calibration and has waited long enough, attempts are left and the last one is
+        old enough."""
         seen, last = self.seen.get(mode), self.last.get(mode)
-        waited = wall - seen >= AUTO_CALIBRATION_WAIT_S if seen is not None else mode in self.lost
+        waited = wall - seen >= AUTO_CALIBRATION_WAIT_S if seen is not None else mode in self.unconfirmed
         return (waited and self.attempts.get(mode, 0) < AUTO_CALIBRATION_ATTEMPTS
                 and (last is None or wall - last >= AUTO_CALIBRATION_RETRY_S))
+
+    def retry_left(self, mode: str | None) -> bool:
+        """Whether ``mode`` still needs a calibration and has automatic attempts left."""
+        return (mode is not None and (mode in self.seen or mode in self.unconfirmed)
+                and self.attempts.get(mode, 0) < AUTO_CALIBRATION_ATTEMPTS)
 
     def started(self, wall: float, mode: str) -> None:
         """An automatic calibration of ``mode`` started."""
@@ -88,7 +92,7 @@ class AutoCalibration:
         """Plain status of the current mode for the published diagnostics (``in_progress``: an automatic calibration is
         running)."""
         mode = self.mode
-        if mode is None or (mode not in self.seen and mode not in self.lost):
+        if mode is None or (mode not in self.seen and mode not in self.unconfirmed):
             return STATUS_NOT_NEEDED
         if in_progress:
             return STATUS_IN_PROGRESS
@@ -97,26 +101,26 @@ class AutoCalibration:
         if not position_known:
             return STATUS_NO_POSITION
         if mode not in self.seen:
-            return STATUS_WAIT_FIRST_NIGHT
+            return STATUS_WAIT_UNCONFIRMED
         return STATUS_WAIT_UPDATE if wall - self.seen[mode] < AUTO_CALIBRATION_WAIT_S else STATUS_WAIT_NIGHT
 
     def save(self) -> dict[str, Any] | None:
-        if not (self.seen or self.attempts or self.last or self.staged or self.lost or self.done):
+        if not (self.seen or self.unconfirmed or self.attempts or self.last or self.staged):
             return None
-        return {"seen": dict(self.seen), "attempts": dict(self.attempts), "last": dict(self.last),
-                "staged": dict(self.staged), "lost": dict(self.lost), "done": sorted(self.done)}
+        return {"seen": dict(self.seen), "unconfirmed": dict(self.unconfirmed), "attempts": dict(self.attempts),
+                "last": dict(self.last), "staged": dict(self.staged)}
 
     def load(self, saved: object) -> None:
-        """Restore what ``save`` wrote; anything else starts clean."""
+        """Restore what ``save`` wrote (the keys of an earlier version that this class no longer keeps are ignored: the
+        state is observed again at each calculation); anything else starts clean."""
         self.reset()
         if not isinstance(saved, dict):
             return
-        for key, target in (("seen", self.seen), ("last", self.last), ("staged", self.staged), ("lost", self.lost)):
+        for key, target in (("seen", self.seen), ("unconfirmed", self.unconfirmed), ("last", self.last),
+                            ("staged", self.staged)):
             for mode, value in (saved.get(key) if isinstance(saved.get(key), dict) else {}).items():
                 if isinstance(mode, str) and (wall := normalize_wall_timestamp(value)) is not None:
                     target[mode] = wall
         for mode, n in (saved.get("attempts") if isinstance(saved.get("attempts"), dict) else {}).items():
             if isinstance(mode, str) and isinstance(n, int) and not isinstance(n, bool) and n >= 0:
                 self.attempts[mode] = min(n, AUTO_CALIBRATION_ATTEMPTS)
-        done = saved.get("done")
-        self.done = {mode for mode in (done if isinstance(done, list) else []) if isinstance(mode, str)}

@@ -57,3 +57,19 @@ export function formatSpread(value: number | undefined, hass: Hass): string {
 export function deviation(indoor: number | undefined, setpoint: number | undefined): number | undefined {
   return indoor === undefined || setpoint === undefined ? undefined : indoor - setpoint;
 }
+
+/** A date and time as the user's locale writes them, or the text as it is when it is not a date, or the dash when it is missing. */
+export function formatDateTime(value: string | undefined, hass: Hass): string {
+  if (value === undefined) {
+    return MISSING;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  try {
+    return new Intl.DateTimeFormat(languageOf(hass), { dateStyle: "medium", timeStyle: "short" }).format(date);
+  } catch {
+    return value;
+  }
+}

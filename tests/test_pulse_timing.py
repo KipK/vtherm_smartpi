@@ -19,8 +19,9 @@ from custom_components.vtherm_smartpi.smartpi.auto_calibration import (
 )
 from custom_components.vtherm_smartpi.smartpi.calibration import (
     REQUEST_TAKEN_OVER,
-    RESULT_AGREED,
     RESULT_CANCELLED,
+    RESULT_CONFIRMED,
+    RESULT_PULSES_DONE,
     RESULT_TIME_LIMIT,
 )
 from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SOURCE_PULSE
@@ -507,8 +508,11 @@ def _thermostat() -> MagicMock:
     return thermostat
 
 
-def _report(result: str = RESULT_AGREED, interruptions=(), automatic: bool = False) -> dict:
-    return {"result": result, "automatic": automatic, "mode": "heat", "duration_s": 4 * H,
+def _report(result: str = RESULT_CONFIRMED, interruptions=(), automatic: bool = False, retry: bool = False,
+            responses: int = 2, heating_rate: str = "not read") -> dict:
+    return {"result": result, "automatic": automatic, "mode": "heat", "duration_s": 4 * H, "pulses": 3,
+            "response_confirmed": result == RESULT_CONFIRMED, "responses": responses, "heating_rate": heating_rate,
+            "outcomes": ["accepted"] * responses, "retry": retry,
             "interruptions": [{"reason": r, "at": "2026-01-15T02:10:00"} for r in interruptions]}
 
 
@@ -520,35 +524,53 @@ def notifier():
         yield create, dismiss
 
 
-async def test_the_event_carries_the_result_origin_and_interruptions(notifier):
+async def test_the_event_carries_the_result_origin_interruptions_and_what_was_measured(notifier):
     thermostat = _thermostat()
-    report = _report(RESULT_TIME_LIMIT, ("setpoint change",), automatic=True)
+    report = _report(RESULT_TIME_LIMIT, ("setpoint change",), automatic=True, retry=True, responses=1)
     await calibration_report.async_report_calibration(thermostat, report)
     event, payload = thermostat.hass.bus.async_fire.call_args.args
     assert event == "vtherm_smartpi_event"
     assert payload == {"entity_id": "climate.room", "type": "calibration_ended", "result": "time limit",
-                       "automatic": True, "interruptions": report["interruptions"]}
+                       "automatic": True, "interruptions": report["interruptions"], "pulses": 3,
+                       "response_confirmed": False, "responses": 1, "heating_rate": "not read",
+                       "outcomes": ["accepted"], "retry": True}
 
 
-async def test_a_failed_or_interrupted_calibration_creates_one_notification_per_thermostat(notifier):
+async def test_an_unconfirmed_calibration_notifies_when_the_user_can_act(notifier):
     create, dismiss = notifier
     thermostat = _thermostat()
-    await calibration_report.async_report_calibration(thermostat, _report(RESULT_TIME_LIMIT))
-    await calibration_report.async_report_calibration(thermostat, _report(RESULT_AGREED, ("mode change",)))
+    await calibration_report.async_report_calibration(thermostat, _report(RESULT_PULSES_DONE, automatic=True, retry=True))
+    assert create.call_count == 0 and dismiss.call_count == 0          # SmartPI asks for it again: event only
+    await calibration_report.async_report_calibration(thermostat, _report(RESULT_PULSES_DONE, automatic=True))
+    await calibration_report.async_report_calibration(thermostat, _report(RESULT_TIME_LIMIT, ("mode change",)))
     assert create.call_count == 2 and dismiss.call_count == 0
     assert {c.kwargs["notification_id"] for c in create.call_args_list} == {"vtherm_smartpi_calibration_uid1"}
     message = create.call_args.args[1]
-    assert "Room" in message and "mode change" in message and "2026-01-15 02:10" in message and "4 h" in message
-    assert "keep the setpoint unchanged" in message and "Room" in create.call_args.kwargs["title"]
-    assert "none" in create.call_args_list[0].args[1]
+    assert "Room" in message and "mode change" in message and "2026-01-15 02:10" in message
+    assert "do not agree with each other" in message and "request a calibration again" in message
+    assert "keep the setpoint unchanged" not in message and "Room" in create.call_args.kwargs["title"]
+    assert "No pulse was interrupted" in create.call_args_list[0].args[1]
     thermostat.unique_id = None
     assert calibration_report.notification_id(thermostat) == "vtherm_smartpi_calibration_climate.room"
 
 
-async def test_a_clean_success_dismisses_the_notification(notifier):
+def test_the_message_says_what_happened_what_it_means_and_what_to_do():
+    words: dict = {}
+    few = calibration_report.compose(words, "Room", _report(RESULT_PULSES_DONE, responses=1, heating_rate="disagree"))
+    assert "pulses done" in few and "Too few heating responses could be measured: 1 for 3 pulses." in few
+    assert "The heating rate readings do not agree." in few and "goes on with the values it has learned" in few
+    retry = calibration_report.compose(words, "Room", _report(RESULT_PULSES_DONE, retry=True))
+    assert "try again by itself" in retry
+    moved = calibration_report.compose(words, "Room", _report(RESULT_PULSES_DONE, ("setpoint change",)))
+    assert "A pulse lasts about 4 h: keep the setpoint unchanged" in moved
+    cancelled = calibration_report.compose(words, "Room", _report(RESULT_CANCELLED, ("learning paused",)))
+    assert "heating responses" not in cancelled and "learning paused" in cancelled
+
+
+async def test_a_confirmed_calibration_dismisses_the_notification_even_with_interruptions(notifier):
     create, dismiss = notifier
     thermostat = _thermostat()
-    await calibration_report.async_report_calibration(thermostat, _report())
+    await calibration_report.async_report_calibration(thermostat, _report(interruptions=("setpoint change",)))
     assert create.call_count == 0
     dismiss.assert_called_once_with(thermostat.hass, "vtherm_smartpi_calibration_uid1")
 
@@ -571,16 +593,20 @@ async def test_the_handler_side_function_sends_a_pending_report_once(clock):
     assert len(tasks) == 1
 
 
-def test_every_word_of_the_report_is_translated_in_english_and_french():
+def test_every_word_of_the_report_is_translated_in_english_french_and_german():
     import json
+    import re
     from pathlib import Path
 
     folder = Path(calibration_report.__file__).parents[1] / "translations"
-    for language in ("en", "fr"):
+    for language in ("en", "fr", "de"):
         issues = json.loads((folder / f"{language}.json").read_text(encoding="utf-8"))["issues"]
-        for key in (*calibration_report._KEYS.values(), "calibration_none"):
+        for key in calibration_report._KEYS.values():
             assert issues[key]["title"]
+        for key, english in calibration_report._TEXTS.items():
+            placeholders = set(re.findall(r"{\w+}", english))
+            assert issues[key]["title"] and set(re.findall(r"{\w+}", issues[key]["title"])) == placeholders, key
         report = issues["calibration_report"]
-        for placeholder in ("{name}", "{result}", "{interruptions}", "{duration}"):
+        for placeholder in ("{name}", "{result}", "{details}", "{meaning}", "{action}"):
             assert placeholder in report["description"]
         assert "{name}" in report["title"]

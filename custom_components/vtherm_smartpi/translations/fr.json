@@ -182,19 +182,23 @@
     },
     "calibration_report": {
       "title": "Calibration SmartPI de {name}",
-      "description": "Calibration de {name} : {result}.\n\nInterruptions des impulsions :\n{interruptions}\n\nUne impulsion dure environ {duration} : gardez la consigne inchangée pendant ce temps, de préférence la nuit, ou redemandez la calibration plus tard."
+      "description": "Calibration de {name} : {result}.\n\n{details}\n\n{meaning}\n\n{action}"
+    },
+    "calibration_result_confirmed": {
+      "title": "le retard de l'émetteur et le temps mort sont mesurés",
+      "description": "le retard de l'émetteur et le temps mort sont mesurés"
     },
     "calibration_result_agreed": {
       "title": "les lectures concordent",
       "description": "les lectures concordent"
     },
     "calibration_result_pulses_done": {
-      "title": "les impulsions sont faites sans deux lectures concordantes",
-      "description": "les impulsions sont faites sans deux lectures concordantes"
+      "title": "les impulsions sont faites, mais la réponse au chauffage n'a pas pu être confirmée",
+      "description": "les impulsions sont faites, mais la réponse au chauffage n'a pas pu être confirmée"
     },
     "calibration_result_time_limit": {
-      "title": "la limite de 48 heures est atteinte",
-      "description": "la limite de 48 heures est atteinte"
+      "title": "la limite de 48 heures est atteinte avant que la réponse au chauffage soit confirmée",
+      "description": "la limite de 48 heures est atteinte avant que la réponse au chauffage soit confirmée"
     },
     "calibration_result_cancelled": {
       "title": "la calibration a été annulée",
@@ -232,9 +236,49 @@
       "title": "attente du premier relevé d'eau",
       "description": "attente du premier relevé d'eau"
     },
-    "calibration_none": {
-      "title": "aucune",
-      "description": "aucune"
+    "calibration_cause_too_few": {
+      "title": "Trop peu de réponses au chauffage ont pu être mesurées : {responses} pour {pulses} impulsions.",
+      "description": "Trop peu de réponses au chauffage ont pu être mesurées : {responses} pour {pulses} impulsions."
+    },
+    "calibration_cause_disagree": {
+      "title": "Les {responses} réponses au chauffage mesurées ne concordent pas entre elles.",
+      "description": "Les {responses} réponses au chauffage mesurées ne concordent pas entre elles."
+    },
+    "calibration_heating_rate_agree": {
+      "title": "Les lectures de la vitesse de chauffe concordent.",
+      "description": "Les lectures de la vitesse de chauffe concordent."
+    },
+    "calibration_heating_rate_disagree": {
+      "title": "Les lectures de la vitesse de chauffe ne concordent pas.",
+      "description": "Les lectures de la vitesse de chauffe ne concordent pas."
+    },
+    "calibration_heating_rate_not_read": {
+      "title": "La vitesse de chauffe n'a pas pu être lue.",
+      "description": "La vitesse de chauffe n'a pas pu être lue."
+    },
+    "calibration_no_interruption": {
+      "title": "Aucune impulsion n'a été interrompue.",
+      "description": "Aucune impulsion n'a été interrompue."
+    },
+    "calibration_interruptions": {
+      "title": "Interruptions des impulsions :",
+      "description": "Interruptions des impulsions :"
+    },
+    "calibration_meaning": {
+      "title": "La régulation continue avec les valeurs qu'elle a apprises, et l'apprentissage continue avec les changements de consigne.",
+      "description": "La régulation continue avec les valeurs qu'elle a apprises, et l'apprentissage continue avec les changements de consigne."
+    },
+    "calibration_action_retry": {
+      "title": "SmartPI réessaiera de lui-même lors d'une nuit calme : il n'y a rien à faire.",
+      "description": "SmartPI réessaiera de lui-même lors d'une nuit calme : il n'y a rien à faire."
+    },
+    "calibration_action_request": {
+      "title": "Vous pouvez redemander une calibration plus tard.",
+      "description": "Vous pouvez redemander une calibration plus tard."
+    },
+    "calibration_advice_setpoint": {
+      "title": "Une impulsion dure environ {duration} : gardez la consigne inchangée pendant ce temps, de préférence la nuit.",
+      "description": "Une impulsion dure environ {duration} : gardez la consigne inchangée pendant ce temps, de préférence la nuit."
     },
     "deprecated_learning_pause": {
       "title": "SmartPI : pause de l'apprentissage obsolète",

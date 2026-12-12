@@ -16,8 +16,13 @@ mode has no event yet: it is then kept until the first event in darkness replace
   not place it, it only found it shorter than the grid;
 - confidence: ``dead time assumed`` without an event that tells theta apart, ``measured`` when two events confirm
   each other (they agree on S within ``READING_AGREE_REL``), else ``provisional`` (one event is enough to publish);
-- the events of a calibration enter the history; when two of them confirm each other and their mean S is off the S
-  published before them by more than ``CALIBRATION_CORRECT_REL``, those two replace the history of the mode.
+- the events of a calibration enter the history; when two of them confirm each other (``calibration_confirmed``) and
+  their mean S is off the S published before them by more than ``CALIBRATION_CORRECT_REL``, those two replace the
+  history of the mode. The outcome of each event of the calibration in progress is kept for its end report.
+
+A mode is ``confirmed`` when two of its events confirm each other and no seed stands, whether the fit tells theta apart
+or not: the emitter lag S that the learning and the anticipation read is measured. The automatic calibration asks for
+nothing else (smartpi/auto_calibration.py).
 
 An event too fast for the sensor (``too_fast``: theta under ``THETA_FLOOR_S`` and tau_e on the first value of
 ``PROFILE_TAU_S``, the lower bounds of the fit; a small rise read on a coarse sensor ends there too) is kept and counted
@@ -110,6 +115,7 @@ OUTCOME_TOO_FAST = "accepted, faster than the sensor can tell: confirms no other
 OUTCOME_NOT_CLEARER = "accepted, not clearer than the values in force: does not replace them"
 OUTCOME_OUTLIER = "not used: far from the model in force, waiting for a confirming event"
 OUTCOME_CONFIRMED = "accepted with an earlier event far from the model, both replace it"
+_FED = (OUTCOME_ACCEPTED, OUTCOME_LOWER_LIMIT, OUTCOME_TOO_FAST, OUTCOME_NOT_CLEARER, OUTCOME_DAYTIME_FIRST)
 
 _EVENT_KEYS = ("theta_s", "tau_e_s", "s_s")
 
@@ -156,6 +162,7 @@ class ResponseModel:
         self._seed: dict[str, dict[str, float]] = {}
         self._pending: dict[str, list[dict[str, Any]]] = {}       # outliers waiting for a confirming event
         self._cal: dict[str, list[dict[str, Any]] | None] = {}   # accepted events of the calibration in progress
+        self._cal_outcomes: list[str] = []   # outcome of each event of the calibration in progress, plain words
         self.last: dict[str, Any] | None = None
         self.last_reason: str | None = None
         self._peaks: list[tuple[str, float]] = []
@@ -178,6 +185,26 @@ class ResponseModel:
         theta = min(statistics.median(split), s_pub - min(PROFILE_TAU_S[0], s_pub / 2.0)) if split else s_pub / 2.0
         confidence = CONFIDENCE_ASSUMED if not split else CONFIDENCE_MEASURED if _agreed(events) else CONFIDENCE_PROVISIONAL
         return {"theta_s": theta, "tau_e_s": s_pub - theta, "source": events[-1]["source"], "confidence": confidence}
+
+    def confirmed(self, mode: object) -> bool:
+        """Whether two events of ``mode`` confirm each other and no seed stands (the split of theta not required)."""
+        mode = None if mode is None else str(mode)
+        return mode not in self._seed and _agreed(self._events.get(mode) or [])
+
+    def calibration_confirmed(self, mode: object) -> bool:
+        """Whether two events of the calibration in progress (or the last one) confirm each other in ``mode``."""
+        mode = None if mode is None else str(mode)
+        return mode in self._cal and self._cal[mode] is None
+
+    @property
+    def calibration_outcomes(self) -> list[str]:
+        """Outcome of each event of the calibration in progress (or the last one), plain words."""
+        return list(self._cal_outcomes)
+
+    @property
+    def calibration_responses(self) -> int:
+        """Events of the calibration in progress (or the last one) that the model took."""
+        return sum(outcome in _FED for outcome in self._cal_outcomes)
 
     def carried(self, mode: object) -> bool:
         """Whether the values carried over by an upgrade (the seed) still stand for ``mode``."""
@@ -203,10 +230,13 @@ class ResponseModel:
     def start_calibration(self) -> None:
         """A calibration starts: its events are compared among themselves."""
         self._cal = {}
+        self._cal_outcomes = []
 
-    def refuse(self, reason: str) -> None:
-        """An event gives no fit (plain reason)."""
+    def refuse(self, reason: str, source: str | None = None) -> None:
+        """An event gives no fit (plain reason); one of a calibration is kept for its end report."""
         self.last_reason = reason
+        if source == SOURCE_CALIBRATION:
+            self._cal_outcomes.append(reason)
 
     def add(self, mode: str, source: str, fit: dict[str, Any], now: float, daytime: bool = False) -> str:
         """A fitted event of ``mode``: accepted unless the fit rejects it or it ran in daylight while the mode has an
@@ -230,8 +260,9 @@ class ResponseModel:
             "daytime": bool(daytime), "prediction_rms_c": None,
         }
         self.last_reason = outcome
-        if outcome not in (OUTCOME_ACCEPTED, OUTCOME_LOWER_LIMIT, OUTCOME_TOO_FAST, OUTCOME_NOT_CLEARER,
-                           OUTCOME_DAYTIME_FIRST):
+        if source == SOURCE_CALIBRATION:
+            self._cal_outcomes.append(outcome)
+        if outcome not in _FED:
             return outcome
         if prediction is not None:
             self.last["prediction_rms_c"] = round(prediction, 4)
@@ -355,6 +386,10 @@ class ResponseModel:
             "pending": {mode: [dict(e) for e in pending] for mode, pending in self._pending.items() if pending},
             "last": self.last, "last_reason": self.last_reason, "peaks": [list(p) for p in self._peaks],
             "predictions": [list(p) for p in self._predictions],
+            "calibration": {
+                "events": {mode: None if cal is None else [dict(e) for e in cal] for mode, cal in self._cal.items()},
+                "outcomes": list(self._cal_outcomes),
+            },
         }
 
     def load(self, saved: object) -> None:
@@ -386,6 +421,12 @@ class ResponseModel:
         for p in saved.get("predictions") if isinstance(saved.get("predictions"), list) else []:
             if isinstance(p, list) and len(p) == 2 and p[0] in (MODE_HEAT, MODE_COOL) and _number(p[1]) is not None:
                 self._predictions.append((p[0], float(p[1])))
+        calibration = saved.get("calibration") if isinstance(saved.get("calibration"), dict) else {}
+        for mode, cal in _items(calibration.get("events")):
+            if mode in (MODE_HEAT, MODE_COOL) and (cal is None or isinstance(cal, list)):
+                self._cal[mode] = None if cal is None else [e for e in map(_load_event, cal) if e is not None]
+        outcomes = calibration.get("outcomes")
+        self._cal_outcomes = [o for o in outcomes if isinstance(o, str)] if isinstance(outcomes, list) else []
 
 
 def _load_event(e: object) -> dict[str, Any] | None:

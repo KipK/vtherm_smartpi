@@ -109,7 +109,7 @@ def _calibration(live: _Live) -> list[dict[str, Any]]:
             "calibration_refused", "info",
             f"The last calibration request was {last_request}.",
             live, "calibration.last_request", "learning.stage", "learning.enabled"))
-    if result == "cancelled" or interruptions:
+    if result == "cancelled" or (interruptions and result != "response confirmed"):
         findings.append(_finding(
             "calibration_interrupted", "warning",
             "The calibration was cancelled or one of its pulses was interrupted.",
@@ -117,13 +117,14 @@ def _calibration(live: _Live) -> list[dict[str, Any]]:
     if result == "time limit":
         findings.append(_finding(
             "calibration_time_limit", "warning",
-            "The calibration ended at its 48 hour limit.",
-            live, "calibration.result", "calibration.pulses_done"))
+            "The calibration ended at its 48 hour limit without confirming the heating response.",
+            live, "calibration.result", "calibration.pulses_done", "calibration.responses_read"))
     if result == "pulses done":
         findings.append(_finding(
-            "calibration_no_agreement", "info",
-            "The calibration pulses were read without two of them agreeing: nothing was corrected.",
-            live, "calibration.result", "calibration.pulses_done"))
+            "calibration_not_confirmed", "info",
+            "The calibration pulses did not confirm the heating response (dead time and emitter lag): the regulation "
+            "goes on with its learned values.",
+            live, "calibration.result", "calibration.pulses_done", "calibration.responses_read"))
     return findings
 
 

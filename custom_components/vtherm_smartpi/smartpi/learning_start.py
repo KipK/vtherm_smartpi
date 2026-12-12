@@ -50,6 +50,9 @@ from ..hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT
 from .calibration import (
     DECISION_MOVING,
     DECISION_STANDS,
+    HEATING_RATE_AGREE,
+    HEATING_RATE_DISAGREE,
+    HEATING_RATE_NOT_READ,
     REQUEST_PULSE_STARTED,
     REQUEST_STARTED,
     REQUEST_TAKEN_OVER,
@@ -124,7 +127,7 @@ class LearningStart:
         self.calibration = Calibration()
         self.setpoints = SetpointLog()   # changes of the setpoint and of the mode (smartpi/pulse_timing.py)
         self.cuts = CutLog()             # periods when the heating was unavailable (smartpi/pulse_timing.py)
-        self.auto = AutoCalibration()    # the calibration SmartPI asks for after an upgrade
+        self.auto = AutoCalibration()    # the calibration SmartPI asks for while the response model is not confirmed
         self._pi_stage_seen = False      # a learning stage driven by the PI has been seen
         self._integral_zeroed = False    # the integral term was set to zero for this blank start
         self.recovering = False          # after a calibration pulse, until the room reaches the setpoint
@@ -218,8 +221,8 @@ class LearningStart:
         readings (the stage clock of smartpi/auto_calibration.py, saved): the readings of its events never agreed, or
         too few events could be read. The stage then hands over to the a/b windows with what exists: they open without
         a response model (on the applied power, as a model-less learning does), the measurement pulses of the stage stop
-        (a pulse the user asks for still starts), and once the stage ends without kept values the automatic calibration
-        of the mode is asked for. Any start mode."""
+        (a pulse the user asks for still starts), and once the stage ends with a response model that is not confirmed
+        the automatic calibration of the mode is asked for. Any start mode."""
         staged = self.auto.staged.get(str(hvac_mode))
         return staged is not None and self.learning_stage and time.time() - staged >= LEARNING_STAGE_MAX_S
 
@@ -326,7 +329,7 @@ class LearningStart:
                 calibration=calibrating,
                 start_allowed=(calibrating or not self._restart_waiting(now))
                 and self._start_allowed(hvac_mode, learning_stage, calibrating),
-                calibration_pulses_left=cal.pulses < PULSE_MAX_COUNT,
+                calibration_pulses_left=cal.pulses < PULSE_MAX_COUNT and not (calibrating and self._calibration_confirmed()),
                 event_stage=owner.learn_win.events.phase_stage(str(hvac_mode)),
                 limits=pulse_limits(
                     owner.learn_win.model(hvac_mode), hvac_mode, owner.anticipation_horizon(hvac_mode).seconds,
@@ -381,14 +384,13 @@ class LearningStart:
             wall, self.model_reading.position, self.setpoints, lag, require_history=True)
 
     def _auto_calibrate(self, hvac_mode: object, learning_stage: bool) -> None:
-        """Ask for the calibration of the mode when only the values carried over by an upgrade stand, or when its learning
-        stage ended with no values kept by the start readings (smartpi/auto_calibration.py): the same request, with the
-        same refusals, as the service; the quiet window, with the two-day history, and no heating cut expected decide the
-        moment. Nothing without a known home position."""
+        """Ask for the calibration of the mode when its response model is not confirmed (smartpi/auto_calibration.py):
+        the same request, with the same refusals, as the service; the quiet window, with the two-day history, and no
+        heating cut expected decide the moment. Nothing without a known home position."""
         if hvac_mode not in (VThermHvacMode_HEAT, VThermHvacMode_COOL):
             return
         mode, wall, cal = str(hvac_mode), time.time(), self.calibration
-        self.auto.observe(wall, mode, self.model.carried(mode))
+        self.auto.observe(wall, mode, self.model.carried(mode), self.model.confirmed(mode), learning_stage)
         self.auto.observe_stage(wall, mode, learning_stage, self.reading.kept_for(hvac_mode) is not None)
         position = self.model_reading.position
         if (learning_stage or position is None or self._blocked() or cal.in_progress or cal.too_soon()
@@ -407,11 +409,17 @@ class LearningStart:
 
     def take_report(self) -> dict[str, Any] | None:
         """End report of the calibration that has just ended, once: result, automatic, interruptions (plain words and
-        time), the calibration mode and ``duration_s``, the time a pulse keeps the setpoint busy (smartpi/
-        calibration_report.py sends it)."""
+        time), the calibration mode, its pulses, whether its response is confirmed, the responses the model took and
+        the outcome of each of its events, the agreement of its heating-rate readings, ``retry`` (an automatic
+        calibration will be asked for again) and ``duration_s``, the time a pulse keeps the setpoint busy
+        (smartpi/calibration_report.py sends it)."""
         report = self.calibration.take_report()
         if report is not None:
-            report["duration_s"] = pulse_window_s(self._lag_s(report["mode"] or self._owner.est.model_hvac_mode))
+            mode = report["mode"] or self._owner.est.model_hvac_mode
+            report["duration_s"] = pulse_window_s(self._lag_s(mode))
+            report["outcomes"] = self.model.calibration_outcomes
+            report["retry"] = (not report["response_confirmed"] and self.model_reading.position is not None
+                               and self.auto.retry_left(None if mode is None else str(mode)))
         return report
 
     def _step_model(self, now: float, hvac_mode: object) -> None:
@@ -499,17 +507,30 @@ class LearningStart:
         if self.recovering and (temp - target if hvac_mode == VThermHvacMode_COOL else target - temp) <= 0.0:
             self.recovering = False
 
+    def _calibration_confirmed(self) -> bool:
+        """Whether two events of the calibration in progress confirm each other in the response model."""
+        cal = self.calibration
+        return self.model.calibration_confirmed(cal.mode or self._owner.est.model_hvac_mode)
+
     def _follow_calibration(self, now: float, hvac_mode: object, learning_stage: bool, temp: float | None) -> None:
-        """Note the dead time measured by a calibration pulse, then end the calibration when its end has come. A
-        cancellation ends its pulse at once; any other end first ends the pulse in progress cleanly: a pulse in its
-        rest hands back at once, one heating goes to its stop step, one in its stop step goes on, and the calibration
-        ends at the calculation where that pulse ends."""
+        """Note the dead time measured by a calibration pulse and what the calibration has measured, then end the
+        calibration when its end has come. Once its response is confirmed, a pulse in its rest hands back and no other
+        starts. A cancellation ends its pulse at once; any other end first ends the pulse in progress cleanly: a pulse
+        in its rest hands back at once, one heating goes to its stop step, one in its stop step goes on, and the
+        calibration ends at the calculation where that pulse ends."""
         cal = self.calibration
         cal.note_deadtimes(self._owner.dt_est, hvac_mode, self.pulse.for_calibration)
+        mode = cal.mode or self._owner.est.model_hvac_mode
+        confirmed = self.model.calibration_confirmed(mode)
+        reading = self.reading.calibration_reading(mode)
+        heating_rate = HEATING_RATE_AGREE if reading is not None else (
+            HEATING_RATE_DISAGREE if self.reading.calibration_complete(mode) >= 2 else HEATING_RATE_NOT_READ)
+        cal.progress(confirmed, self.model.calibration_responses, heating_rate)
+        if confirmed and self.pulse.for_calibration and self.pulse.state == STATE_REST:
+            self.pulse.interrupt(now, "calibration ended")
         result = cal.check(
             now, hvac_mode, learning_stage, pulse_active=self.pulse.for_calibration,
-            readings_waiting=self.reading.calibration_in_progress,
-            agreed=self.reading.calibration_reading(cal.mode) is not None, max_pulses=PULSE_MAX_COUNT,
+            readings_waiting=self.reading.calibration_in_progress, confirmed=confirmed, max_pulses=PULSE_MAX_COUNT,
         )
         if result is None:
             return
@@ -523,9 +544,9 @@ class LearningStart:
                 return
         self._note_interruptions()
         self.reading.end_calibration(now)
-        if result == RESULT_AGREED:
-            self.auto.agreed(cal.mode)
-            self._correct(self.reading.calibration_reading(cal.mode), cal.mode)
+        reading = self.reading.calibration_reading(cal.mode)
+        if result != RESULT_CANCELLED and reading is not None:
+            self._correct(reading, cal.mode)
         cal.finish(result)
         _LOGGER.info("%s - Calibration ended: %s (corrected: %s)", self._name, result, ", ".join(cal.corrected) or "none")
 

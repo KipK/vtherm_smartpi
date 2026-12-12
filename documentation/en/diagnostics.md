@@ -93,7 +93,7 @@ The `live` block is organized by responsibility:
 | `governance` | Thermal regime and model-update decision |
 | `feedforward` | Holding power source and dead-band source |
 | `setpoint` | Setpoint boost state |
-| `calibration` | The calibration in progress or the last one: state, pulses, result, last request, dead time measured, reading, values in use and corrections |
+| `calibration` | The calibration in progress or the last one: state, pulses, result, response confirmed, responses read, heating-rate reading, last request, dead time measured, reading, values in use and corrections |
 | `analysis` | Advanced fields used by the supplied diagnostic cards |
 | `valve` | Versatile Thermostat valve settings seen by SmartPI, `null` outside valve mode |
 | `room_model` | Room model (experimental option, absent while it is off) |
@@ -179,7 +179,10 @@ last one until the next request.
 |---|---|
 | `state` | `idle` (no calibration in progress), `waiting` (between pulses, the regulation runs), or the step of its pulse in progress: `rest`, `full power`, `stop` |
 | `pulses_done` | Pulses started by the calibration (three at most; an interrupted pulse counts) |
-| `result` | `null` before any calibration, `in progress`, `readings agree` (two pulses agree), `pulses done` (three pulses read without agreement), `time limit` (48 hours) or `cancelled` (change between heating and cooling, return of the learning stage, learning reset, learning paused by the service) |
+| `result` | `null` before any calibration, `in progress`, `response confirmed` (two pulses confirm each other in the response model: dead time and emitter lag measured; no further pulse starts), `pulses done` (three pulses read without that confirmation), `time limit` (48 hours) or `cancelled` (change between heating and cooling, return of the learning stage, learning reset, learning paused by the service); `readings agree` (two pulses agree on the heating rate) is the result of a calibration saved by an earlier version |
+| `response_confirmed` | `true` when two pulses of the calibration confirm each other in the response model (their emitter lags agree within 20 %), `false` while they do not, `null` when no calibration measured it |
+| `responses_read` | Heating responses of the calibration that the response model took, `null` when no calibration measured it |
+| `heating_rate_reading` | Whether the heating-rate readings of the calibration agree: `agree` (two readings agree; the heating-rate correction applies), `disagree` (two or more complete readings that do not agree), `not read` (fewer than two complete readings), `null` when no calibration measured it |
 | `last_request` | Answer to the last request, `null` before any: `started`, `refused: learning stage` (first model being learned with the bootstrap start, or with the direct start once values are kept and the response model is published), `refused: learning paused` (by the service), `refused: thermostat off`, `ignored: in progress` (a calibration or a measurement pulse is running), `started: automatic one taken over` (a request during an automatic calibration), `started: measurement pulse` (a request during the learning stage of the direct start: one measurement pulse of the learning, not a calibration) |
 | `last_time` | Local time at which the last calibration that was not cancelled ended (ISO 8601), `null` before |
 | `deadtime_start_s` | Last dead time after a start measured during a pulse of the calibration, in seconds, `null` when none |
@@ -191,9 +194,9 @@ last one until the next request.
 | `in_force_lag_s` | Horizon of the anticipation in use when the pulses agreed, in seconds, shown beside `reading_lag_s`; `null` until two pulses agree |
 | `corrected` | What the calibration corrected: a list of `heating rate`, `loss coefficient`; empty when nothing was corrected |
 | `heating_rate_decision` | What the last agreeing reading did to the heating rate: `kept: close to the reading` (within 30 %), `corrected: no learned value yet` (the reading stands until the learning publishes its own), `moving: confirmed by the learning` (at least 3 of the learning's own recent measures confirm the reading: nothing is replaced, the learning moves to the new level as its measures arrive), `kept: not confirmed by the learning` (the reading is only published); `null` until two pulses agree |
-| `automatic` | `true` when the calibration in progress, or the last one, was started by SmartPI itself (after an upgrade), `false` when it was requested |
+| `automatic` | `true` when the calibration in progress, or the last one, was started by SmartPI itself (its response model was not confirmed), `false` when it was requested |
 | `interruptions` | Pulses of the calibration in progress, or of the last one, that were interrupted: a list of `{reason, at}`, `reason` being `setpoint change`, `thermostat stopped`, `mode change`, `learning paused`, `disturbance` or `water temperature missing`, `at` the local time (ISO 8601); empty when none |
-| `automatic_status` | Where the automatic calibration of the current mode stands: `not needed` (the response model of the mode has measured events, or none is carried over), `waiting: 3 days after the update`, `waiting: quiet night` (every other condition, including a quiet window, is awaited), `waiting: quiet night (first model not measured)` (the learning stage of the mode ended with no values kept by the start readings; the quiet window with two days of observation is awaited), `in progress`, `attempts used` (three automatic calibrations were started), `home position unknown` |
+| `automatic_status` | Where the automatic calibration of the current mode stands: `not needed` (the response model of the mode is confirmed, or its learning stage is not over and it holds no values carried over by an upgrade), `waiting: 3 days after the update` (the mode holds only the values carried over by an upgrade and has not yet held them for 3 days), `waiting: quiet night` (the mode holds only those values for 3 days; every other condition, including a quiet window, is awaited), `waiting: quiet night (response not confirmed)` (the learning stage is over and the response model of the mode is not confirmed; the quiet window with two days of observation is awaited), `in progress`, `attempts used` (three automatic calibrations were started), `home position unknown` |
 
 The dead times after a start measured by the pulses join the learned ones like
 any other measurement. A quantity of the reading is corrected only when it differs from

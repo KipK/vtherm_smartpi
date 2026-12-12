@@ -24,8 +24,9 @@ if (customElements.get(PAGE) === undefined) {
 }
 
 /** A `live` block with the room model and the learning counts. A and B are published per minute. */
-function modelLive(learning: Record<string, unknown> = {}, model: Record<string, unknown> = {}): Record<string, unknown> {
+function modelLive(learning: Record<string, unknown> = {}, model: Record<string, unknown> = {}, calibration?: Record<string, unknown>): Record<string, unknown> {
   return liveBlock({
+    ...(calibration === undefined ? {} : { calibration }),
     model: { a: 0.03, b: 0.0005, tau_min: 2000, tau_reliable: true, dead_time_s: 600, response_time_constant_s: 7200, ...model },
     learning: {
       stage: "learning",
@@ -67,6 +68,64 @@ describe("the values of the page", () => {
     expect(values).toMatchObject({ a: undefined, b: undefined, tauHours: undefined, deadTimeSeconds: undefined, countA: undefined });
     expect(readAnalysis(state(undefined) as never)).toBeUndefined();
     expect(readAnalysis(undefined)).toBeUndefined();
+  });
+});
+
+/** The value shown under a label of the page, whitespace collapsed. */
+function field(element: HTMLElement, label: string): string | undefined {
+  const row = [...(element.shadowRoot?.querySelectorAll("dl > div") ?? [])].find((div) => div.querySelector("dt")?.textContent === label);
+  return row?.querySelector("dd")?.textContent?.replace(/\s+/g, " ").trim();
+}
+
+/** A `calibration` block of a calibration that confirmed the response. */
+const CALIBRATION = {
+  state: "idle",
+  automatic: true,
+  result: "response confirmed",
+  response_confirmed: true,
+  responses_read: 2,
+  heating_rate_reading: "agree",
+  pulses_done: 2,
+  interruptions: [
+    { reason: "setpoint change", at: "2026-12-10T22:15:00" },
+    { reason: "something new", at: "2026-12-10T23:30:00" },
+  ],
+  automatic_status: "not needed",
+  last_time: "2026-12-11T03:20:00",
+};
+
+describe("the calibration values", () => {
+  it("reads every published field", () => {
+    const values = readAnalysis(state(modelLive({}, {}, CALIBRATION)) as never);
+    expect(values?.calibration).toEqual({
+      result: "response confirmed",
+      responseConfirmed: true,
+      responsesRead: 2,
+      heatingRateReading: "agree",
+      pulsesDone: 2,
+      interruptions: [
+        { reason: "setpoint change", at: "2026-12-10T22:15:00" },
+        { reason: "something new", at: "2026-12-10T23:30:00" },
+      ],
+      automaticStatus: "not needed",
+      lastTime: "2026-12-11T03:20:00",
+    });
+  });
+
+  it("keeps null and absent fields missing, never zero or false", () => {
+    const nulls = { result: null, response_confirmed: null, responses_read: null, heating_rate_reading: null, interruptions: null, last_time: null };
+    for (const block of [nulls, undefined]) {
+      expect(readAnalysis(state(modelLive({}, {}, block)) as never)?.calibration).toEqual({
+        result: undefined,
+        responseConfirmed: undefined,
+        responsesRead: undefined,
+        heatingRateReading: undefined,
+        pulsesDone: undefined,
+        interruptions: undefined,
+        automaticStatus: undefined,
+        lastTime: undefined,
+      });
+    }
   });
 });
 
@@ -168,6 +227,81 @@ describe("the page", () => {
     const text = textOf(await mount<SmartPiAnalysisPage>(PAGE, hass));
     expect(text).toContain("not reliable yet");
     expect(text).toContain("Disturbance reported");
+  });
+
+  it("shows the calibration block with its values in plain words", async () => {
+    registerThermostat(hass, modelLive({}, {}, CALIBRATION));
+    const element = await mount<SmartPiAnalysisPage>(PAGE, hass);
+    expect(element.shadowRoot?.querySelector("h3:last-of-type")?.textContent).toBe("Calibration");
+    expect(field(element, "Response confirmed (dead time and emitter lag)")).toBe("Yes");
+    expect(field(element, "Last result")).toBe("Response confirmed");
+    expect(field(element, "Responses read")).toBe("2");
+    expect(field(element, "Heating rate readings")).toBe("Readings agree");
+    expect(field(element, "Pulses done")).toBe("2");
+    expect(field(element, "Automatic calibration")).toBe("Not needed");
+    const items = [...(element.shadowRoot?.querySelectorAll("dd li") ?? [])].map((item) => item.textContent?.replace(/\s+/g, " ").trim() ?? "");
+    expect(items).toHaveLength(2);
+    // A known reason is translated, an unknown one shown as it is; the time follows in the locale format.
+    expect(items[0]).toMatch(/^Setpoint change \(.*2026.*\)$/);
+    expect(items[1]).toMatch(/^something new \(.*2026.*\)$/);
+    expect(field(element, "Last calibration")).toMatch(/2026/);
+  });
+
+  it("shows a response that was not confirmed, and the words of an earlier version", async () => {
+    const block = { ...CALIBRATION, result: "pulses done", response_confirmed: false, heating_rate_reading: "disagree", automatic_status: "attempts used", interruptions: [] };
+    registerThermostat(hass, modelLive({}, {}, block));
+    let element = await mount<SmartPiAnalysisPage>(PAGE, hass);
+    expect(field(element, "Last result")).toBe("Three pulses done, response not confirmed");
+    expect(field(element, "Response confirmed (dead time and emitter lag)")).toBe("No");
+    expect(field(element, "Heating rate readings")).toBe("Readings disagree");
+    expect(field(element, "Interrupted pulses")).toBe("none");
+    expect(field(element, "Automatic calibration")).toBe("Attempts used");
+    document.body.replaceChildren();
+    registerThermostat(hass, modelLive({}, {}, { ...CALIBRATION, result: "readings agree", automatic_status: "waiting: quiet night (first model not measured)" }));
+    element = await mount<SmartPiAnalysisPage>(PAGE, hass);
+    expect(field(element, "Last result")).toBe("Readings agreed");
+    expect(field(element, "Automatic calibration")).toBe("Waiting for a quiet night (response not confirmed)");
+  });
+
+  it("shows the dash for a calibration that never ran, and unknown codes as they are", async () => {
+    registerThermostat(hass, modelLive({}, {}, { result: null, response_confirmed: null, responses_read: null, heating_rate_reading: null, pulses_done: null, interruptions: null, automatic_status: "brand new status", last_time: null }));
+    const element = await mount<SmartPiAnalysisPage>(PAGE, hass);
+    expect(field(element, "Last result")).toMatch(/^—/);
+    expect(field(element, "Response confirmed (dead time and emitter lag)")).toMatch(/^—/);
+    expect(field(element, "Responses read")).toMatch(/^—/);
+    expect(field(element, "Heating rate readings")).toMatch(/^—/);
+    expect(field(element, "Pulses done")).toMatch(/^—/);
+    expect(field(element, "Interrupted pulses")).toMatch(/^—/);
+    expect(field(element, "Last calibration")).toMatch(/^—/);
+    expect(field(element, "Automatic calibration")).toBe("brand new status");
+  });
+
+  it.each([
+    ["setpoint change", "Setpoint change"],
+    ["thermostat stopped", "Thermostat stopped"],
+    ["mode change", "Mode change"],
+    ["learning paused", "Learning paused"],
+    ["heating unavailable", "Heating unavailable"],
+    ["disturbance", "Disturbance"],
+    ["water temperature missing", "Water temperature missing"],
+    ["waiting for water sample", "Waiting for a water sample"],
+  ])("translates the interruption reason %s", async (reason, text) => {
+    registerThermostat(hass, modelLive({}, {}, { ...CALIBRATION, interruptions: [{ reason, at: "2026-12-10T22:15:00" }] }));
+    const element = await mount<SmartPiAnalysisPage>(PAGE, hass);
+    expect(element.shadowRoot?.querySelector("dd li")?.textContent).toContain(text);
+  });
+
+  it.each([
+    ["not needed", "Not needed"],
+    ["waiting: 3 days after the update", "Waiting: 3 days after the update"],
+    ["waiting: quiet night", "Waiting for a quiet night"],
+    ["waiting: quiet night (response not confirmed)", "Waiting for a quiet night (response not confirmed)"],
+    ["in progress", "In progress"],
+    ["attempts used", "Attempts used"],
+    ["home position unknown", "Home location unknown"],
+  ])("translates the automatic status %s", async (status, text) => {
+    registerThermostat(hass, modelLive({}, {}, { ...CALIBRATION, automatic_status: status }));
+    expect(field(await mount<SmartPiAnalysisPage>(PAGE, hass), "Automatic calibration")).toBe(text);
   });
 
   it("keeps the same chart configuration while the sensor changes, so that the history is not fetched again", async () => {

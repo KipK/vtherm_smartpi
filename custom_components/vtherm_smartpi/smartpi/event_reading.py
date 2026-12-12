@@ -154,6 +154,11 @@ class EventReader:
         """The agreeing reading of the calibration in ``hvac_mode``, None before."""
         return None if hvac_mode is None else self._cal_kept.get(str(hvac_mode))
 
+    def calibration_complete(self, hvac_mode: object) -> int:
+        """Complete readings of calibration pulses in ``hvac_mode``, those carried from earlier calibrations included."""
+        mode = None if hvac_mode is None else str(hvac_mode)
+        return sum(1 for d in self._done if d.get("calibration") and d["mode"] == mode)
+
     @property
     def calibration_in_progress(self) -> bool:
         """True while a reading of a calibration pulse waits for its window or its fit."""
@@ -650,7 +655,7 @@ class ModelReader(EventReader):
             entry = self._readings[-1]
             entry["source"] = event.source
             if entry["state"] == STATE_NONE:
-                self.model.refuse(entry["reason"])
+                self.model.refuse(entry["reason"], event.source)
                 continue
             requested = event.requested and event.source in (SOURCE_PULSE, SOURCE_CALIBRATION)
             if requested:
@@ -735,7 +740,7 @@ class ModelReader(EventReader):
         last fit without that."""
         if not result:
             super()._fit_done(reading, result, now)
-            self.model.refuse(reading["reason"])
+            self.model.refuse(reading["reason"], reading.get("source"))
             return
         reading["fitting"] = False
         self.version += 1
@@ -762,7 +767,7 @@ class ModelReader(EventReader):
         elif (covered and not too_long) or len(reading["fits"]) >= READING_MAX_FITS:
             reading["state"], reading["end_s"] = STATE_ABANDONED, now
             reading["reason"] = "eight fits" if too_long or not covered else "24 hours"
-            self.model.refuse(reading["reason"])
+            self.model.refuse(reading["reason"], reading.get("source"))
         else:
             reading["next_end_s"], reading["target_s"] = heat + target, target
 

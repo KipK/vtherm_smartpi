@@ -46,6 +46,58 @@ export const ACTIVITIES: Readonly<Record<string, { readonly key: TranslationKey;
   "approaching setpoint": { key: "activity.approaching", icon: "mdi:trending-up" },
 };
 
+/** The state of a calibration while it is not idle. */
+export const CALIBRATION_IDLE = "idle";
+
+/** The step of a calibration, in words. Between two pulses the state is `waiting`, which the activity does not show. */
+export const CALIBRATION_STEPS: Readonly<Record<string, TranslationKey>> = {
+  waiting: "calibration.step.waiting",
+  rest: "calibration.step.rest",
+  "full power": "calibration.step.full_power",
+  stop: "calibration.step.stop",
+};
+
+/** How a calibration ended, or that it runs. `readings agree` is the success word of a calibration saved by an earlier version. */
+export const CALIBRATION_RESULTS: Readonly<Record<string, TranslationKey>> = {
+  "in progress": "calibration.result.in_progress",
+  "response confirmed": "calibration.result.confirmed",
+  "readings agree": "calibration.result.readings_agree",
+  "pulses done": "calibration.result.pulses_done",
+  "time limit": "calibration.result.time_limit",
+  cancelled: "calibration.result.cancelled",
+};
+
+/** The reading of the heating rate of a calibration. */
+export const HEATING_RATE_READINGS: Readonly<Record<string, TranslationKey>> = {
+  agree: "calibration.rate.agree",
+  disagree: "calibration.rate.disagree",
+  "not read": "calibration.rate.not_read",
+};
+
+/** Why a pulse of a calibration was interrupted. */
+export const INTERRUPTION_REASONS: Readonly<Record<string, TranslationKey>> = {
+  "setpoint change": "calibration.interruption.setpoint_change",
+  "thermostat stopped": "calibration.interruption.stopped",
+  "mode change": "calibration.interruption.mode_change",
+  "learning paused": "calibration.interruption.learning_paused",
+  "heating unavailable": "calibration.interruption.heating_unavailable",
+  disturbance: "calibration.interruption.disturbance",
+  "water temperature missing": "calibration.interruption.water_missing",
+  "waiting for water sample": "calibration.interruption.water_waiting",
+};
+
+/** Where the automatic calibration stands. `waiting: quiet night (first model not measured)` is the word of an earlier version. */
+export const AUTOMATIC_STATUSES: Readonly<Record<string, TranslationKey>> = {
+  "not needed": "calibration.auto.not_needed",
+  "waiting: 3 days after the update": "calibration.auto.waiting_update",
+  "waiting: quiet night": "calibration.auto.waiting_night",
+  "waiting: quiet night (response not confirmed)": "calibration.auto.waiting_night_unconfirmed",
+  "waiting: quiet night (first model not measured)": "calibration.auto.waiting_night_unconfirmed",
+  "in progress": "calibration.auto.in_progress",
+  "attempts used": "calibration.auto.attempts_used",
+  "home position unknown": "calibration.auto.position_unknown",
+};
+
 /** What the learning waits for: the title and hint keys, and the tone. */
 export interface WaitingEntry {
   readonly title: TranslationKey;

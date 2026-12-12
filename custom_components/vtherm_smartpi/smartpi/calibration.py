@@ -33,9 +33,10 @@ when the measurement event of the pulse is closed.
 
 The events of the calibration pulses are read like those of the start (smartpi/event_reading.py) but apart from them:
 two agreeing readings give the calibration reading (heating rate, loss coefficient, emitter lag). When the calibration
-ends on that reading, the heating rate and the loss coefficient are compared with the values in force in the mode of
-the calibration (``in_force``, with the anticipation horizon in use, published beside the emitter lag of the reading);
-a quantity off the reading by more than ``CALIBRATION_CORRECT_REL`` of the reading is a candidate (``corrections``).
+ends with that reading (any end but a cancellation), the heating rate and the loss coefficient are compared with the
+values in force in the mode of the calibration (``in_force``, with the anticipation horizon in use, published beside
+the emitter lag of the reading); a quantity off the reading by more than ``CALIBRATION_CORRECT_REL`` of the reading is
+a candidate (``corrections``).
 
 - The heating rate (``heating_rate_decision``). The two readings of one calibration share the conditions of one day,
   so a reading alone never overrides the learning's own measures, and nothing the learning measured is erased:
@@ -57,8 +58,16 @@ the events of the calibration and, when two of them agree and their emitter lag 
 them by more than ``CALIBRATION_CORRECT_REL``, they replace the history of the mode; the horizon, the near band and the
 learning read that model.
 
-A calibration ends when two of its readings agree, when its pulses are done and their readings have ended, or
-``CALIBRATION_MAX_S`` after its first calculation (the end is checked during a guard cut too). When that end comes
+A calibration measures the response model above all: the a/b learning reads the delay and the first order of the
+emitter from it, and the regulation learns ``a`` and ``b`` by itself afterwards. It ends with ``RESULT_CONFIRMED`` as
+soon as two of its events confirm each other in the response model (``ResponseModel.calibration_confirmed``) and the
+readings of its events have ended (no pulse starts after that confirmation, one in its rest hands back); otherwise
+when its pulses are done and their readings have ended, or ``CALIBRATION_MAX_S`` after its first calculation (the end
+is checked during a guard cut too). Whatever the end but a cancellation, an agreeing reading of the calibration
+corrects the heating rate as above. The calibration publishes, during it and after it, whether the response is
+confirmed, how many of its events the response model took and whether its readings of the heating rate agree
+(``HEATING_RATE_AGREE``, ``HEATING_RATE_DISAGREE`` with two complete readings or more that do not agree,
+``HEATING_RATE_NOT_READ`` with fewer). When that end comes
 during a pulse, a pulse in its rest hands back at once, a pulse in its heating step goes to its stop step and one in
 its stop step goes on: the calibration ends, and applies its correction, at the calculation where the pulse ends,
 before the regulation computes its command. The step of the learned holding power is moved into the integral so that
@@ -87,11 +96,17 @@ from .event_fit import READING_AGREE_REL
 from .timestamp_utils import monotonic_to_wall_ts, normalize_wall_timestamp, wall_to_monotonic_ts
 
 RESULT_IN_PROGRESS = "in progress"
-RESULT_AGREED = "readings agree"
+RESULT_CONFIRMED = "response confirmed"
+RESULT_AGREED = "readings agree"   # result of a calibration saved by an earlier version, loaded and published as it is
 RESULT_PULSES_DONE = "pulses done"
 RESULT_TIME_LIMIT = "time limit"
 RESULT_CANCELLED = "cancelled"
-_RESULTS = (RESULT_IN_PROGRESS, RESULT_AGREED, RESULT_PULSES_DONE, RESULT_TIME_LIMIT, RESULT_CANCELLED)
+_RESULTS = (RESULT_IN_PROGRESS, RESULT_CONFIRMED, RESULT_AGREED, RESULT_PULSES_DONE, RESULT_TIME_LIMIT, RESULT_CANCELLED)
+
+HEATING_RATE_AGREE = "agree"
+HEATING_RATE_DISAGREE = "disagree"
+HEATING_RATE_NOT_READ = "not read"
+_HEATING_RATE = (HEATING_RATE_AGREE, HEATING_RATE_DISAGREE, HEATING_RATE_NOT_READ)
 
 REQUEST_STARTED = "started"
 REQUEST_LEARNING_STAGE = "refused: learning stage"
@@ -259,6 +274,9 @@ class Calibration:
         self.deadtime_start_s: float | None = None
         self.automatic = False                       # started by SmartPI itself (smartpi/auto_calibration.py)
         self.interruptions: list[dict[str, Any]] = []   # pulses interrupted: {"reason": plain words, "wall": epoch s}
+        self.response_confirmed: bool | None = None  # two events of the calibration confirm each other (None before)
+        self.responses: int | None = None            # events of the calibration that the response model took
+        self.heating_rate: str | None = None         # HEATING_RATE_* of its readings
         self.corrected: list[str] = []
         self.decision_a: str | None = None           # heating_rate_decision of the last agreeing reading
         self.in_force: dict[str, float] | None = None
@@ -326,6 +344,10 @@ class Calibration:
         if self.in_progress and lost > 0:
             self.pulses = max(0, self.pulses - lost)
 
+    def progress(self, confirmed: bool, responses: int, heating_rate: str) -> None:
+        """What the calibration in progress has measured so far (published, and kept after its end)."""
+        self.response_confirmed, self.responses, self.heating_rate = bool(confirmed), int(responses), heating_rate
+
     def note_interruption(self, reason: str, wall: float) -> None:
         """A pulse of the calibration was interrupted (``reason`` in plain words)."""
         self.interruptions.append({"reason": reason, "wall": wall})
@@ -338,7 +360,9 @@ class Calibration:
         self.result = result
         if report:
             self.report = {"result": result, "automatic": self.automatic, "mode": self.mode,
-                           "interruptions": self._public_interruptions()}
+                           "interruptions": self._public_interruptions(), "pulses": self.pulses,
+                           "response_confirmed": self.response_confirmed is True, "responses": self.responses or 0,
+                           "heating_rate": self.heating_rate or HEATING_RATE_NOT_READ}
         if result != RESULT_CANCELLED:
             self.last_end_wall = time.time()
 
@@ -352,9 +376,10 @@ class Calibration:
 
     def check(
         self, now: float, hvac_mode: object, learning_stage: bool, pulse_active: bool, readings_waiting: bool,
-        agreed: bool, max_pulses: int,
+        confirmed: bool, max_pulses: int,
     ) -> str | None:
-        """Once per calculation while in progress: the result that ends the calibration, None while it goes on."""
+        """Once per calculation while in progress: the result that ends the calibration, None while it goes on
+        (``confirmed``: two of its events confirm each other in the response model)."""
         if self.start_s is None:
             self.start_s = now
         if hvac_mode in (VThermHvacMode_HEAT, VThermHvacMode_COOL):
@@ -364,8 +389,8 @@ class Calibration:
                 return RESULT_CANCELLED
         if learning_stage:
             return RESULT_CANCELLED
-        if agreed:
-            return RESULT_AGREED
+        if confirmed and not readings_waiting:
+            return RESULT_CONFIRMED
         if now - self.start_s >= CALIBRATION_MAX_S:
             return RESULT_TIME_LIMIT
         if self.pulses >= max_pulses and not pulse_active and not readings_waiting:
@@ -397,6 +422,8 @@ class Calibration:
             "deadtime_start_s": self.deadtime_start_s,
             "last_request": self.last_request,
             "automatic": self.automatic, "interruptions": list(self.interruptions),
+            "response_confirmed": self.response_confirmed, "responses": self.responses,
+            "heating_rate": self.heating_rate,
         }
         if self.in_force is not None:
             saved.update(in_force=dict(self.in_force), corrected=list(self.corrected), decision_a=self.decision_a)
@@ -427,6 +454,10 @@ class Calibration:
             if wall is not None and isinstance(item.get("reason"), str):
                 self.interruptions.append({"reason": item["reason"], "wall": wall})
         self.deadtime_start_s = _seconds(saved.get("deadtime_start_s"))
+        confirmed, responses = saved.get("response_confirmed"), saved.get("responses")
+        self.response_confirmed = confirmed if isinstance(confirmed, bool) else None
+        self.responses = responses if isinstance(responses, int) and not isinstance(responses, bool) and responses >= 0 else None
+        self.heating_rate = saved["heating_rate"] if saved.get("heating_rate") in _HEATING_RATE else None
         in_force = saved.get("in_force")
         if isinstance(in_force, dict) and all(_seconds(in_force.get(q)) is not None for q in ("a", "b", "lag_s")):
             self.in_force = {q: float(in_force[q]) for q in ("a", "b", "lag_s")}
@@ -463,6 +494,9 @@ class Calibration:
             "in_force_lag_s": None if not in_force else round(in_force["lag_s"]),
             "corrected": [_WORDS[q] for q in self.corrected],
             "heating_rate_decision": self.decision_a,
+            "response_confirmed": self.response_confirmed,
+            "responses_read": self.responses,
+            "heating_rate_reading": self.heating_rate,
             "automatic": self.automatic,
             "interruptions": self._public_interruptions(),
         }

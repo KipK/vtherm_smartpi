@@ -130,19 +130,25 @@ def test_published_start_summary_has_plain_values() -> None:
 
 
 def test_published_calibration_summary_has_plain_values() -> None:
-    """calibration: its state in words, the pulses, the result, the last request, the dead time after a start, the agreeing reading,
-    the values in force it was compared with and the quantities it corrected, in words."""
+    """calibration: its state in words, the pulses, the result, the last request, the dead time after a start, what it
+    measured (response confirmed, responses read, heating-rate readings), the agreeing reading, the values in force it
+    was compared with and the quantities it corrected, in words."""
     algo = _representative_smartpi()
     cal = algo.get_published_diagnostics()["calibration"]
     assert set(cal) == {
         "state", "pulses_done", "result", "last_request", "last_time", "deadtime_start_s",
         "reading_a", "reading_b", "reading_lag_s", "in_force_a", "in_force_b", "in_force_lag_s", "corrected",
-        "heating_rate_decision", "automatic", "interruptions", "automatic_status",
+        "heating_rate_decision", "response_confirmed", "responses_read", "heating_rate_reading", "automatic",
+        "interruptions", "automatic_status",
     }
     assert cal["state"] == "idle" and cal["pulses_done"] == 0 and cal["result"] is None
     assert cal["automatic"] is False and cal["interruptions"] == [] and cal["automatic_status"] == "not needed"
     assert cal["last_request"] is None and cal["corrected"] == [] and cal["in_force_a"] is None
     assert cal["heating_rate_decision"] is None
+    assert cal["response_confirmed"] is None and cal["responses_read"] is None and cal["heating_rate_reading"] is None
+    algo._start.calibration.progress(True, 2, "disagree")
+    cal = algo.get_published_diagnostics()["calibration"]
+    assert (cal["response_confirmed"], cal["responses_read"], cal["heating_rate_reading"]) == (True, 2, "disagree")
     algo._start.calibration.in_force = {"a": 0.05, "b": 0.0003, "lag_s": 600.0}
     algo._start.calibration.corrected = ["a", "b"]
     cal = algo.get_published_diagnostics()["calibration"]

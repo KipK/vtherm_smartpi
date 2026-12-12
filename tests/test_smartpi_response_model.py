@@ -279,6 +279,47 @@ def test_two_agreeing_calibration_events_far_from_the_model_replace_its_history(
     assert close.event_count(MODE_HEAT) == 5
 
 
+def test_a_calibration_knows_when_two_of_its_events_confirm_each_other_and_keeps_their_outcomes():
+    model = ResponseModel()
+    model.add(MODE_HEAT, SOURCE_REGULATION, _fit(200.0, 800.0), 0.0)
+    assert not model.confirmed(MODE_HEAT) and not model.calibration_confirmed(MODE_HEAT)
+    model.start_calibration()
+    model.refuse("no fit", SOURCE_CALIBRATION)
+    model.refuse("heating too short", SOURCE_REGULATION)                      # not an event of the calibration
+    model.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(200.0, 820.0), 10.0)
+    assert not model.calibration_confirmed(MODE_HEAT) and model.confirmed(MODE_HEAT)   # with the regulation event
+    model.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(100.0, 1500.0, reject="fit too far from the room temperature"), 11.0)
+    model.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(210.0, 790.0), 12.0)
+    assert model.calibration_confirmed(MODE_HEAT) and not model.calibration_confirmed(MODE_COOL)
+    assert model.calibration_outcomes == ["no fit", OUTCOME_ACCEPTED, "fit too far from the room temperature",
+                                          OUTCOME_ACCEPTED]
+    assert model.calibration_responses == 2
+    restored = ResponseModel()
+    restored.load(model.save())
+    assert restored.calibration_confirmed(MODE_HEAT) and restored.calibration_outcomes == model.calibration_outcomes
+    restored.start_calibration()
+    assert not restored.calibration_confirmed(MODE_HEAT) and restored.calibration_outcomes == []
+
+
+def test_the_first_event_of_a_calibration_survives_a_restart_and_pairs_with_the_next():
+    model = ResponseModel()
+    model.start_calibration()
+    model.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(200.0, 800.0), 10.0)
+    restored = ResponseModel()
+    restored.load(model.save())
+    restored.add(MODE_HEAT, SOURCE_CALIBRATION, _fit(210.0, 820.0), 11.0)
+    assert restored.calibration_confirmed(MODE_HEAT) and restored.confirmed(MODE_HEAT)
+
+
+def test_a_seed_is_never_confirmed_and_the_split_of_theta_is_not_required():
+    model = ResponseModel()
+    model.seed(MODE_HEAT, 100.0, 400.0)
+    assert not model.confirmed(MODE_HEAT)
+    model.add(MODE_HEAT, SOURCE_REGULATION, _fit(100.0, 400.0, split_ok=False), 0.0)
+    model.add(MODE_HEAT, SOURCE_REGULATION, _fit(110.0, 420.0, split_ok=False), 1.0)
+    assert model.confirmed(MODE_HEAT) and model.values(MODE_HEAT)["confidence"] == CONFIDENCE_ASSUMED
+
+
 def test_an_event_far_from_the_model_in_force_is_kept_pending():
     model = ResponseModel()
     model.add(MODE_HEAT, SOURCE_REGULATION, _fit(100.0, 200.0), 0.0)
