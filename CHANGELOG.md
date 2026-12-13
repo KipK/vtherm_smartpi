@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Hot-water heating
+
+- The integral hold over the effective dead time after the return of the heat (heating unavailable entity back to off) no longer freezes the learning nor drops the learning window in progress. With a burner that runs for less than the effective dead time, every learning window with a pause was dropped at the next return, and `a` stopped learning (`skip: governance (hold)` and `skip: governance (regime_transition)`); the windows now span full on/off cycles of the entity, as intended. The integral hold itself is unchanged.
 
 ## [1.1.1]
 

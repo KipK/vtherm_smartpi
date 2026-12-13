@@ -100,6 +100,7 @@ class LearningBlock:
         self._disturbance_entity: str | None = None
         self._heating_unavailable_entity: str | None = None
         self._applied = False   # the block whose effects were applied
+        self.heat_back_at: float | None = None   # monotonic time of the last return of the heat
 
     def configure(self, hass: Any, config: Mapping[str, Any]) -> None:
         """The entities of the SmartPI configuration (none when not set)."""
@@ -206,6 +207,7 @@ class LearningBlock:
         """The emitter produces again: its effective dead time counts from now, the integral is held over it and the
         anticipation reads the slope from now on."""
         owner = self._owner
+        self.heat_back_at = now
         if owner._t_heat_episode_start is not None:
             owner._t_heat_episode_start = now
         if owner._t_cool_episode_start is not None:

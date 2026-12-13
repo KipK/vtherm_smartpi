@@ -1394,7 +1394,7 @@ Additional protections currently present are:
 - `I:HOLD` with source `deadband_hysteresis_shell` while the hysteretic deadband state is active and the error is outside the core deadband,
 - `I:HOLD` with source `governance_sensor_invalid` while no outdoor temperature has been received yet (`DEGRADED` regime),
 - `I:HOLD` with source `calibration_recovery` after each calibration pulse until the room reaches the setpoint,
-- `I:HOLD` with source `heating_unavailable` while the heating unavailable entity is on (`smartpi/learning_block.py`), then the explicit `I:HOLD` `heating_unavailable_resume` over the effective dead time counted from the instant it turns off (the heating or cooling episode restarts then), through the resume hold below,
+- `I:HOLD` with source `heating_unavailable` while the heating unavailable entity is on (`smartpi/learning_block.py`), then the explicit `I:HOLD` `heating_unavailable_resume` over the effective dead time counted from the instant it turns off (the heating or cooling episode restarts then), through the resume hold below. This hold does not put the governance in `HOLD`: the learning windows go on over the return, so that an active window can span full on/off cycles of the entity even when the heat comes back for less than the effective dead time each time,
 - freeze of P and I inside the core deadband.
 
 The anti-windup acts at every calculation, in the linear demand space, on the applicable upper limit: `1`, or the linear image of `max_on_percent` when it is lower. It has two parts:

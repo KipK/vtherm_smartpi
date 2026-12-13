@@ -1074,6 +1074,20 @@ class SmartPI:
             time.monotonic(),
         )
 
+    @property
+    def in_start_deadtime_window(self) -> bool:
+        """Whether the dead-time window running follows a command start. A window restarted by the return of the heat
+        holds the integral but not the learning: the learning windows span the cycles of the heating-unavailable
+        entity (smartpi/learning_window.py), and a hold over each return would drop them at every return."""
+        back = self.learning_block.heat_back_at
+        return deadtime_window_active(
+            self.hold_dead_time_s(VThermHvacMode_HEAT),
+            self.hold_dead_time_s(VThermHvacMode_COOL),
+            None if self._t_heat_episode_start == back else self._t_heat_episode_start,
+            None if self._t_cool_episode_start == back else self._t_cool_episode_start,
+            time.monotonic(),
+        )
+
     # Phase 2: Helper for Near-Band Auto-Calculation
     def update_near_band_auto(self, hvac_mode: VThermHvacMode, current_temp: float, ext_temp: Optional[float]) -> None:
         """
@@ -2030,7 +2044,7 @@ class SmartPI:
         regime = self.gov.determine_regime(
             self.phase,
             ext_current_temp,
-            integrator_hold,
+            integrator_hold and self.in_start_deadtime_window,
             power_shedding,
             self._output_initialized,
             self.water.share(self.ctl.u_cmd),

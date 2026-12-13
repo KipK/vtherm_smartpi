@@ -326,6 +326,40 @@ def test_heating_unavailable_holds_the_integral_then_for_the_effective_dead_time
     assert algo.ctl.integral_hold_mode == "none" and algo.integral != held
 
 
+def test_the_return_of_the_heat_holds_the_integral_but_not_the_learning(clock):
+    """A burner that runs for less than the effective dead time: a governance hold over each return would drop the
+    learning window at every return, and no window would span a cycle of the entity."""
+    from custom_components.vtherm_smartpi.smartpi.const import GovernanceRegime
+
+    algo = _learned()
+    states = _with_entities(algo)
+    room = _Room(algo, clock, temp=TARGET - 1.0)
+    room.run(15)
+    assert algo._committed_on_percent > 0.0
+    states.values[UNAVAILABLE] = "on"
+    room.run(3)
+    states.values[UNAVAILABLE] = "off"
+    regimes, reasons = [], []
+    for _ in range(4):                                 # within the 270 s effective dead time of the model
+        room.run(1)
+        regimes.append(algo.gov.regime)
+        reasons.append(algo.est.learn_last_reason)
+        assert algo.ctl.integral_hold_mode == "heating_unavailable_resume"
+    assert algo.in_deadtime_window and not algo.in_start_deadtime_window
+    assert GovernanceRegime.HOLD not in regimes
+    assert not any(str(reason).startswith("skip: governance (hold") for reason in reasons)
+
+
+def test_a_command_start_still_holds_the_learning_over_its_dead_time(clock):
+    from custom_components.vtherm_smartpi.smartpi.const import GovernanceRegime
+
+    algo = _learned()
+    _with_entities(algo)
+    room = _Room(algo, clock, temp=TARGET - 1.0)
+    room.run(2)                                        # the start is committed after the regime of its first tick
+    assert algo.in_start_deadtime_window and algo.gov.regime == GovernanceRegime.HOLD
+
+
 def test_heating_unavailable_feeds_the_learning_with_zero_delivered_power(clock):
     algo = _learned()
     states = _with_entities(algo)
