@@ -14,8 +14,8 @@ export default defineConfig({
             formats: ["es"],
             fileName: (_format, name) => `${name}.js`,
         },
-        rollupOptions: {
-            output: { inlineDynamicImports: true },
+        rolldownOptions: {
+            output: { codeSplitting: false },
         },
     },
 });
