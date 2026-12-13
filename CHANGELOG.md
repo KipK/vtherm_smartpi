@@ -2,7 +2,8 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+
+## [1.1.1]
 
 ### Calibration
 
@@ -16,7 +17,7 @@ All notable changes to this project will be documented in this file.
 
 ### Learning
 
-- A learning stage that keeps values from its start readings but gets no response model (every fit of its heating events rejected, as with a slow underfloor heating in a massive room and a 0.01 °C sensor) no longer waits for one forever: after 3 days in the mode the response model starts on the emitter lag kept by the readings (dead time assumed as half of it) and the learning windows open on it, so the stage ends. Before, the bootstrap of such a room never ended. Rooms whose response model is published within 3 days are unchanged.
+- A learning stage that keeps values from its start readings but gets no response model (every fit of its heating events rejected, as with a slow underfloor heating in a massive room ) no longer waits for one forever: after 3 days in the mode the response model starts on the emitter lag kept by the readings (dead time assumed as half of it) and the learning windows open on it, so the stage ends. Before, the bootstrap of such a room never ended. Rooms whose response model is published within 3 days are unchanged.
 - `learning.start.stage_limit` takes `no response model in 3 days` in that case; `model.response_source` takes `start readings` (with `model.response_confidence` `dead time assumed`) until two events confirm each other.
 
 ### Diagnostics
