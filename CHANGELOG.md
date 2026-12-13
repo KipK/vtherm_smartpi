@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### VTherm dashboard
+
+- The SmartPI screens require the VTherm dashboard 0.4 or later, built with its SDK 0.4 (widget grid of 120 px rows).
+
 ## [1.1.2]
 
 ### Hot-water heating

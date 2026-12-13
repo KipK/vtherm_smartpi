@@ -134,7 +134,7 @@ A disabled SmartPI entry is ignored. A thermostat whose dedicated entry is disab
 
 ## VTherm dashboard
 
-The VTherm dashboard (integration `vtherm_dashboard`, version 0.3 or later) is an optional companion. When it is installed, SmartPI adds its screens to it automatically, with no setting. If the dashboard is installed after SmartPI, restart Home Assistant. Without it, nothing changes.
+The VTherm dashboard (integration `vtherm_dashboard`, version 0.4 or later) is an optional companion. When it is installed, SmartPI adds its screens to it automatically, with no setting. If the dashboard is installed after SmartPI, restart Home Assistant. Without it, nothing changes.
 
 ### The two widgets of a SmartPI thermostat
 

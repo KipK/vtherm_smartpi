@@ -10,7 +10,7 @@ component as it is, and nothing builds it at install time. Rebuild it and commit
 
 ## Build and test
 
-Node 20.19 or later is required.
+Node 22.12 or later is required.
 
 ```bash
 cd ui

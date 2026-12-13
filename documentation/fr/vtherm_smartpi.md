@@ -134,7 +134,7 @@ Une entrée SmartPI désactivée est ignorée. Un thermostat dont l'entrée déd
 
 ## Tableau de bord VTherm
 
-Le tableau de bord VTherm (intégration `vtherm_dashboard`, version 0.3 ou ultérieure) est un compagnon facultatif. Lorsqu'il est installé, SmartPI y ajoute ses écrans automatiquement, sans réglage. Si le tableau de bord est installé après SmartPI, redémarrez Home Assistant. Sans lui, rien ne change.
+Le tableau de bord VTherm (intégration `vtherm_dashboard`, version 0.4 ou ultérieure) est un compagnon facultatif. Lorsqu'il est installé, SmartPI y ajoute ses écrans automatiquement, sans réglage. Si le tableau de bord est installé après SmartPI, redémarrez Home Assistant. Sans lui, rien ne change.
 
 ### Les deux widgets d'un thermostat SmartPI
 

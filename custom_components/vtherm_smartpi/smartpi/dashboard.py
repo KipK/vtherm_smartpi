@@ -20,7 +20,7 @@ _LOGGER = get_vtherm_logger(__name__)
 
 DASHBOARD_DOMAIN = "vtherm_dashboard"
 UI_PLUGIN_ID = DOMAIN                       # the same identifier is registered by the JavaScript module
-DASHBOARD_VERSION = ">=0.3.0,<1.0"          # dashboard versions whose plugin contract the module uses
+DASHBOARD_VERSION = ">=0.4.0,<1.0"          # dashboard versions whose plugin contract and widget grid the module uses
 LOAD_AFTER = ["core"]                       # the widgets and the regulation page are placed relative to the core plugin
 STATIC_URL = f"/{DOMAIN}_static"
 WWW_DIR = Path(__file__).resolve().parent.parent / "www"

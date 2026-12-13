@@ -32,6 +32,7 @@ beforeEach(async () => {
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 async function open(): Promise<SmartPiSettingsCard> {
@@ -116,7 +117,9 @@ describe("without the components of Home Assistant", () => {
   });
 
   it("asks with the confirmation of the browser before the reset", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    // happy-dom has no dialogs: the test supplies the confirmation of the browser.
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal("confirm", confirm);
     const element = await open();
     (root(element).querySelector("button.reset") as HTMLButtonElement).click();
     await settle(element);
