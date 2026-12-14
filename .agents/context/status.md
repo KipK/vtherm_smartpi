@@ -1,10 +1,10 @@
 # Branch status: workstreams, open questions, next steps
 
-BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.1.2). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
+BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.1.3). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
 
 ## Released
 
-`master` is released as 1.1.2 (`CHANGELOG.md`); mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`. `0.6-hotfixes` holds the 0.6.x line.
+`master` is released as 1.1.3 (`CHANGELOG.md`); mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`. `0.6-hotfixes` holds the 0.6.x line.
 
 ## Workstreams
 
