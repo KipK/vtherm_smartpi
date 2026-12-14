@@ -165,3 +165,22 @@ def test_the_published_setpoint_is_the_one_of_the_cut_and_the_regulation_keeps_i
     temperature = algo.get_published_diagnostics()["temperature"]
     assert temperature["setpoint"] == 17.0 and temperature["error"] == -2.04
     assert algo._last_target_temp == 20.0
+
+
+def test_a_cut_resumed_at_restart_publishes_the_outdoor_temperature() -> None:
+    """A cut that runs from the first calculation (resumed after a restart) publishes the outdoor temperature it
+    receives and follows it, so the learning is not shown waiting for an outdoor sensor."""
+    algo = _stable_smartpi()
+    algo.guards.restore_cut(True)
+
+    with patch(_MONOTONIC, return_value=1000.0):
+        algo.calculate(target_temp=20.0, current_temp=20.6, ext_current_temp=9.5, hvac_mode=VThermHvacMode_HEAT)
+    assert algo.guards.guard_cut_active
+    first = algo.get_published_diagnostics()
+    assert first["temperature"]["outdoor"] == 9.5
+    assert first["summary"]["waiting_for"] != "outdoor temperature"
+
+    with patch(_MONOTONIC, return_value=1060.0):
+        algo.calculate(target_temp=20.0, current_temp=20.6, ext_current_temp=9.1, hvac_mode=VThermHvacMode_HEAT)
+    assert algo.guards.guard_cut_active
+    assert algo.get_published_diagnostics()["temperature"]["outdoor"] == 9.1

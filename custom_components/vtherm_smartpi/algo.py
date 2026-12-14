@@ -1903,6 +1903,7 @@ class SmartPI:
                 if not self.command_is_on_off:
                     self.learning_block.feed_deadtime(now, t_int_lp, current_temp, self._committed_on_percent, hvac_mode)
                 self._last_current_temp = current_temp
+                self._last_ext_temp = ext_current_temp
                 self._update_learning_during_guard_cut(
                     now=now,
                     current_temp=t_int_clean,

@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - The SmartPI screens require the VTherm dashboard 0.4 or later, built with its SDK 0.4 (widget grid of 120 px rows).
 
+### Diagnostics
+
+- During a heating cut (room above the setpoint) the published outdoor temperature (`live.temperature.outdoor`) follows the outdoor sensor. It stayed frozen at its value before the cut, and stayed empty for a cut resumed after a restart or a reload, so the cards showed the learning waiting for an outdoor temperature although the sensor worked. The learning always received the outdoor temperature.
+
 ## [1.1.2]
 
 ### Hot-water heating
