@@ -429,6 +429,18 @@ class SmartPIHandler:
         except (TypeError, ValueError):
             return None
 
+    @classmethod
+    def _is_emitter_heating(cls, thermostat) -> bool:
+        """Return True when the emitter delivers heat, for the guard cut.
+
+        In valve mode the valve opening commanded by the thermostat also counts: some
+        regulated climates report idle by their own logic while the valve stays open.
+        """
+        if thermostat.is_device_active:
+            return True
+        valve_power = cls._published_valve_power(thermostat)
+        return valve_power is not None and valve_power > 0.0
+
     async def _on_legacy_cycle_started(
         self,
         on_time_sec: float,
@@ -499,7 +511,7 @@ class SmartPIHandler:
                 current_temp=current_temp,
                 target_temp=t.target_temperature,
                 near_band_above=algo.deadband_mgr.near_band_above_deg,
-                is_device_active=t.is_device_active,
+                is_device_active=self._is_emitter_heating(t),
                 hvac_mode=t.vtherm_hvac_mode,
                 is_calibration=(algo.phase == SmartPIPhase.CALIBRATION),
                 is_bootstrap=command_is_on_off(algo),

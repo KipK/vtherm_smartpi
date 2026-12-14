@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - The SmartPI screens require the VTherm dashboard 0.4 or later, built with its SDK 0.4 (widget grid of 120 px rows).
 
+### Regulation
+
+- In valve mode the heating cut above the setpoint also acts while the thermostat commands a valve opening, whatever the regulated climate reports. A thermostatic valve that reports idle by its own logic while the valve stays open (Sonoff TRVZB in `over_climate_valve`) left the cut inactive, and the valve stayed open above the setpoint.
+
 ### Diagnostics
 
 - During a heating cut (room above the setpoint) the published outdoor temperature (`live.temperature.outdoor`) follows the outdoor sensor. It stayed frozen at its value before the cut, and stayed empty for a cut resumed after a restart or a reload, so the cards showed the learning waiting for an outdoor temperature although the sensor worked. The learning always received the outdoor temperature.

@@ -102,7 +102,9 @@ per VT). VT first checks `is_ready`, window auto and safety refresh.
 Handler order (`handler.py::control_heating`):
 1. Publish signature; if `force` and a cycle runs: `cycle_scheduler.cancel_cycle()` (fires the cycle-end callback)
    and `force = False`.
-2. `guards.check_guard_cut` / `check_guard_kick` may set `force`.
+2. `guards.check_guard_cut` / `check_guard_kick` may set `force`. The cut's device activity is `SmartPIHandler._is_emitter_heating`:
+   VT `is_device_active`, or a commanded `valve_open_percent` > 0 (VT `over_climate_valve` also requires the TRV's own
+   `hvac_action`, and a TRVZB reports idle while VT keeps the valve open).
 3. `cycle_boundary = force or no scheduler or not cycle running`; `algo.vt_safety_override`;
    `algo.resolve_restart(...)` (once per session).
 4. `prop_algorithm.calculate(...)`, then `note_control_exclusion`, `observe_room_history`, `observe_room_model`

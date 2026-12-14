@@ -185,3 +185,27 @@ async def test_runtime_without_safety_manager_never_holds(fake_handler_runtime) 
             await handler.control_heating(timestamp=None)
 
     assert seen == [False, False]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("valve_open_percent", "expected_cut"),
+    [(40, True), (0, False), (None, False)],
+    ids=["valve-open", "valve-closed", "no-valve"],
+)
+async def test_guard_cut_follows_the_commanded_valve_opening(
+    fake_handler_runtime, valve_open_percent, expected_cut
+) -> None:
+    """A regulated climate that reports idle while the thermostat keeps its valve open still lets the guard cut
+    act above the setpoint; without a commanded opening an idle emitter does not trigger it."""
+    thermostat = fake_handler_runtime
+    thermostat.is_device_active = False
+    if valve_open_percent is not None:
+        thermostat.valve_open_percent = valve_open_percent
+    handler, algo = _make_handler(thermostat)
+    del algo.guards.check_guard_cut   # the real guard decides
+    thermostat.current_temperature = thermostat.target_temperature + algo.deadband_mgr.near_band_above_deg + 0.3
+
+    await _control(handler, algo)
+
+    assert algo.guards.guard_cut_active is expected_cut
