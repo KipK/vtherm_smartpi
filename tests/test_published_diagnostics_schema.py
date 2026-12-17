@@ -139,10 +139,11 @@ def test_published_calibration_summary_has_plain_values() -> None:
         "state", "pulses_done", "result", "last_request", "last_time", "deadtime_start_s",
         "reading_a", "reading_b", "reading_lag_s", "in_force_a", "in_force_b", "in_force_lag_s", "corrected",
         "heating_rate_decision", "response_confirmed", "responses_read", "heating_rate_reading", "automatic",
-        "interruptions", "automatic_status",
+        "interruptions", "automatic_status", "waiting_reason",
     }
     assert cal["state"] == "idle" and cal["pulses_done"] == 0 and cal["result"] is None
     assert cal["automatic"] is False and cal["interruptions"] == [] and cal["automatic_status"] == "not needed"
+    assert cal["waiting_reason"] is None
     assert cal["last_request"] is None and cal["corrected"] == [] and cal["in_force_a"] is None
     assert cal["heating_rate_decision"] is None
     assert cal["response_confirmed"] is None and cal["responses_read"] is None and cal["heating_rate_reading"] is None

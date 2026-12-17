@@ -94,10 +94,15 @@ class _Room:
         self.mode = VThermHvacMode_HEAT
         self.target = TARGET
         self.trace: list[tuple[float, str, float]] = []
+        # A heating-unavailable entity (anything with ``on_at(wall)``). By default the heat keeps flowing during a cut;
+        # with ``cut_stops_heat`` the emitter is fed nothing while the entity is on (burner locked out, pump stopped).
+        self.cut, self.cut_stops_heat = None, False
 
     def tick(self, mode=None) -> None:
         mode = self.mode if mode is None else mode
         u = self.algo.committed_on_percent if mode != VThermHvacMode_OFF else 0.0
+        if self.cut_stops_heat and self.cut is not None and self.cut.on_at(self.clock.wall + STEP_S):
+            u = 0.0                                  # the entity is read at the calculation, after the clock advance
         self.heat += (u - self.heat) * STEP_S / 60.0 / LAG_MIN
         self.temp += A_ROOM * self.heat - B_ROOM * (self.temp - T_EXT)
         self.clock.advance(STEP_S)
@@ -928,3 +933,284 @@ def test_the_feedforward_step_of_a_correction_goes_into_the_integral_and_the_kp_
     # the Kp change x error is not: the command follows the change of the proportional term
     assert abs((after["u_ff"] + after["u_pi"]) - (without["u_ff"] + without["u_pi"])
                - (after["u_p"] - without["u_p"])) <= 0.005
+
+
+# -- heating cuts: the pulses of a calibration under a heating-unavailable entity --------------------------------------
+_CUT_ENTITY = "binary_sensor.heating_cut"
+_HOUR, _DAY = 3600.0, 86400.0
+
+
+class _Cut:
+    """The heating-unavailable entity of a burner that locks out for ``length_s`` at the start of every ``period_s`` of
+    the wall clock (never when ``period_s`` is 0), and during each ``[start, end)`` wall window of ``windows``;
+    ``forced`` holds it on."""
+
+    def __init__(self, clock: _Clock, period_s: float = 0.0, length_s: float = 0.0) -> None:
+        self.clock, self.period_s, self.length_s, self.forced = clock, period_s, length_s, False
+        self.windows: list[tuple[float, float]] = []
+
+    def on_at(self, wall: float) -> bool:
+        return (self.forced or any(a <= wall < b for a, b in self.windows)
+                or (self.period_s > 0.0 and wall % self.period_s < self.length_s))
+
+    def on(self) -> bool:
+        return self.on_at(self.clock.wall)
+
+    def get(self, entity_id: str):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(state="on" if self.on() else "off")
+
+    def past(self, days: float = 3.0) -> list[list[float]]:
+        """The cuts of the last ``days`` that are over, as the heating cut log keeps them."""
+        if self.period_s <= 0.0:
+            return []
+        wall, cuts = self.clock.wall, []
+        start = (int((wall - days * _DAY) // self.period_s) + 1) * self.period_s
+        while start + self.length_s <= wall:
+            cuts.append([start, start + self.length_s])
+            start += self.period_s
+        return cuts
+
+
+def _cut_room(clock: _Clock, period_s: float = 1200.0, length_s: float = 120.0,
+              heat_flows: bool = False) -> tuple[SmartPI, _Room, _Cut]:
+    """A learned thermostat whose configuration holds a heating-unavailable entity driven by ``_Cut``. The room gets no
+    heat while the entity is on, unless ``heat_flows`` (a lockout with the pump circulating warm water)."""
+    from custom_components.vtherm_smartpi.const import CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY
+
+    algo, cut, hass = _learned(), _Cut(clock, period_s, length_s), MagicMock()
+    hass.states.get = cut.get
+    algo.learning_block.configure(hass, {CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY: _CUT_ENTITY})
+    room = _Room(algo, clock)
+    room.cut, room.cut_stops_heat = cut, not heat_flows
+    return algo, room, cut
+
+
+def _remember_cuts(algo: SmartPI, clock: _Clock, cut: _Cut, days: float = 3.0) -> None:
+    """The heating cut log holds the cuts of the last ``days`` (and covers them)."""
+    log = algo._start.cuts
+    log.cuts = cut.past(days)
+    log.since = clock.wall - days * _DAY
+
+
+def _remember_long_cuts(algo: SmartPI, clock: _Clock, length_s: float = 2.0 * _HOUR) -> None:
+    """The log holds a long cut in the hours looked at of each of the two previous days (and covers them)."""
+    log = algo._start.cuts
+    log.cuts = [[clock.wall - d * _DAY + 600.0, clock.wall - d * _DAY + 600.0 + length_s] for d in (2, 1)]
+    log.since = clock.wall - 3.0 * _DAY
+
+
+def test_a_requested_calibration_starts_its_pulses_by_day_with_brief_recurring_cuts(clock):
+    algo, room, cut = _cut_room(clock)                  # 2 minutes of lockout every 20 minutes, all day
+    room.run(240)
+    _remember_cuts(algo, clock, cut)
+    assert algo.force_calibration() is True
+    assert room.run(30, until=lambda: algo._start.pulse.for_calibration) is True
+    assert room.run(300, until=lambda: algo._start.pulse.state == "heat") is True
+    assert _calibration(algo)["pulses_done"] == 1 and algo._start.pulse.calibration_heated == 1
+    assert any(state == "heat" and power == 1.0 for _, state, power in room.trace)
+
+
+def test_the_second_and_later_pulses_of_a_calibration_start_under_brief_recurring_cuts(clock):
+    algo, room, cut = _cut_room(clock, period_s=0.0)    # the first pulse runs with no cut at all
+    room.run(240)
+    assert algo.force_calibration() is True
+    assert room.run(600, until=lambda: algo._start.pulse.for_calibration)
+    assert room.run(600, until=lambda: not algo._start.pulse.active)
+    assert algo._start.calibration.in_progress and _calibration(algo)["pulses_done"] == 1
+    cut.period_s, cut.length_s = 1200.0, 120.0           # the burner now cuts every 20 minutes, as on the days before
+    _remember_cuts(algo, clock, cut)
+    assert room.run(12 * 60, until=lambda: algo._start.pulse.for_calibration) is True
+    assert algo._start.calibration.in_progress and _calibration(algo)["result"] != RESULT_TIME_LIMIT
+
+
+def test_a_heat_step_that_begins_in_a_real_cut_arms_at_the_return_of_the_heat_and_counts_as_an_attempt(clock):
+    algo, room, cut = _cut_room(clock, period_s=0.0)
+    room.run(240)
+    assert algo.force_calibration() is True
+    cut.forced = True                                    # a cut that lasts, from the request on
+    assert room.run(600, until=lambda: algo._start.pulse.state == "heat") is True
+    pulse = algo._start.pulse
+    assert pulse.calibration_heated == 1 and not pulse._cur.get("armed")    # counted, not delivering: not armed
+    room.run(60)
+    assert pulse.state == "heat" and not pulse._cur.get("armed")
+    cut.forced = False                                   # the heat returns
+    assert room.run(30, until=lambda: pulse._cur is not None and bool(pulse._cur.get("armed"))) is True
+    assert pulse.calibration_heated == 1
+
+
+def test_a_long_daily_cut_still_holds_the_pulses_back_up_to_the_time_limit_and_says_why(clock):
+    algo, room, cut = _cut_room(clock, period_s=0.0)
+    room.run(240)
+    _remember_long_cuts(algo, clock)
+    assert algo.force_calibration() is True
+    room.run(10)
+    assert algo._start.calibration.in_progress and not algo._start.pulse.active and algo._start.calibration.pulses == 0
+    assert _calibration(algo)["waiting_reason"] == "heating cut expected"
+    algo._start.calibration.start_s = clock.mono - CALIBRATION_MAX_S + 120.0
+    room.run(3)
+    cal = _calibration(algo)
+    assert cal["result"] == RESULT_TIME_LIMIT and cal["pulses_done"] == 0 and cal["waiting_reason"] is None
+    report = algo._start.take_report()
+    assert report["result"] == RESULT_TIME_LIMIT and report["pulses"] == 0
+    assert report["waiting_reason"] == "heating cut expected"
+
+
+def test_without_the_entity_nothing_is_logged_and_the_calibration_runs_as_with_an_entity_that_never_cuts(clock):
+    runs = []
+    for configured in (False, True):
+        clock.mono, clock.wall = 100_000.0, 1_700_000_000.0
+        if configured:
+            algo, room, _cut = _cut_room(clock, period_s=0.0)
+        else:
+            algo = _learned()
+            room = _Room(algo, clock)
+        room.run(240)
+        assert algo.force_calibration() is True
+        assert room.run(600, until=lambda: algo._start.pulse.for_calibration)
+        room.run(200)
+        assert algo._start.cuts.cuts == []
+        runs.append(([(state, round(power, 6)) for _, state, power in room.trace], _calibration(algo)["pulses_done"]))
+    assert runs[0] == runs[1]
+
+
+def test_the_waiting_reason_follows_the_wait_of_the_calibration(clock):
+    algo, room, _cut = _cut_room(clock, period_s=0.0)
+    assert _calibration(algo)["waiting_reason"] is None                   # no calibration
+    room.run(240)
+    assert _calibration(algo)["waiting_reason"] is None
+    _remember_long_cuts(algo, clock)
+    assert algo.force_calibration() is True
+    room.tick()
+    assert _calibration(algo)["waiting_reason"] == "heating cut expected" and not algo._start.pulse.active
+    algo._start.cuts.cuts = []                                            # no cut expected any more
+    assert room.run(30, until=lambda: algo._start.pulse.for_calibration) is True
+    assert algo._start.pulse.state == "rest" and _calibration(algo)["waiting_reason"] is None
+    assert room.run(300, until=lambda: algo._start.pulse.state == "heat") is True
+    assert _calibration(algo)["waiting_reason"] is None
+    assert room.run(300, until=lambda: not algo._start.pulse.active) is True
+    assert algo._start.calibration.in_progress                            # waiting for the next pulse
+    assert _calibration(algo)["waiting_reason"] == "pulse start conditions"
+    algo.set_learning_enabled(False)                                      # cancelled: nothing waits any more
+    room.tick()
+    assert _calibration(algo)["state"] == "idle" and _calibration(algo)["waiting_reason"] is None
+
+
+def test_a_calibration_with_no_pulse_left_to_start_only_waits_for_its_readings(clock):
+    algo, room, _cut = _cut_room(clock, period_s=0.0)
+    room.run(240)
+    _remember_long_cuts(algo, clock)
+    assert algo.force_calibration() is True
+    room.tick()
+    assert _calibration(algo)["waiting_reason"] == "heating cut expected"
+    start = algo._start
+    start.calibration.pulses = PULSE_MAX_COUNT                            # none left to start
+    assert start._wait_reason(False, start._calibration_pulses_left(True)) is None
+    start._start_obstacle = None
+    assert start._wait_reason(False, False) is None                       # not the start rules of the pulse either
+    assert start._wait_reason(True, False) == "learning blocked"
+    start.calibration.pulses = 0
+    assert start._wait_reason(False, start._calibration_pulses_left(True)) == "pulse start conditions"
+
+
+def test_the_waiting_reason_of_a_previous_calibration_is_not_kept_by_the_next(clock):
+    algo, room, _cut = _cut_room(clock, period_s=0.0)
+    room.run(240)
+    algo._start.waiting_reason = "heating cut expected"                   # left by an earlier calibration
+    assert algo.force_calibration() is True
+    assert algo._start.waiting_reason is None
+    algo._start.waiting_reason = "heating cut expected"
+    algo._start.cancel_calibration(report=False)                          # a reset gives no end report
+    assert algo._start.waiting_reason is None
+
+
+def test_a_calibration_waiting_for_the_end_of_a_learning_block_says_so(clock):
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smartpi.const import CONF_SMART_PI_DISTURBANCE_ENTITY
+
+    algo, room, _cut = _cut_room(clock, period_s=0.0)
+    room.run(240)
+    hass = MagicMock()
+    hass.states.get = lambda entity_id: SimpleNamespace(state="on")
+    algo.learning_block.configure(hass, {CONF_SMART_PI_DISTURBANCE_ENTITY: "binary_sensor.disturbance"})
+    assert algo.force_calibration() is True
+    room.run(10)
+    assert algo._start.calibration.in_progress and not algo._start.pulse.active
+    assert _calibration(algo)["waiting_reason"] == "learning blocked"
+
+
+# -- a requested calibration under brief recurring cuts, by the room that gets no heat in them or keeps it --------------
+_DAYLIGHT = 1_768_478_400.0       # 2026-01-15 12:00 UTC: a requested calibration does not care, the day is the point
+
+
+def _requested_under_cuts(clock: _Clock, heat_flows: bool) -> tuple[SmartPI, _Room, int]:
+    """Request a calibration by day with 2 minutes of lockout every 20 minutes, run it to its end."""
+    clock.wall = _DAYLIGHT - 4 * 3600.0
+    algo, room, cut = _cut_room(clock, heat_flows=heat_flows)
+    room.run(240)
+    _remember_cuts(algo, clock, cut)
+    assert algo.force_calibration() is True
+    ticks = 0
+    while algo._start.calibration.in_progress and ticks < CALIBRATION_MAX_S / STEP_S:
+        room.tick()
+        ticks += 1
+    assert not algo._start.calibration.in_progress
+    return algo, room, ticks
+
+
+def _calibration_pulses(algo: SmartPI) -> list[dict]:
+    return [p for p in algo._start.pulse.history if p["calibration"]]
+
+
+def test_a_requested_calibration_by_day_under_brief_cuts_with_no_heat_in_them_reads_the_room(clock):
+    algo, _room, _ticks = _requested_under_cuts(clock, heat_flows=False)
+    cal, pulses = _calibration(algo), _calibration_pulses(algo)
+    assert 1 <= cal["pulses_done"] <= PULSE_MAX_COUNT and pulses
+    assert any(p["armed"] and p["heat_s"] and p["end_reason"] == "peak" for p in pulses)       # the pulses start and heat
+    assert cal["reading_a"] == pytest.approx(A_ROOM, rel=0.3)                                  # truth of the double
+    assert cal["reading_lag_s"] == pytest.approx(60.0 * LAG_MIN, rel=0.3)
+    assert cal["result"] in (RESULT_CONFIRMED, RESULT_PULSES_DONE)
+
+
+def test_a_requested_calibration_by_day_under_brief_cuts_with_no_heat_in_them_confirms_the_response(clock):
+    algo, _room, _ticks = _requested_under_cuts(clock, heat_flows=False)
+    cal = _calibration(algo)
+    assert cal["result"] == RESULT_CONFIRMED and cal["response_confirmed"] is True
+    assert all(p["end_reason"] != "not armed" for p in _calibration_pulses(algo))
+    assert cal["reading_a"] == pytest.approx(A_ROOM, rel=0.3)
+    assert cal["reading_lag_s"] == pytest.approx(60.0 * LAG_MIN, rel=0.3)
+
+
+def test_lockout_with_circulation_the_pulses_of_a_requested_calibration_start_and_heat(clock):
+    """The heat keeps flowing during the 2 minute cuts: the cut log says zero delivered power, the room gets heat."""
+    algo, _room, _ticks = _requested_under_cuts(clock, heat_flows=True)
+    cal, pulses = _calibration(algo), _calibration_pulses(algo)
+    assert 1 <= cal["pulses_done"] <= PULSE_MAX_COUNT and len(pulses) == cal["pulses_done"]
+    assert all(p["armed"] and p["heat_s"] for p in pulses)                    # every heat step armed and heated
+    assert all(p["end_reason"] != "not armed" for p in pulses)
+    assert cal["result"] in (RESULT_CONFIRMED, RESULT_PULSES_DONE) and cal["interruptions"] == []
+    if cal["reading_a"] is not None:                                          # when a reading is published it is right
+        assert cal["reading_a"] == pytest.approx(A_ROOM, rel=0.3)
+
+
+def test_a_heat_step_that_begins_inside_a_real_cut_of_15_minutes_arms_when_the_heat_returns(clock):
+    def build() -> tuple[SmartPI, _Room, _Cut]:
+        clock.mono, clock.wall = 100_000.0, _DAYLIGHT - 4 * 3600.0
+        algo, room, cut = _cut_room(clock, period_s=0.0)
+        room.run(240)
+        assert algo.force_calibration() is True
+        return algo, room, cut
+
+    algo, room, _cut = build()                           # without cut: when the heat step begins
+    assert room.run(600, until=lambda: algo._start.pulse.state == "heat") is True
+    entry = clock.wall
+    algo, room, cut = build()
+    cut.windows = [(entry - 3 * 60.0, entry + 12 * 60.0)]    # 15 minutes of lockout, the heat step begins inside
+    assert room.run(600, until=lambda: algo._start.pulse.state == "heat") is True
+    pulse = algo._start.pulse
+    assert cut.on() and not pulse._cur.get("armed") and pulse.calibration_heated == 1
+    assert room.run(60, until=lambda: bool(pulse._cur.get("armed"))) is True
+    assert not cut.on() and clock.wall >= entry + 12 * 60.0 - STEP_S
+    assert pulse.calibration_heated == 1 and pulse.state == "heat"

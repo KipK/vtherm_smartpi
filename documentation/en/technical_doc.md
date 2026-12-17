@@ -507,7 +507,9 @@ heating step does not count (`MeasurePulse._uncount`): not in `count` nor in the
 (`PULSE_MAX_COUNT`, `learning.start.pulses_done`), and `_last_end_s` is not set, so no gap follows it (the rule of a
 calibration pulse ended before its heating step). Besides an interruption of the rest, a pulse of the learning
 stage whose rest ends (time limit) with the room at least `PULSE_HEAT_OVER_C` on the other side of the setpoint ends
-at once, with no heating (`end_reason` `room over the setpoint`). The saved state keeps the count without the pulse in
+at once, with no heating (`end_reason` `room over the setpoint`); the rest of a calibration pulse goes on instead while
+the room is that far past the setpoint. The room `PULSE_HEAT_OVER_C` past the setpoint ends a full-power step also
+while the heat is unavailable. The saved state keeps the count without the pulse in
 its rest. The readings of
 the events the pulses cause give the kept values. Until the learning publishes
 its own model they stand for it: `pre_model_gains` gives the gains from the kept
@@ -660,19 +662,47 @@ most `LOG_MAX = 256`, and the start of the observation; it is fed once per
 calculation (`LearningStart.begin`), a gap of more than `LOG_GAP_S = 1 h` between two
 calculations counts as a change, and it is saved as `setpoint_log` (a state saved
 without it starts a new log). `LearningStart._start_allowed` gives
-`MeasurePulse.update(start_allowed=...)` its boolean: the pulses of an automatic
-calibration need the window with the two-day history (`model_reading.position`
-valid and astral importable; without it they never start); the pulses of every
-calibration also wait while `cut_expected(wall, cuts, lag_s)` (pure) is true: for
-$d = 1, 2$ a period of `CutLog` overlaps $[t - 24d\,\mathrm{h},\ t - 24d\,\mathrm{h} + D]$.
+`MeasurePulse.update(start_allowed=...)` its boolean from `start_obstacle(wall,
+position, setpoints, cuts, lag_s, quiet)` (pure), the one decision of the calibration
+pulses and of the request of an automatic calibration (`_auto_calibrate`): it returns
+the first failing condition in plain words, None when the pulse may start. With `quiet`
+(an automatic calibration) it first checks the window with the two-day history
+(`quiet_obstacle`: `quiet night` (`REASON_NIGHT`) without a valid
+`model_reading.position` (astral importable; without it the pulses never start),
+without observation or when it is not dark over $D$; `steady setpoint`
+(`REASON_STEADY`); `setpoint history` (`REASON_HISTORY`)); then, for every calibration,
+`heating cut expected` (`REASON_CUT`) while `cut_expected(wall, cuts, lag_s)` (pure) is
+true: for $d = 1, 2$ and the hours $[t - 24d\,\mathrm{h},\ t - 24d\,\mathrm{h} + D]$,
+each period of `CutLog` is clipped to them (a period still open ends at $t$), and the day
+holds the pulse when its longest clipped period exceeds
+`CUT_LONGEST_MAX_S = CALIBRATION_HEAT_MIN_S / 4` (30 min: a cut at the start of the
+heating step leaves three quarters of the shortest step) or the clipped total exceeds
+`CUT_SHARE_MAX = 0.25` of $D$. Brief recurring cuts (a lockout of a few minutes
+several times an hour) stay under both limits. Of a day whose hours begin before
+`CutLog.since`, only the part after `since` counts: a cut over the limits there holds the
+pulse back, the hours before `since` are no history.
 `CutLog` holds the wall-time periods `[start, end]` (`end` null while it lasts) when
-the heating unavailable entity was on, over `LOG_KEEP_S`, at most `LOG_MAX`; it is fed
-once per calculation by `LearningBlock.read` (also while off or during a guard cut)
-and saved as `heating_cut_log`; without the entity it stays empty. The first
+the heating unavailable entity was on, over `LOG_KEEP_S`, at most `CUT_LOG_MAX = 1024`
+(72 h of a cut every five minutes fit), the wall time of its last observation (`seen`)
+and the start of its coverage (`since`). It is fed once per calculation by
+`LearningBlock.read` when the entity is configured (also while off or during a guard cut). A period still open
+when two observations are more than `LOG_GAP_S` apart (Home Assistant stopped) ends at
+`seen`. `since` is the first observation; it moves to `wall - LOG_KEEP_S` when the log is
+trimmed and past the periods dropped by the size bound, so that hours the log no longer
+holds are never read as hours without cuts. It is saved as `heating_cut_log` (`cuts`,
+`seen`, `since`, also with no cut once observed; a state saved without `since` counts as covered); without the entity
+it stays empty and nothing is saved. The first
 `PULSE_MAX_COUNT` pulses of the learning stage have no rule, nor has the pulse asked
 for by the user; the later ones wait for the quiet window when the position is
-known, never for an expected cut (a burner that cuts every few minutes would hold
-them back for good; a cut inside a pulse leaves it one event). Nothing else of the pulse logic changes.
+known, never for an expected cut (a cut inside a pulse leaves it one event). Nothing else of the pulse logic changes.
+
+`LearningStart.waiting_reason` (not saved, published as `calibration.waiting_reason`,
+`null` without a calibration in progress) is set at each calculation by `_wait_reason`:
+`null` while a calibration pulse runs, then `learning blocked` while the learning is
+blocked, else the obstacle `_start_allowed` found (the values of `start_obstacle`
+above), else `pulse start conditions` (the start rules of the pulse itself: demand
+window, previous command, gap after the previous pulse). It is carried by
+`take_report` to the end report and cleared there.
 
 `LearningStart._auto_calibrate` (rules in `auto_calibration.py`) runs at each
 calculation in HEAT or COOL. `AutoCalibration.observe` records, per mode, the wall
@@ -697,14 +727,17 @@ nor `unconfirmed`, then `in progress`, `attempts used`, `home position unknown`,
 `waiting: quiet night (response not confirmed)` for an unconfirmed mode,
 `waiting: 3 days after the update` or `waiting: quiet night` for a carried one.
 When the calibration is due and nothing but the quiet window (or an expected cut) holds it back,
-`AutoCalibration.note_wait` adds the time since the previous such calculation (at most
-`NOTICE_GAP_S = 1 h`) to `waited`; any other hold resets the count of that wait. After
-`AUTO_CALIBRATION_NOTICE_S = 3 days` the notice `no quiet night` is given once, and at once
-`home position unknown` when the calibration is due without a position (`note_no_position`);
-`noticed` keeps the notice given. Both are saved in `auto_calibration` (`waited`, `noticed`) and dropped
+`AutoCalibration.note_wait(wall, mode, waiting, obstacle)` adds the time since the previous such calculation (at most
+`NOTICE_GAP_S = 1 h`) to `waited`; any other hold resets the count of that wait. It keeps in `refused` the
+last obstacle of a dark window other than `quiet night`. After
+`AUTO_CALIBRATION_NOTICE_S = 3 days` the notice `heating cut expected` (`NOTICE_HEATING_CUT`) is given once when the
+last dark window was refused for the cut (a request of the user waits for it as well: the notice says so and does not advise
+one), else `no quiet night`; a wait gives one of the two. `home position unknown` is given at once when the
+calibration is due without a position (`note_no_position`);
+`noticed` keeps the notice given. All are saved in `auto_calibration` (`waited`, `noticed`, `refused`) and dropped
 when an automatic calibration starts or the mode is confirmed. `LearningStart.take_notice` gives it once to
 `calibration_report.schedule_report`, which shows it in the calibration notification of the thermostat
-(`async_notify_waiting`, texts `issues.calibration_notice_no_night` and `calibration_notice_no_position`),
+(`async_notify_waiting`, texts `issues.calibration_notice_no_night`, `calibration_notice_heating_cut` and `calibration_notice_no_position`),
 with no bus event.
 
 Each calibration records the interruptions of its pulses (`MeasurePulse.interrupted`
@@ -714,7 +747,7 @@ stopped`, `mode change`, `learning paused`, `disturbance`,
 `automatic` flag. `Calibration.finish` leaves a report (`take_report`, once; a
 learning reset leaves none): `result`, `automatic`, `mode`, `interruptions`, `pulses`,
 `response_confirmed`, `responses`, `heating_rate`; `LearningStart.take_report` adds
-`outcomes` (the outcome of each event of the calibration in the response model, plain
+`waiting_reason`, `outcomes` (the outcome of each event of the calibration in the response model, plain
 words), `retry` (the response is not confirmed, the home position is known and the mode
 has automatic attempts left) and `duration_s` (the pulse window, for the advice). The
 handler calls `calibration_report.schedule_report` after its calculation; a task fires
@@ -725,9 +758,11 @@ translations), dismisses it when the response is confirmed (interrupted pulses o
 not) and creates or replaces it when the response is not confirmed and the user can act:
 the calibration was requested, or it was automatic and `retry` is false (attempts used,
 or home position unknown). Its text gives the result, the pulses, the responses measured
-and the cause (fewer than two, or not agreeing; omitted for a cancelled calibration), the
+and the cause (fewer than two, or not agreeing; a heating cut expected when `waiting_reason`
+was `heating cut expected` and no pulse ran; omitted for a cancelled calibration), the
 heating-rate reading (omitted for a cancelled one), the interruptions, what it means for
-the regulation and the action (nothing when `retry`, else a request later); the advice on
+the regulation and the action (nothing when `retry`, a request that waits for the same reason
+after a heating cut, else a request later); the advice on
 the setpoint is added only when a `setpoint change` interrupted a pulse. Every exception
 is caught and logged.
 
@@ -1354,10 +1389,15 @@ averaged over it; a window in which the heat was unavailable most of the time is
 skipped, `skip: heating unavailable for most of the window`) and of the records of the
 measurement events (the switch cycles noted are forgotten at each change of the
 entity). The dead-time estimator sees no power while the entity is on. No pulse of the
-direct start or of a calibration is interrupted or postponed by it: a pulse whose
+direct start or of a calibration is interrupted by it, and only an expected long or dominant cut postpones the pulses of a calibration (above): a pulse whose
 full-power step begins while the heat is unavailable starts its dead-time measurement
-when the heat comes back, and one pulse gives one event even when a heat cut falls
-inside its full-power step. The room history and the room model, which record the
+when the heat comes back; a pulse whose detection armed on the start of its full-power
+step and was stopped by a heat cut goes on as a pulse whose detection was stopped (outcome
+`aborted`; `MeasurePulse._advance_heat`, `_armed_on_start`, `_stopped_by_cut`) until the rise
+is seen or one of its limits, even when the heat is back before the estimator can start
+again (`min_off_time_seconds`), in the pulses of the learning stage and of a calibration
+alike, while a detection whose pre-start trend is rejected still ends it (`not armed`);
+one pulse gives one event even when a heat cut falls inside its full-power step. The room history and the room model, which record the
 command and not the delivered power, exclude its ticks (reason `heating unavailable`).
 The entity holds the integral (above).
 

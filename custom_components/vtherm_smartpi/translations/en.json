@@ -244,6 +244,10 @@
       "title": "The {responses} heating responses measured do not agree with each other.",
       "description": "The {responses} heating responses measured do not agree with each other."
     },
+    "calibration_cause_heating_cut": {
+      "title": "No pulse could start: a heating cut was expected during the hours a pulse needs, as on the previous days.",
+      "description": "No pulse could start: a heating cut was expected during the hours a pulse needs, as on the previous days."
+    },
     "calibration_heating_rate_agree": {
       "title": "The heating rate readings agree.",
       "description": "The heating rate readings agree."
@@ -276,6 +280,10 @@
       "title": "You can request a calibration again later.",
       "description": "You can request a calibration again later."
     },
+    "calibration_action_heating_cut": {
+      "title": "A calibration you request also waits while a heating cut is expected in the hours after the request, and starts at other hours.",
+      "description": "A calibration you request also waits while a heating cut is expected in the hours after the request, and starts at other hours."
+    },
     "calibration_advice_setpoint": {
       "title": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night.",
       "description": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night."
@@ -283,6 +291,10 @@
     "calibration_notice_no_night": {
       "title": "No quiet night for the automatic calibration",
       "description": "SmartPI has found no quiet night for the automatic calibration of {name} in {days} days: a pulse needs a night of about {duration} with the setpoint unchanged. You can request a calibration yourself (service force_smartpi_calibration) at a moment when no sun reaches the room and the setpoint stays unchanged for about {duration}, by day too."
+    },
+    "calibration_notice_heating_cut": {
+      "title": "Heating cut expected for the automatic calibration",
+      "description": "SmartPI cannot start the automatic calibration of {name}: for {days} days a heating cut was expected during the hours a pulse needs (about {duration}), as on the previous days. It starts by itself on a night when no heating cut is expected at those hours. A calibration you request also waits while a heating cut is expected in the hours after the request, and starts at other hours."
     },
     "calibration_notice_no_position": {
       "title": "Home position unknown for the automatic calibration",

@@ -140,21 +140,21 @@ calibration
   (three pulses without that), `time limit` (48 h), `cancelled`, `readings agree` (earlier version).
   `response_confirmed`, `responses_read`, `heating_rate_reading` (`agree`, `disagree`, `not read`): what it measured.
 - `last_request`: `started`, `refused: learning stage`, `refused: learning paused`, `refused: thermostat off`,
-  `ignored: in progress` (also for a request while a measurement pulse runs or is awaited), `started: automatic one taken over`
-  (a request during an automatic calibration), `started: measurement pulse` (a request during the learning stage of the
-  direct start: one measurement pulse of the learning, not a calibration; the bootstrap start, or a direct start whose
-  readings already kept values and whose response model is published, is `refused: learning stage`).
-- `heating_rate_decision` (when two heating-rate readings agree):
-  `kept: close to the reading` (within 30 %);
-  `corrected: no learned value yet` (the reading stands until the learning publishes its own);
-  `moving: confirmed by the learning` (3 recent own measures confirm it, the learning moves to the new level);
-  `kept: not confirmed by the learning` (the reading is only published).
-  `corrected` lists what was corrected: `heating rate`, `loss coefficient`.
+  `ignored: in progress` (also during a measurement pulse), `started: automatic one taken over`,
+  `started: measurement pulse` (direct start, learning stage: one learning pulse, not a calibration; the bootstrap
+  start, or kept values with a published response model, is `refused: learning stage`).
+- `heating_rate_decision` (two heating-rate readings agree): `kept: close to the reading`,
+  `corrected: no learned value yet` (the reading stands until the learning has its own),
+  `moving: confirmed by the learning` (3 recent own measures confirm it; the learning moves to it),
+  `kept: not confirmed by the learning` (only published). `corrected` lists `heating rate`, `loss coefficient`.
 - `interruptions`: list of {reason, at}, reason `setpoint change`, `thermostat stopped`, `mode change`, `learning
   paused`. `automatic`: started by SmartPI.
 - `automatic_status`: `not needed` (response model confirmed, or learning stage), `waiting: 3 days after the update`,
   `waiting: quiet night`, `waiting: quiet night (response not confirmed)`, `in progress`, `attempts used` (three),
   `home position unknown`.
+- `waiting_reason` (null if none waits): `learning blocked`, `quiet night`, `steady setpoint`,
+  `setpoint history`, `heating cut expected` (long cut at the same hours of a previous day, not brief burner lockouts),
+  `pulse start conditions`.
 
 model
 - `response_confidence`: `measured` (two events agree within 20 %), `provisional` (one event or values carried over),
@@ -291,10 +291,12 @@ get_history and explain_command for what happened over time. Never present a cha
  boost (step of 0.3 degC or more).
 
 17. Calibration never starts or ends early.
- Read: calibration (state, pulses_done, result, last_request, interruptions, automatic_status), learning.enabled,
+ Read: calibration (state, pulses_done, result, last_request, interruptions, automatic_status, waiting_reason), learning.enabled,
  control.phase, temperature.error, power.command_percent.
  Causes: last_request gives the refusal (learning stage with the bootstrap start, learning paused, thermostat off); an automatic one waits for
- automatic_status; a pulse waits while the room is not between 0.2 degC over and 0.3 degC under the setpoint or the command
+ automatic_status; waiting_reason names what holds one in progress (a heating cut expected: over 30 min at once, or over
+ a quarter of the hours, at the same hours of a previous day; the heating unavailable entity should be on only while no heat
+ reaches the emitter); a pulse waits while the room is not between 0.2 degC over and 0.3 degC under the setpoint or the command
  is 80 % or more; `time limit` after 48 hours; `cancelled` on a mode change, learning reset or pause; a stop ends the
  pulse and the calibration continues. learning.stage `degraded` is unrelated.
 """
@@ -346,7 +348,7 @@ _FINDINGS = (
     ("heating_unavailable", "info",
      "The heating unavailable entity is on: the learning goes on with no power delivered meanwhile, the integral is held.",
      "Normal while the emitter cannot produce (boiler off, hot-water priority, defrost); measurement and calibration "
-     "pulses go on and wait for the heat."),
+     "pulses go on and wait for the heat. Set it on only while no heat reaches the emitter."),
     ("learning_paused", "warning",
      "Every learning is paused (disturbance entity, or the set_smartpi_learning service).",
      "Read learning.block_reason; ask the user whether the entity is on on purpose or the learning was paused by hand."),

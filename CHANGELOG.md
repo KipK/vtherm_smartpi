@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Calibration
+
+- A calibration, requested or automatic, is no longer held back by brief recurring heating cuts such as the lockout of a boiler burner of a few minutes several times an hour. The pulses of a calibration wait for an expected heating cut only when, in the same hours of one of the two previous days, the heating unavailable entity was on for one period of more than 30 minutes or for more than a quarter of those hours. Before, any cut in those hours held them: a requested calibration waited until its 48 hour limit with no pulse and an automatic one was never requested.
+- The record of the heating cuts keeps what two days of short cycles need (up to 1024 periods), closes a cut left open by a stop of Home Assistant at its last observation, keeps how far it covers across a restart even with no cut, and counts the observed hours of a previous day it covers only in part.
+- A pulse whose dead-time wait is stopped by a heating cut during its full-power step goes on to the rise of the temperature or to its limits, in the learning stage as in a calibration. Before, a short cut right after the start of the step could end it as not armed and still count it.
+- The rest of a calibration pulse goes on while the room is 0.3 °C or more past the setpoint, instead of starting a heating step that the next calculation stops; that limit also ends a full-power step while the heat is unavailable.
+- When the automatic calibration cannot start because a heating cut is expected during the hours a pulse needs, the calibration notification of the thermostat says so, and that a calibration the user requests also waits while a heating cut is expected in the hours after the request. A calibration that ran out of time without any pulse for that reason says it in its end notification; a cancelled calibration does not.
+
+### Diagnostics
+
+- `live.calibration.waiting_reason` (additive) gives the reason a calibration in progress waits: `quiet night`, `steady setpoint`, `setpoint history`, `heating cut expected`, `learning blocked` or `pulse start conditions`; `null` otherwise. The Markdown cards show it.
+
+### Documentation
+
+- The heating unavailable entity is to be on only while no heat reaches the emitter: a boiler lockout during which the pump keeps circulating hot water should not be mapped as unavailable for that part, since the heat still delivered would be counted as none and bias the learning.
+
 ## [1.1.3]
 
 ### VTherm dashboard

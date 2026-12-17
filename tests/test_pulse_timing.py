@@ -10,7 +10,8 @@ import pytest
 
 from custom_components.vtherm_smartpi.algo import SmartPI
 from custom_components.vtherm_smartpi.hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT, VThermHvacMode_OFF
-from custom_components.vtherm_smartpi.smartpi import calibration_report
+from custom_components.vtherm_smartpi.smartpi import auto_calibration, calibration_report
+from custom_components.vtherm_smartpi.smartpi import pulse_timing as pt
 from custom_components.vtherm_smartpi.smartpi.auto_calibration import (
     AUTO_CALIBRATION_ATTEMPTS,
     AUTO_CALIBRATION_NOTICE_S,
@@ -32,6 +33,7 @@ from custom_components.vtherm_smartpi.smartpi.measure_event import MODE_HEAT, SO
 from custom_components.vtherm_smartpi.smartpi.measure_pulse import MeasurePulse
 from custom_components.vtherm_smartpi.smartpi.pulse_timing import (
     DAY_S,
+    CUT_LOG_MAX,
     LOG_MAX,
     QUIET_STABLE_S,
     CutLog,
@@ -43,7 +45,17 @@ from custom_components.vtherm_smartpi.smartpi.pulse_timing import (
 )
 from custom_components.vtherm_smartpi.smartpi.quiet_periods.solar import validate_position
 
-from .test_smartpi_calibration import TARGET, _calibration, _Clock, _learned, _Room, _start_pulse, clock  # noqa: F401
+from .test_smartpi_calibration import (  # noqa: F401
+    TARGET,
+    _calibration,
+    _Clock,
+    _cut_room,
+    _learned,
+    _remember_cuts,
+    _Room,
+    _start_pulse,
+    clock,
+)
 
 POSITION = validate_position(48.85, 2.35)
 H = 3600.0
@@ -130,7 +142,7 @@ def test_the_log_keeps_72_hours_within_a_bounded_size_and_counts_a_long_gap_as_a
     log.note(0.0, 20.0, VThermHvacMode_HEAT)
     for k in range(1, 400):
         log.note(float(k) * 60.0, 20.0 + (k % 2), VThermHvacMode_HEAT)
-    assert len(log.changes) == LOG_MAX
+    assert len(log.changes) == LOG_MAX == 256
     log.note(100 * H, 20.0, VThermHvacMode_HEAT)          # the setpoint 399 % 2 = 1: back to 20 after a long gap
     assert log.changes == [100 * H] and log.since == 0.0
     log.note(100 * H + 5 * H, 20.0, VThermHvacMode_HEAT)  # a gap with no change of value: still a change
@@ -485,10 +497,10 @@ def test_the_cut_log_records_each_period_once_keeps_72_hours_and_a_bounded_size(
     assert log.cuts == [[NIGHT + 60.0, NIGHT + H]]
     log.note(NIGHT + 4 * DAY_S, False)
     assert log.cuts == []
-    for i in range(LOG_MAX + 5):
+    for i in range(CUT_LOG_MAX + 5):
         log.note(NIGHT + i * 120.0, True)
         log.note(NIGHT + i * 120.0 + 60.0, False)
-    assert len(log.cuts) == LOG_MAX and log.cuts[-1][0] == NIGHT + (LOG_MAX + 4) * 120.0
+    assert len(log.cuts) == CUT_LOG_MAX and log.cuts[-1][0] == NIGHT + (CUT_LOG_MAX + 4) * 120.0
 
 
 def test_the_cut_log_survives_save_and_load_and_tolerates_a_missing_or_damaged_state():
@@ -509,11 +521,11 @@ def test_a_cut_is_expected_when_the_heating_was_unavailable_in_the_same_hours_of
     window = pulse_window_s(None)
     log = CutLog()
     assert cut_expected(NIGHT, log) is False
-    log.cuts = [[NIGHT - DAY_S + window - 60.0, NIGHT - DAY_S + window + H]]       # yesterday, before the window ends
+    log.cuts = [[NIGHT - DAY_S + window - 2 * H, NIGHT - DAY_S + window + H]]      # yesterday, 2 h of it in the window
     assert cut_expected(NIGHT, log) is True
-    log.cuts = [[NIGHT - 2 * DAY_S - 2 * H, NIGHT - 2 * DAY_S + 60.0]]             # two days ago, at the start
+    log.cuts = [[NIGHT - 2 * DAY_S - 2 * H, NIGHT - 2 * DAY_S + 2 * H]]            # two days ago, 2 h of it in the window
     assert cut_expected(NIGHT, log) is True
-    log.cuts = [[NIGHT - DAY_S + window + 60.0, NIGHT - DAY_S + window + H]]       # after the window
+    log.cuts = [[NIGHT - DAY_S + window + 60.0, NIGHT - DAY_S + window + 3 * H]]   # after the window
     assert cut_expected(NIGHT, log) is False
     assert cut_expected(NIGHT, log, lag_s=H) is True                              # six lags: a longer window
     log.cuts = [[NIGHT - 3 * DAY_S, NIGHT - 3 * DAY_S + window]]                   # three days ago
@@ -524,7 +536,8 @@ def test_the_pulses_of_every_calibration_wait_while_a_cut_is_expected(clock):
     algo = _learned()
     room = _Room(algo, clock)
     room.run(240)
-    algo._start.cuts.cuts = [[clock.wall - DAY_S + H, clock.wall - DAY_S + 2 * H]]
+    algo._start.cuts.cuts = [[clock.wall - DAY_S + H, clock.wall - DAY_S + 3 * H]]
+    algo._start.cuts.since = clock.wall - 3 * DAY_S              # the log covers the days looked at
     assert algo.force_calibration() is True
     assert room.run(30, until=lambda: algo._start.pulse.for_calibration) is False
     algo._start.cuts.cuts = []
@@ -554,6 +567,334 @@ def test_the_heating_unavailable_entity_feeds_the_cut_log_and_it_is_saved(clock)
     assert len(algo._start.cuts.cuts) == 1 and algo._start.cuts.cuts[0][1] is not None
     restored = _learned(saved_state=algo.save_state())
     assert restored._start.cuts.cuts == algo._start.cuts.cuts
+
+
+# -- the forecast of a heating cut: what makes a window refused ---------------------------------------------------------
+def _log_of(*cuts: tuple[float, float | None]) -> CutLog:
+    log = CutLog()
+    log.cuts = [list(c) for c in cuts]
+    return log
+
+
+def _in_day(d: int, *spans: tuple[float, float | None]) -> list[tuple[float, float | None]]:
+    """Cuts given as seconds after the start of the hours looked at of the day ``d`` before ``NIGHT``."""
+    return [(NIGHT - d * DAY_S + a, None if b is None else NIGHT - d * DAY_S + b) for a, b in spans]
+
+
+def _pattern(d: int, offset: float, period: float, length: float, window: float) -> list[tuple[float, float | None]]:
+    """Cuts of ``length`` every ``period``, the first ``offset`` after the start of the hours looked at of day ``d``."""
+    spans, start = [], offset
+    while start + length <= window:
+        spans.append((start, start + length))
+        start += period
+    return _in_day(d, *spans)
+
+
+def test_an_empty_log_and_a_log_without_cut_in_the_hours_looked_at_expect_no_cut():
+    window = pulse_window_s(None)
+    assert cut_expected(NIGHT, CutLog()) is False
+    assert cut_expected(NIGHT, _log_of(*_in_day(1, (window + 600.0, window + 3 * H)))) is False   # after the window
+    assert cut_expected(NIGHT, _log_of(*_in_day(1, (-3 * H, -600.0)))) is False                  # before the window
+
+
+def test_a_cut_of_two_hours_in_the_hours_looked_at_is_expected_on_either_day():
+    assert cut_expected(NIGHT, _log_of(*_in_day(1, (1800.0, 1800.0 + 2 * H)))) is True
+    assert cut_expected(NIGHT, _log_of(*_in_day(2, (1800.0, 1800.0 + 2 * H)))) is True
+
+
+def test_the_longest_cut_and_the_share_allowed_follow_the_shortest_heating_step():
+    from custom_components.vtherm_smartpi.smartpi.calibration import CALIBRATION_HEAT_MIN_S
+
+    assert pt.CUT_LONGEST_MAX_S == CALIBRATION_HEAT_MIN_S / 4.0 == 1800.0 and pt.CUT_SHARE_MAX == 0.25
+
+
+def test_brief_recurring_cuts_do_not_expect_a_cut():
+    window = pulse_window_s(None)
+    for length, period in ((120.0, 1200.0), (600.0, 3000.0)):         # 2 min every 20 min, 10 min every 50 min
+        spans = _pattern(1, 600.0, period, length, window) + _pattern(2, 600.0, period, length, window)
+        total = sum(b - a for a, b in _pattern(1, 600.0, period, length, window))
+        assert length < pt.CUT_LONGEST_MAX_S and total <= pt.CUT_SHARE_MAX * window
+        assert cut_expected(NIGHT, _log_of(*spans)) is False, (length, period)
+
+
+def test_cuts_that_make_up_most_of_the_hours_looked_at_expect_a_cut_whatever_their_length():
+    window = pulse_window_s(None)
+    spans = _pattern(1, 0.0, 1800.0, 1260.0, window)                    # 21 min every 30 min: 70 %
+    assert 1260.0 < pt.CUT_LONGEST_MAX_S and sum(b - a for a, b in spans) > pt.CUT_SHARE_MAX * window
+    assert cut_expected(NIGHT, _log_of(*spans)) is True
+    assert cut_expected(NIGHT, _log_of(*_pattern(2, 0.0, 1800.0, 1260.0, window))) is True
+
+
+def test_a_single_cut_is_expected_just_above_the_longest_cut_allowed_and_not_just_below():
+    lag = H                                          # six hours looked at: the share stays low for either length
+    assert pulse_window_s(lag) == 6 * H
+    for d in (1, 2):
+        below = _log_of(*_in_day(d, (900.0, 900.0 + pt.CUT_LONGEST_MAX_S - 60.0)))
+        above = _log_of(*_in_day(d, (900.0, 900.0 + pt.CUT_LONGEST_MAX_S + 60.0)))
+        assert cut_expected(NIGHT, below, lag) is False and cut_expected(NIGHT, above, lag) is True
+
+
+def test_a_cut_is_counted_only_for_the_part_inside_the_hours_looked_at():
+    lag = H
+    window = pulse_window_s(lag)
+    short = 20 * 60.0
+    assert short < pt.CUT_LONGEST_MAX_S
+    for d in (1, 2):
+        before = _log_of(*_in_day(d, (-4 * H, short)))                       # begins long before, 20 min inside
+        after = _log_of(*_in_day(d, (window - short, window + 5 * H)))       # 20 min inside, ends long after
+        assert cut_expected(NIGHT, before, lag) is False and cut_expected(NIGHT, after, lag) is False
+    inside_long = _log_of(*_in_day(1, (-600.0, pt.CUT_LONGEST_MAX_S + 1800.0)))
+    assert cut_expected(NIGHT, inside_long, lag) is True                      # 1 h 30 min of it inside
+
+
+def test_a_cut_still_open_lasts_up_to_now_and_is_clipped_to_the_hours_looked_at():
+    window = pulse_window_s(None)
+    assert cut_expected(NIGHT, _log_of(*_in_day(1, (600.0, None)))) is True            # open since the previous day
+    assert cut_expected(NIGHT, _log_of(*_in_day(2, (-H, None)))) is True
+    assert cut_expected(NIGHT, _log_of((NIGHT - 600.0, None))) is False               # open since ten minutes: not yet
+    assert cut_expected(NIGHT, _log_of((NIGHT - 3 * H, None))) is False
+    assert cut_expected(NIGHT, _log_of(*_in_day(1, (window - 1200.0, None)))) is False   # 20 min inside the window
+
+
+def test_the_log_closes_a_cut_left_open_by_a_gap_in_the_observation_at_the_last_sight():
+    log = CutLog()
+    log.note(NIGHT, False)
+    log.note(NIGHT + 60.0, True)
+    log.note(NIGHT + 120.0, True)
+    assert log.seen == NIGHT + 120.0 and log.cuts == [[NIGHT + 60.0, None]]
+    log.note(NIGHT + 180.0, True)                    # no gap: the cut goes on
+    after = NIGHT + 180.0 + pt.LOG_GAP_S + 1.0
+    log.note(after, False)                           # Home Assistant was away: the cut ended when it was last seen
+    assert log.cuts == [[NIGHT + 60.0, NIGHT + 180.0]] and log.seen == after
+    other = CutLog()
+    other.note(NIGHT, True)
+    other.note(NIGHT + 60.0, True)
+    other.note(NIGHT + 60.0 + pt.LOG_GAP_S + 1.0, True)    # and the heating is unavailable again: a new cut
+    assert other.cuts == [[NIGHT, NIGHT + 60.0], [NIGHT + 60.0 + pt.LOG_GAP_S + 1.0, None]]
+    last = CutLog()
+    last.note(NIGHT, True)
+    last.note(NIGHT + pt.LOG_GAP_S - 1.0, False)      # a short silence does not change the usual closing
+    assert last.cuts == [[NIGHT, NIGHT + pt.LOG_GAP_S - 1.0]]
+
+
+def test_the_log_saves_what_it_last_saw_and_how_far_it_covers_and_loads_an_older_state():
+    assert CutLog().seen is None and CutLog().since is None
+    log = CutLog()
+    log.note(NIGHT, False)
+    assert log.seen == NIGHT
+    log.note(NIGHT + 600.0, True)
+    log.note(NIGHT + 900.0, False)
+    log.note(NIGHT + 2 * H, True)
+    log.since = NIGHT - H                            # how far the log covers
+    restored = CutLog()
+    restored.load(log.save())
+    assert restored.cuts == [[NIGHT + 600.0, NIGHT + 900.0], [NIGHT + 2 * H, None]]
+    assert restored.seen == NIGHT + 2 * H and restored.since == NIGHT - H
+    old = CutLog()
+    old.load({"cuts": [[NIGHT, NIGHT + H], [NIGHT + 2 * H, None]]})          # a state saved without them
+    assert old.cuts == [[NIGHT, NIGHT + H], [NIGHT + 2 * H, None]] and old.seen is None and old.since is None
+    old.note(NIGHT + 10 * H, False)                                          # no gap check without ``seen``: as before
+    assert old.cuts[-1] == [NIGHT + 2 * H, NIGHT + 10 * H]
+    for damaged in ({"cuts": [], "seen": "x", "since": "y"}, {"seen": [1], "since": {}}):
+        restored.load(damaged)
+        assert restored.cuts == [] and restored.seen is None and restored.since is None
+
+
+def test_the_log_keeps_the_cuts_of_72_hours_of_five_minute_cycles_and_knows_where_its_coverage_begins():
+    log = CutLog()
+    first = NIGHT
+    last = first + 80 * H                              # the hours before the last 72 are dropped
+    wall = first
+    while wall <= last:
+        log.note(wall, int((wall - first) // 60.0) % 5 == 0)       # one minute of lockout every five minutes
+        wall += 60.0
+    assert len(log.cuts) >= 72 * 12 - 1 and log.cuts[0][0] <= last - 2 * DAY_S
+    assert log.since is not None and log.since > first
+    assert cut_expected(last, log) is False            # 20 % of every hour looked at: nothing to wait for
+
+
+def test_a_log_that_cannot_cover_a_day_counts_no_history_for_it():
+    long_cut = [(600.0, 600.0 + 2 * H)]
+    for covered_days in (2.5, 1.5, 0.5):
+        two_days_ago = _log_of(*_in_day(2, *long_cut))
+        two_days_ago.since = NIGHT - covered_days * DAY_S
+        assert cut_expected(NIGHT, two_days_ago) is (covered_days >= 2.0), covered_days
+        yesterday = _log_of(*_in_day(1, *long_cut))
+        yesterday.since = NIGHT - covered_days * DAY_S
+        assert cut_expected(NIGHT, yesterday) is (covered_days >= 1.0), covered_days
+
+
+def test_a_long_cut_observed_in_the_covered_part_of_a_day_counts_even_when_the_day_begins_before_the_coverage():
+    log = CutLog()
+    log.note(NIGHT - DAY_S - 2 * H, False)                   # observed from two hours before yesterday's hours
+    restored = CutLog()
+    restored.load(log.save())                                 # a restart with no cut logged keeps the coverage
+    assert restored.since == NIGHT - DAY_S - 2 * H and restored.seen == NIGHT - DAY_S - 2 * H
+    late = CutLog()
+    late.load({"cuts": [], "seen": NIGHT - DAY_S + 600.0, "since": NIGHT - DAY_S + 600.0})   # coverage from 00:10
+    for wall in range(int(NIGHT - DAY_S + 1800.0), int(NIGHT - DAY_S + 1800.0 + 2 * H), 60):
+        late.note(float(wall), True)
+    late.note(NIGHT - DAY_S + 1800.0 + 2 * H, False)          # two hours of cut, wholly observed
+    assert cut_expected(NIGHT, late) is True
+    short = _log_of(*_in_day(1, (0.0, 2 * H)))                # the same cut, mostly before the coverage
+    short.since = NIGHT - DAY_S + 2 * H - 600.0
+    assert cut_expected(NIGHT, short) is False                 # ten observed minutes only
+
+
+# -- the pulses of a calibration under brief recurring cuts, the notice and the reason of a wait -------------------------
+def test_the_automatic_calibration_asks_for_its_pulse_at_night_with_brief_recurring_cuts(clock):
+    algo, room, cut = _cut_room(clock)                  # 2 minutes of lockout every 20 minutes
+    clock.wall = NIGHT - 5 * H
+    room.run(240)
+    _prime(algo, clock, NIGHT)
+    _remember_cuts(algo, clock, cut)
+    assert algo._start.calibration.in_progress is False
+    assert room.run(60, until=lambda: algo._start.calibration.in_progress) is True
+    assert algo._start.calibration.automatic is True and algo._start.auto.attempts == {"heat": 1}
+    assert room.run(60, until=lambda: algo._start.pulse.for_calibration) is True
+
+
+def test_a_request_takes_over_an_automatic_calibration_and_its_pulse_starts_by_day_with_brief_cuts(clock):
+    algo, room, cut = _cut_room(clock)
+    clock.wall = NOON - 5 * H
+    room.run(240)
+    _prime(algo, clock, NOON, since_days=3, seen_days=None)
+    _remember_cuts(algo, clock, cut)
+    algo._start.calibration.begin(automatic=True)
+    assert room.run(30, until=lambda: algo._start.pulse.for_calibration) is False     # daytime: it waits for the night
+    assert _calibration(algo)["waiting_reason"] == "quiet night"
+    assert algo.force_calibration() is True and _calibration(algo)["automatic"] is False
+    assert room.run(30, until=lambda: algo._start.pulse.for_calibration) is True
+
+
+def test_the_published_reason_of_an_automatic_wait_names_the_first_condition_that_fails(clock):
+    algo, room, _cut = _cut_room(clock, period_s=0.0)
+    clock.wall = NOON - 5 * H
+    room.run(240)
+
+    def reason(wall: float, since_days: float = 3.0, changes: tuple[float, ...] = (), long_cut: bool = True):
+        _prime(algo, clock, wall, since_days=since_days, seen_days=None)
+        start = algo._start
+        start.setpoints.changes = list(changes)
+        start.cuts.cuts = [[wall - DAY_S + 600.0, wall - DAY_S + 600.0 + 2 * H]] if long_cut else []
+        start.cuts.since = wall - 3 * DAY_S
+        start.calibration.begin(automatic=True)
+        room.tick()
+        assert start.calibration.in_progress and not start.pulse.active
+        return _calibration(algo)["waiting_reason"]
+
+    assert reason(NOON) == "quiet night"                                                   # light, and a cut expected
+    assert reason(NIGHT, changes=(NIGHT - 0.5 * H,)) == "steady setpoint"
+    assert reason(NIGHT, since_days=1.5) == "setpoint history"
+    assert reason(NIGHT, changes=(NIGHT - DAY_S + H,)) == "setpoint history"
+    assert reason(NIGHT) == "heating cut expected"
+    algo._start.calibration.finish(RESULT_CANCELLED)
+    room.tick()
+    assert _calibration(algo)["waiting_reason"] is None
+
+
+def test_a_wait_refused_only_by_an_expected_cut_gives_the_cut_notice_not_the_night_one(clock):
+    algo = _learned()
+    start = algo._start
+
+    def look(wall: float) -> None:
+        _prime(algo, clock, wall)
+        start.cuts.cuts = [[wall - DAY_S + 600.0, wall - DAY_S + 600.0 + 2 * H]]
+        start.cuts.since = wall - 3 * DAY_S
+        assert _auto(algo) is False
+
+    assert auto_calibration.NOTICE_HEATING_CUT not in (NOTICE_NO_NIGHT, NOTICE_NO_POSITION)
+    start.auto.waited = {"heat": AUTO_CALIBRATION_NOTICE_S - 600.0}
+    look(NIGHT)
+    assert start.take_notice() is None                 # the notice is due 10 minutes later
+    look(NIGHT + 1200.0)
+    notice = start.take_notice()
+    assert notice["notice"] == auto_calibration.NOTICE_HEATING_CUT and notice["mode"] == "heat"
+    assert start.take_notice() is None                 # taken once
+    look(NIGHT + 1800.0)
+    assert start.take_notice() is None                 # and given once per wait
+
+
+def test_the_kind_of_notice_follows_the_last_dark_window_refused_not_the_hour_of_the_threshold(clock):
+    algo = _learned()
+    start = algo._start
+    start.auto.waited = {"heat": AUTO_CALIBRATION_NOTICE_S - 1200.0}
+
+    def look(wall: float) -> None:
+        _prime(algo, clock, wall)
+        start.cuts.cuts = [[wall - DAY_S + 600.0, wall - DAY_S + 600.0 + 2 * H]]
+        start.cuts.since = wall - 3 * DAY_S
+        assert _auto(algo) is False
+
+    look(NIGHT)                                        # a dark window refused by the cut
+    assert start.take_notice() is None
+    look(NOON + DAY_S)                                 # then by day: the night fails first, the threshold is crossed
+    look(NOON + DAY_S + 1800.0)
+    notice = start.take_notice()
+    assert notice["notice"] == auto_calibration.NOTICE_HEATING_CUT and notice["mode"] == "heat"
+
+
+def test_the_last_refusal_of_a_dark_window_is_saved_and_dropped_with_the_wait():
+    auto = auto_calibration.AutoCalibration()
+    auto.note_wait(0.0, "heat", True, pt.REASON_NIGHT)
+    assert auto.refused == {}                          # the night itself says nothing of a dark window
+    auto.note_wait(60.0, "heat", True, pt.REASON_STEADY)
+    auto.note_wait(120.0, "heat", True, pt.REASON_CUT)
+    auto.note_wait(180.0, "heat", True, pt.REASON_NIGHT)
+    assert auto.refused == {"heat": pt.REASON_CUT}
+    saved = auto.save()
+    loaded = auto_calibration.AutoCalibration()
+    loaded.load(saved)
+    assert loaded.refused == {"heat": pt.REASON_CUT}
+    older = {key: value for key, value in saved.items() if key != "refused"}
+    loaded.load(older)
+    assert loaded.refused == {}
+    auto.started(300.0, "heat")
+    assert auto.refused == {}
+
+
+def test_a_wait_for_the_night_keeps_its_notice_when_a_cut_is_expected_too(clock):
+    algo = _learned()
+    start = algo._start
+    start.auto.waited = {"heat": AUTO_CALIBRATION_NOTICE_S - 600.0}
+    for wall in (NOON, NOON + 1200.0):                  # light: the night is the first thing that fails
+        _prime(algo, clock, wall)
+        start.cuts.cuts = [[wall - DAY_S + 600.0, wall - DAY_S + 600.0 + 2 * H]]
+        start.cuts.since = wall - 3 * DAY_S
+        assert _auto(algo) is False
+    assert start.take_notice()["notice"] == NOTICE_NO_NIGHT
+
+
+def test_the_notice_of_a_cut_does_not_advise_a_manual_request():
+    notice = {"mode": "heat", "notice": auto_calibration.NOTICE_HEATING_CUT, "waited_days": 3, "duration_s": 3 * H}
+    text = calibration_report.compose_notice({}, "Room", notice)
+    night = calibration_report.compose_notice({}, "Room", dict(notice, notice=NOTICE_NO_NIGHT))
+    assert text != night and "force_smartpi_calibration" in night and "force_smartpi_calibration" not in text
+    assert "Room" in text and ("cut" in text.lower() or "unavailable" in text.lower())
+
+
+def test_the_end_report_of_a_calibration_that_never_pulsed_names_the_cut_and_does_not_advise_a_new_request():
+    ended = dict(_report(RESULT_TIME_LIMIT, responses=0), pulses=0)
+    plain = calibration_report.compose({}, "Room", ended)
+    assert "request a calibration again" in plain
+    cut = calibration_report.compose({}, "Room", dict(ended, waiting_reason="heating cut expected"))
+    assert "request a calibration again" not in cut and "cut" in cut.lower()
+
+
+def test_the_end_report_of_a_cancelled_calibration_does_not_blame_an_expected_cut():
+    cancelled = dict(_report(RESULT_CANCELLED, ("learning paused",)), pulses=0, waiting_reason="heating cut expected")
+    text = calibration_report.compose({}, "Room", cancelled)
+    plain = calibration_report.compose({}, "Room", dict(cancelled, waiting_reason=None))
+    assert text == plain and "heating cut was expected" not in text
+
+
+def test_the_texts_about_a_cut_say_that_a_requested_calibration_also_waits_while_a_cut_is_expected_after_the_request():
+    notice = {"mode": "heat", "notice": auto_calibration.NOTICE_HEATING_CUT, "waited_days": 3, "duration_s": 3 * H}
+    ended = dict(_report(RESULT_TIME_LIMIT, responses=0), pulses=0, waiting_reason="heating cut expected")
+    for text in (calibration_report.compose_notice({}, "Room", notice), calibration_report.compose({}, "Room", ended)):
+        assert "same reason" not in text
+        assert "also waits while a heating cut is expected in the hours after the request" in text
+        assert "starts at other hours" in text
 
 
 # -- the interruptions and the report ---------------------------------------------------------------------------------

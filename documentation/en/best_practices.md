@@ -42,7 +42,7 @@ If in doubt, keep the bootstrap.
 - **Keep a regular schedule.** Each setpoint increase after a period without heating (in the morning, for example) is an opportunity for a measurement that refines the model.
 - **Report what SmartPI cannot see:**
   - the **disturbance entity**, set to "on" during an unusual heat gain or loss (guests, fireplace, strong sun, auxiliary heater);
-  - the **unavailable heating entity**, set to "on" when the radiator cannot heat (boiler switched off, hot water priority, defrost, load shedding);
+  - the **unavailable heating entity**, set to "on" only while no heat reaches the radiator (boiler switched off, hot water priority, defrost, load shedding); a boiler lockout while the pump keeps circulating hot water is not such a case for that part, since the heat still delivered would be counted as none;
   - to pause the learning by hand (works, unusual absence), turn the **disturbance entity** on as well: an `input_boolean` works. The `set_smartpi_learning` service is deprecated and will be removed.
 
   See [Pausing the learning](vtherm_smartpi.md#pausing-the-learning).

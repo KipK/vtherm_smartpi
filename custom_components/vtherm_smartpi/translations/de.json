@@ -244,6 +244,10 @@
       "title": "Die {responses} gemessenen Heizantworten stimmen nicht miteinander überein.",
       "description": "Die {responses} gemessenen Heizantworten stimmen nicht miteinander überein."
     },
+    "calibration_cause_heating_cut": {
+      "title": "Es konnte kein Impuls starten: In den Stunden, die ein Impuls braucht, wurde eine Heizungsunterbrechung erwartet, wie an den Vortagen.",
+      "description": "Es konnte kein Impuls starten: In den Stunden, die ein Impuls braucht, wurde eine Heizungsunterbrechung erwartet, wie an den Vortagen."
+    },
     "calibration_heating_rate_agree": {
       "title": "Die Messwerte der Heizrate stimmen überein.",
       "description": "Die Messwerte der Heizrate stimmen überein."
@@ -276,6 +280,10 @@
       "title": "Sie können später erneut eine Kalibrierung anfordern.",
       "description": "Sie können später erneut eine Kalibrierung anfordern."
     },
+    "calibration_action_heating_cut": {
+      "title": "Eine von Ihnen angeforderte Kalibrierung wartet ebenfalls, solange in den Stunden nach der Anforderung eine Heizungsunterbrechung erwartet wird, und startet zu anderen Stunden.",
+      "description": "Eine von Ihnen angeforderte Kalibrierung wartet ebenfalls, solange in den Stunden nach der Anforderung eine Heizungsunterbrechung erwartet wird, und startet zu anderen Stunden."
+    },
     "calibration_advice_setpoint": {
       "title": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts.",
       "description": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts."
@@ -283,6 +291,10 @@
     "calibration_notice_no_night": {
       "title": "Keine ruhige Nacht für die automatische Kalibrierung",
       "description": "SmartPI hat in {days} Tagen keine ruhige Nacht für die automatische Kalibrierung von {name} gefunden: Ein Impuls braucht eine Nacht von etwa {duration} mit unverändertem Sollwert. Sie können selbst eine Kalibrierung anfordern (Dienst force_smartpi_calibration), zu einem Zeitpunkt, an dem keine Sonne den Raum erreicht und der Sollwert etwa {duration} unverändert bleibt, auch tagsüber."
+    },
+    "calibration_notice_heating_cut": {
+      "title": "Heizungsunterbrechung erwartet für die automatische Kalibrierung",
+      "description": "SmartPI kann die automatische Kalibrierung von {name} nicht starten: Seit {days} Tagen wurde in den Stunden, die ein Impuls braucht (etwa {duration}), eine Heizungsunterbrechung erwartet, wie an den Vortagen. Sie startet von selbst in einer Nacht, in der zu diesen Stunden keine Heizungsunterbrechung erwartet wird. Eine von Ihnen angeforderte Kalibrierung wartet ebenfalls, solange in den Stunden nach der Anforderung eine Heizungsunterbrechung erwartet wird, und startet zu anderen Stunden."
     },
     "calibration_notice_no_position": {
       "title": "Standort des Zuhauses für die automatische Kalibrierung unbekannt",

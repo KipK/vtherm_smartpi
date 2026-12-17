@@ -42,7 +42,7 @@ En cas de doute, gardez l'amorçage.
 - **Gardez un programme régulier.** Chaque remontée de consigne après une période sans chauffe (le matin, par exemple) est une occasion de mesure qui affine le modèle.
 - **Signalez ce que SmartPI ne peut pas voir :**
   - l'**entité de perturbation**, à « on » pendant un apport ou une perte de chaleur inhabituel (invités, cheminée, fort soleil, chauffage d'appoint) ;
-  - l'**entité de chauffage indisponible**, à « on » quand le radiateur ne peut pas chauffer (chaudière arrêtée, priorité eau chaude, dégivrage, délestage) ;
+  - l'**entité de chauffage indisponible**, à « on » seulement tant qu'aucune chaleur n'atteint le radiateur (chaudière arrêtée, priorité eau chaude, dégivrage, délestage) ; un verrouillage de la chaudière pendant lequel la pompe continue de faire circuler l'eau chaude n'en est pas un pour cette partie, la chaleur encore délivrée étant comptée comme nulle ;
   - pour suspendre l'apprentissage à la main (travaux, absence inhabituelle), passez aussi l'**entité de perturbation** à « on » : un `input_boolean` convient. Le service `set_smartpi_learning` est obsolète et sera supprimé.
 
   Voir [Suspendre l'apprentissage](vtherm_smartpi.md#suspendre-lapprentissage).

@@ -28,8 +28,9 @@ from homeassistant.components import persistent_notification
 from homeassistant.helpers import translation
 
 from ..const import DOMAIN, EventType
-from .auto_calibration import NOTICE_NO_POSITION
+from .auto_calibration import NOTICE_HEATING_CUT, NOTICE_NO_POSITION
 from .calibration import HEATING_RATE_AGREE, HEATING_RATE_DISAGREE, RESULT_CANCELLED
+from .pulse_timing import REASON_CUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,10 +58,15 @@ _TEXTS = {   # translation key -> English text used when the translation is miss
                            "setpoint changes.",
     "calibration_action_retry": "SmartPI will try again by itself on a quiet night: there is nothing to do.",
     "calibration_action_request": "You can request a calibration again later.",
+    "calibration_cause_heating_cut": "No pulse could start: a heating cut was expected during the hours a pulse "
+                                     "needs, as on the previous days.",
+    "calibration_action_heating_cut": "A calibration you request also waits while a heating cut is expected in the "
+                                      "hours after the request, and starts at other hours.",
     "calibration_advice_setpoint": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably "
                                    "at night.",
 }
-_NOTICE_KEYS = {NOTICE_NO_POSITION: "calibration_notice_no_position"}
+_NOTICE_KEYS = {NOTICE_NO_POSITION: "calibration_notice_no_position",
+                NOTICE_HEATING_CUT: "calibration_notice_heating_cut"}
 _NOTICE_KEY_NO_NIGHT = "calibration_notice_no_night"
 _NOTICE_TEXTS = {   # translation key -> English message used when the translation is missing
     "calibration_notice_no_night": "SmartPI has found no quiet night for the automatic calibration of {name} in "
@@ -68,6 +74,11 @@ _NOTICE_TEXTS = {   # translation key -> English message used when the translati
                                    "unchanged. You can request a calibration yourself (service "
                                    "force_smartpi_calibration) at a moment when no sun reaches the room and the "
                                    "setpoint stays unchanged for about {duration}, by day too.",
+    "calibration_notice_heating_cut": "SmartPI cannot start the automatic calibration of {name}: for {days} days a "
+                                      "heating cut was expected during the hours a pulse needs (about {duration}), as "
+                                      "on the previous days. It starts by itself on a night when no heating cut is "
+                                      "expected at those hours. A calibration you request also waits while a heating "
+                                      "cut is expected in the hours after the request, and starts at other hours.",
     "calibration_notice_no_position": "The home position is not set in Home Assistant: SmartPI cannot choose a night "
                                       "for the automatic calibration of {name}. Set the home location in Home "
                                       "Assistant, or request a calibration yourself (service "
@@ -106,7 +117,11 @@ def compose(words: dict[str, str], name: str, report: dict[str, Any]) -> str:
     pulses, responses = report.get("pulses", 0), report.get("responses", 0)
     duration = f"{round(report['duration_s'] / 3600.0)} h"
     details = []
-    if report["result"] != RESULT_CANCELLED:
+    # the cut explains a calibration that ran out of time without a pulse, not one the user or SmartPI cancelled
+    cut = report.get("waiting_reason") == REASON_CUT and not pulses and report["result"] != RESULT_CANCELLED
+    if cut:
+        details.append(_sentence(words, "calibration_cause_heating_cut"))
+    elif report["result"] != RESULT_CANCELLED:
         cause = "calibration_cause_too_few" if responses < 2 else "calibration_cause_disagree"
         details.append(_sentence(words, cause, responses=responses, pulses=pulses))
         rate = report.get("heating_rate")
@@ -119,7 +134,8 @@ def compose(words: dict[str, str], name: str, report: dict[str, Any]) -> str:
         details.append("\n".join([_sentence(words, "calibration_interruptions"), *lines]))
     else:
         details.append(_sentence(words, "calibration_no_interruption"))
-    action = [_sentence(words, "calibration_action_retry" if report.get("retry") else "calibration_action_request")]
+    action = [_sentence(words, "calibration_action_retry" if report.get("retry") else
+                        "calibration_action_heating_cut" if cut else "calibration_action_request")]
     if any(i["reason"] == "setpoint change" for i in interruptions):
         action.append(_sentence(words, "calibration_advice_setpoint", duration=duration))
     return words.get(f"{_PREFIX}.calibration_report.description", _MESSAGE).format(

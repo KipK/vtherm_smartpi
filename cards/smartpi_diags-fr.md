@@ -116,6 +116,7 @@
 {% set calibration_decision_a = calibration.get('heating_rate_decision') %}
 {% set calibration_interruptions = calibration.get('interruptions') or [] %}
 {% set calibration_auto_status = calibration.get('automatic_status') %}
+{% set calibration_waiting = calibration.get('waiting_reason') %}
 
 {% set regime_icon = {
   'excited_stable': '🟢',
@@ -423,6 +424,7 @@
 | Lancée automatiquement | {% if calibration.get('automatic') %}oui{% else %}non{% endif %} |
 | Impulsions interrompues | {% if calibration_interruptions %}{% for i in calibration_interruptions %}{{ i.reason }} ({{ i.at }}){% if not loop.last %}, {% endif %}{% endfor %}{% else %}—{% endif %} |
 | Calibration automatique | {% if calibration_auto_status %}`{{ calibration_auto_status }}`{% else %}—{% endif %} |
+| Raison d'attente de la calibration | {% if calibration_waiting %}`{{ calibration_waiting }}`{% else %}—{% endif %} |
 
 {% if has_analysis %}
 ---

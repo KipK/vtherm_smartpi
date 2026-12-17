@@ -244,6 +244,10 @@
       "title": "Les {responses} réponses au chauffage mesurées ne concordent pas entre elles.",
       "description": "Les {responses} réponses au chauffage mesurées ne concordent pas entre elles."
     },
+    "calibration_cause_heating_cut": {
+      "title": "Aucune impulsion n'a pu démarrer : une coupure du chauffage était attendue pendant les heures dont une impulsion a besoin, comme les jours précédents.",
+      "description": "Aucune impulsion n'a pu démarrer : une coupure du chauffage était attendue pendant les heures dont une impulsion a besoin, comme les jours précédents."
+    },
     "calibration_heating_rate_agree": {
       "title": "Les lectures de la vitesse de chauffe concordent.",
       "description": "Les lectures de la vitesse de chauffe concordent."
@@ -276,6 +280,10 @@
       "title": "Vous pouvez redemander une calibration plus tard.",
       "description": "Vous pouvez redemander une calibration plus tard."
     },
+    "calibration_action_heating_cut": {
+      "title": "Une calibration que vous demandez attend aussi tant qu'une coupure du chauffage est attendue dans les heures qui suivent la demande, et démarre à d'autres heures.",
+      "description": "Une calibration que vous demandez attend aussi tant qu'une coupure du chauffage est attendue dans les heures qui suivent la demande, et démarre à d'autres heures."
+    },
     "calibration_advice_setpoint": {
       "title": "Une impulsion dure environ {duration} : gardez la consigne inchangée pendant ce temps, de préférence la nuit.",
       "description": "Une impulsion dure environ {duration} : gardez la consigne inchangée pendant ce temps, de préférence la nuit."
@@ -283,6 +291,10 @@
     "calibration_notice_no_night": {
       "title": "Aucune nuit calme pour la calibration automatique",
       "description": "SmartPI n'a trouvé aucune nuit calme pour la calibration automatique de {name} en {days} jours : une impulsion demande une nuit d'environ {duration} avec la consigne inchangée. Vous pouvez demander vous-même une calibration (service force_smartpi_calibration) à un moment où le soleil n'atteint pas la pièce et où la consigne reste inchangée pendant environ {duration}, de jour aussi."
+    },
+    "calibration_notice_heating_cut": {
+      "title": "Coupure du chauffage attendue pour la calibration automatique",
+      "description": "SmartPI ne peut pas démarrer la calibration automatique de {name} : depuis {days} jours, une coupure du chauffage était attendue pendant les heures dont une impulsion a besoin (environ {duration}), comme les jours précédents. Elle démarre d'elle-même une nuit où aucune coupure du chauffage n'est attendue à ces heures. Une calibration que vous demandez attend aussi tant qu'une coupure du chauffage est attendue dans les heures qui suivent la demande, et démarre à d'autres heures."
     },
     "calibration_notice_no_position": {
       "title": "Position du domicile inconnue pour la calibration automatique",

@@ -11,8 +11,8 @@ start and a measurement event (a step and the peak that follows the stop). A pul
    ``PULSE_HEAT_EXTEND_MAX_S``, the room is back within ``PULSE_HEAT_BACK_C`` of the demand side of the setpoint (so
    that the stop starts high and lasts long enough to show its peak; past that time the step ends on the rise alone),
    or for ``PULSE_HEAT_MAX_S`` at most, or as soon as the room is ``PULSE_HEAT_OVER_C`` on the other side of the setpoint
-   (over it in HEAT, under it in COOL); in the last two cases the pulse gives no measure of the dead time after a
-   start, and the stop step still runs;
+   (over it in HEAT, under it in COOL, also while the heat is unavailable); in the last two cases the pulse gives no
+   measure of the dead time after a start, and the stop step still runs;
 3. stop until the measurement event of the pulse (smartpi/measure_event.py) is closed: its cut has been seen and its
    peak search has ended, or for ``PULSE_STOP_MAX_S`` at most; the PI takes over earlier when the room is
    ``PULSE_TAKEOVER_C`` on the demand side of the setpoint and one step of the sensor lower than at the start of
@@ -37,13 +37,16 @@ count of its mode (``PULSE_MAX_COUNT``, the published ``pulses_done``) nor for t
 It is a pulse interrupted in its rest by a restart, a stop of the thermostat, a change of the setpoint or of mode, the end
 of the learning stage or the cancellation of its calibration (not resumed), and a pulse of the learning stage whose rest
 ends with the room ``PULSE_HEAT_OVER_C`` or more on the other side of the setpoint: it ends at once, with no heating
-(the room is already past the setpoint, a start would only be stopped at the next calculation). A pulse interrupted in
+(the room is already past the setpoint, a start would only be stopped at the next calculation); the rest of a
+calibration pulse goes on instead while the room is that far past the setpoint. A pulse interrupted in
 its heating or stop step counts (when its calibration ends, a pulse in its rest ends at once and a pulse in its heating
 step goes to its stop step). A calibration pulse cut short by a stop or a block of the learning is given back to its
 calibration (smartpi/calibration.py). A pulse whose heating step cannot
 be followed by the dead-time estimator (it did not arm its detection on that start) ends at once and counts; while the
 emitter delivers nothing (``delivering`` False: the heating-unavailable entity, smartpi/learning_block.py) the start the
-estimator must arm on is the return of the heat.
+estimator must arm on is the return of the heat. A detection armed on the start of the step and stopped by such a cut
+(the heat back too soon for a new start of the estimator) does not end the pulse: its heating step goes on as one whose
+detection was stopped (outcome "aborted"), until the rise is seen or one of its limits.
 The sequence is the same in COOL, mirrored.
 
 The command, the learning, the measurement events and the dead-time estimator see a pulse as an on/off command:
@@ -269,11 +272,15 @@ class MeasurePulse:
                 reason = "room under the setpoint"
             elif now - cur["rest_start_s"] >= PULSE_REST_MAX_S:
                 reason = "time limit"
-            if reason is not None:
-                if own is None and demand <= -PULSE_HEAT_OVER_C + 1e-9:
+            if reason is not None and demand <= -PULSE_HEAT_OVER_C + 1e-9:
+                if own is None:
                     # the room is already past the setpoint: no start, and the pulse does not count
                     self._finish(now, "room over the setpoint")
                     return
+                # a calibration pulse rests on until the room is back under that limit: a start now would only be
+                # stopped at the next calculation
+                reason = None
+            if reason is not None:
                 self._enter_heat(now, reason, temp, delivering)
             return
         if self._state == STATE_HEAT:
@@ -326,6 +333,9 @@ class MeasurePulse:
         cur = self._cur
         if cur["armed"] is None:
             if not delivering:
+                if cur["_heat_call"] is not None and self._armed_on_start(cur, dt_est, cooling):
+                    # the estimator armed on the start of this step and a heating cut stops its wait
+                    cur["_cut_wait"] = True
                 cur["_heat_call"] = None
             elif cur["_heat_call"] is None:
                 cur["_heat_call"], cur["_arm_s"] = self._calls, now
@@ -333,10 +343,13 @@ class MeasurePulse:
             # The estimator saw the start at the calculation that began the step (or that saw the heat back): it is
             # armed when its detection of the active response was started at that very instant.
             if cur["armed"] is None:
-                start = getattr(dt_est, "cool_start_time" if cooling else "heat_start_time", None)
-                cur["armed"] = start is not None and abs(float(start) - cur["_arm_s"]) < 1e-6
+                cur["armed"] = self._armed_on_start(cur, dt_est, cooling)
                 cur["armed_s"] = now
                 cur["outcome"] = getattr(dt_est, "last_outcome", {}).get("cool" if cooling else "heat")
+                if not cur["armed"] and cur.get("_cut_wait") and self._stopped_by_cut(cur, dt_est):
+                    # the detection armed on this step was stopped by a heating cut and the heat came back too soon
+                    # for a new start of the estimator: the step goes on as one whose detection was stopped
+                    cur["armed"] = True
                 if not cur["armed"]:
                     # no detection can follow this start: no blind heating, the PI takes over
                     self._finish(now, "not armed")
@@ -357,12 +370,26 @@ class MeasurePulse:
                     ):
                         self._enter_stop(now, "rise seen", temp)
                         return
-            if demand <= -PULSE_HEAT_OVER_C + 1e-9:
-                self._enter_stop(now, "room over the setpoint", temp)
-                return
+        # the room past the setpoint ends the step whether the estimator follows it or not (also while the heat is
+        # unavailable)
+        if demand <= -PULSE_HEAT_OVER_C + 1e-9:
+            self._enter_stop(now, "room over the setpoint", temp)
+            return
         own = cur["_limits"]
         if now - cur["heat_start_s"] >= (PULSE_HEAT_MAX_S if own is None else own.heat_max_s):
             self._enter_stop(now, "time limit", temp)
+
+    @staticmethod
+    def _armed_on_start(cur: dict[str, Any], dt_est: Any, cooling: bool) -> bool:
+        """The estimator started its detection of the active response at the start the step arms on."""
+        start = getattr(dt_est, "cool_start_time" if cooling else "heat_start_time", None)
+        return start is not None and abs(float(start) - cur["_arm_s"]) < 1e-6
+
+    @staticmethod
+    def _stopped_by_cut(cur: dict[str, Any], dt_est: Any) -> bool:
+        """The estimator reports its detection aborted by a stop of the power since the step began."""
+        stop = getattr(dt_est, "last_stop_time", None)
+        return cur["outcome"] == "aborted" and stop is not None and float(stop) >= cur["heat_start_s"] - 1e-6
 
     def stop_heating(self, now: float, reason: str, temp: float | None) -> None:
         """End the heating step of the pulse in progress now: its stop step runs and ends by its own rules."""

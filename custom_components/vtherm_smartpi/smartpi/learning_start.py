@@ -73,7 +73,10 @@ from .event_reading import EventReader, ModelReader
 from .feedforward import compute_ff_gain
 from .measure_event import MODE_COOL, SOURCE_BOOTSTRAP, SOURCE_CALIBRATION, SOURCE_PULSE, SOURCE_REGULATION, MeasureRecord
 from .measure_pulse import PULSE_MAX_COUNT, PULSE_RESTART_WAIT_S, STATE_HEAT, STATE_REST, MeasurePulse
-from .pulse_timing import CutLog, SetpointLog, cut_expected, pulse_window_s, quiet_window
+from .pulse_timing import (
+    REASON_LEARNING_BLOCKED, REASON_PULSE_RULES, CutLog, SetpointLog, pulse_window_s, quiet_window,
+    start_obstacle,
+)
 from .response_model import SOURCE_START_READINGS, ResponseModel, seed_from_saved
 from .timestamp_utils import monotonic_to_wall_ts
 
@@ -136,6 +139,8 @@ class LearningStart:
         self._integral_zeroed = False    # the integral term was set to zero for this blank start
         self.recovering = False          # after a calibration pulse, until the room reaches the setpoint
         self._calibration_pulse_seen = False
+        self._start_obstacle: str | None = None   # what held the pulse of the calibration back at this calculation
+        self.waiting_reason: str | None = None    # why the calibration waits, as last evaluated (not saved)
         self._restart_pending = False    # a saved state was loaded: the first calculation anchors the restart wait
         self._restart_s: float | None = None   # time of the first calculation after the load of a saved state
         if owner is not None:
@@ -318,7 +323,9 @@ class LearningStart:
         if cal.in_progress:
             self._follow_calibration(now, hvac_mode, learning_stage, temp)
         calibrating = cal.in_progress
-        if (self.direct or calibrating) and not self._blocked():
+        blocked = self._blocked()
+        self._start_obstacle = None
+        if (self.direct or calibrating) and not blocked:
             overdue = self.stage_overdue(hvac_mode)   # the stage wants no more pulses
             heated = self.pulse.calibration_heated
             self.pulse.update(
@@ -335,7 +342,7 @@ class LearningStart:
                 calibration=calibrating,
                 start_allowed=(calibrating or not self._restart_waiting(now))
                 and self._start_allowed(hvac_mode, learning_stage, calibrating),
-                calibration_pulses_left=cal.pulses < PULSE_MAX_COUNT and not (calibrating and self._calibration_confirmed()),
+                calibration_pulses_left=self._calibration_pulses_left(calibrating),
                 event_stage=owner.learn_win.events.phase_stage(str(hvac_mode)),
                 limits=pulse_limits(
                     owner.learn_win.model(hvac_mode), hvac_mode, owner.anticipation_horizon(hvac_mode).seconds,
@@ -347,6 +354,8 @@ class LearningStart:
                 cal.pulses += 1   # a calibration pulse counts once it heats
             if calibrating and self._calibration_pulse_seen and not self.pulse.for_calibration:
                 self._follow_calibration(now, hvac_mode, learning_stage, temp)   # its pulse ended: it may end now
+        if cal.in_progress:
+            self.waiting_reason = self._wait_reason(blocked, self._calibration_pulses_left(True))
         self._follow_recovery(target, temp, hvac_mode)
         owner.est.calibrating = cal.in_progress
         self.reading.step(now, owner.learn_win.events.phase_start)
@@ -384,10 +393,27 @@ class LearningStart:
             if self.pulse.forced or self.pulse.count_for(hvac_mode) < PULSE_MAX_COUNT:
                 return True
             return position is None or quiet_window(wall, position, self.setpoints, lag)
-        if cut_expected(wall, self.cuts, lag):
-            return False
-        return not self.calibration.automatic or quiet_window(
-            wall, self.model_reading.position, self.setpoints, lag, require_history=True)
+        self._start_obstacle = start_obstacle(
+            wall, self.model_reading.position, self.setpoints, self.cuts, lag, quiet=self.calibration.automatic)
+        return self._start_obstacle is None
+
+    def _calibration_pulses_left(self, calibrating: bool) -> bool:
+        """True when a calibration pulse may still start: the pulses are not at their maximum and, in a calibration, its
+        response is not confirmed."""
+        return self.calibration.pulses < PULSE_MAX_COUNT and not (calibrating and self._calibration_confirmed())
+
+    def _wait_reason(self, blocked: bool, pulses_left: bool = True) -> str | None:
+        """Why the calibration in progress waits at this calculation, in plain words: None while its pulse runs or when
+        no pulse is left to start (it only waits for its readings), else the learning block, the condition
+        ``_start_allowed`` found failing (smartpi/pulse_timing.py ``start_obstacle``), or the start rules of the pulse
+        itself."""
+        if self.pulse.active and self.pulse.for_calibration:
+            return None
+        if blocked:
+            return REASON_LEARNING_BLOCKED
+        if not pulses_left:
+            return None
+        return self._start_obstacle or REASON_PULSE_RULES
 
     def _seed_from_readings(self, hvac_mode: object) -> None:
         """A stage over its limit with values kept and no response model: the model of the mode starts on the emitter
@@ -423,17 +449,16 @@ class LearningStart:
         if held:
             self.auto.note_wait(wall, mode, False)
             return
-        lag = self._lag_s(hvac_mode)
-        if quiet_window(wall, position, self.setpoints, lag, require_history=True) and not cut_expected(
-                wall, self.cuts, lag) and self.request_calibration(self.phase, True, automatic=True):
+        obstacle = start_obstacle(wall, position, self.setpoints, self.cuts, self._lag_s(hvac_mode))
+        if obstacle is None and self.request_calibration(self.phase, True, automatic=True):
             self.auto.started(wall, mode)
         else:
-            self.auto.note_wait(wall, mode, True)
+            self.auto.note_wait(wall, mode, True, obstacle)
 
     def take_notice(self) -> dict[str, Any] | None:
         """The notice that the automatic calibration cannot start, once (smartpi/calibration_report.py sends it): the
-        mode, the kind (``NOTICE_NO_NIGHT`` or ``NOTICE_NO_POSITION``), the days waited and ``duration_s``, the time a
-        pulse keeps the setpoint busy."""
+        mode, the kind (``NOTICE_NO_NIGHT``, ``NOTICE_HEATING_CUT`` or ``NOTICE_NO_POSITION``), the days waited and
+        ``duration_s``, the time a pulse keeps the setpoint busy."""
         notice = self.auto.take_notice()
         if notice is None:
             return None
@@ -457,6 +482,8 @@ class LearningStart:
         if report is not None:
             mode = report["mode"] or self._owner.est.model_hvac_mode
             report["duration_s"] = pulse_window_s(self._lag_s(mode))
+            report["waiting_reason"] = self.waiting_reason
+            self.waiting_reason = None
             report["outcomes"] = self.model.calibration_outcomes
             report["retry"] = (not report["response_confirmed"] and self.model_reading.position is not None
                                and self.auto.retry_left(None if mode is None else str(mode)))
@@ -488,6 +515,8 @@ class LearningStart:
         """Cancel a calibration in progress (learning reset or learning blocked); a reset gives no end report."""
         if self.calibration.in_progress:
             self.calibration.finish(RESULT_CANCELLED, report)
+        if not report:
+            self.waiting_reason = None   # no end report takes it
 
     def block(self, now: float, reason: str, cancel: bool) -> None:
         """The learning becomes blocked (smartpi/learning_block.py; ``reason`` in plain words): the pulse in progress ends
@@ -513,6 +542,7 @@ class LearningStart:
         if reason != REQUEST_STARTED:
             _LOGGER.info("%s - Calibration request %s", self._name, reason)
             return reason == REQUEST_TAKEN_OVER
+        self.waiting_reason = None   # the reason of a previous calibration is not this one's
         self.reading.start_calibration(time.monotonic())
         self.model.start_calibration()
         _LOGGER.info("%s - Calibration started%s", self._name, " automatically" if automatic else "")
@@ -677,6 +707,7 @@ class LearningStart:
         public = cal.public(step, self.reading.calibration_reading(cal.mode or self._owner.est.model_hvac_mode))
         public["automatic_status"] = self.auto.status(
             time.time(), cal.in_progress and cal.automatic, self.model_reading.position is not None)
+        public["waiting_reason"] = self.waiting_reason if cal.in_progress else None
         return public
 
     # -- persistence -------------------------------------------------------------------------------------------

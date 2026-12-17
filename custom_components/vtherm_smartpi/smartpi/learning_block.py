@@ -179,7 +179,8 @@ class LearningBlock:
         self.heating_unavailable = entity_on(self._hass, self._heating_unavailable_entity)
         self.water_missing = self._owner.water.missing
         self.water_waiting = self._owner.water.waiting
-        self._owner._start.cuts.note(time.time(), self.heating_unavailable)   # when calibration pulses may start
+        if self._heating_unavailable_entity is not None:
+            self._owner._start.cuts.note(time.time(), self.heating_unavailable)   # when calibration pulses may start
         self._apply(now)
         if was_unavailable != self.heating_unavailable:
             self._owner._start.forget_cycles()   # the noted cycles hold the power of the other state
