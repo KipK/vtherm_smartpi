@@ -57,6 +57,16 @@ export const CALIBRATION_STEPS: Readonly<Record<string, TranslationKey>> = {
   stop: "calibration.step.stop",
 };
 
+/** Why a calibration in progress waits for its next pulse. */
+export const CALIBRATION_WAIT_REASONS: Readonly<Record<string, TranslationKey>> = {
+  "learning blocked": "calibration.wait.learning_blocked",
+  "quiet night": "calibration.wait.quiet_night",
+  "steady setpoint": "calibration.wait.steady_setpoint",
+  "setpoint history": "calibration.wait.setpoint_history",
+  "heating cut expected": "calibration.wait.heating_cut",
+  "pulse start conditions": "calibration.wait.pulse_rules",
+};
+
 /** How a calibration ended, or that it runs. `readings agree` is the success word of a calibration saved by an earlier version. */
 export const CALIBRATION_RESULTS: Readonly<Record<string, TranslationKey>> = {
   "in progress": "calibration.result.in_progress",

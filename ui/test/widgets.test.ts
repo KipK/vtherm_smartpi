@@ -317,6 +317,17 @@ describe("the status widget", () => {
       expect(indicator?.querySelector("ha-icon")?.getAttribute("icon")).toBe("mdi:tune-vertical");
     });
 
+    it.each([
+      ["heating cut expected", "Automatic calibration: waiting between two pulses (heating cut expected)"],
+      ["quiet night", "Automatic calibration: waiting between two pulses (waiting for a quiet night)"],
+      ["learning blocked", "Automatic calibration: waiting between two pulses (learning blocked)"],
+      ["some new reason", "Automatic calibration: waiting between two pulses (some new reason)"],
+    ])("adds why the calibration waits (%s)", async (reason, text) => {
+      registerThermostat(hass, calibrationLive({ state: "waiting", automatic: true, waiting_reason: reason }));
+      const element = await mount<SmartPiStatusWidget>(STATUS, hass);
+      expect(element.shadowRoot?.querySelector(".calibration")?.textContent?.replace(/\s+/g, " ").trim()).toBe(text);
+    });
+
     it("shows it between two pulses, where the activity does not name the calibration", async () => {
       registerThermostat(hass, calibrationLive({ state: "waiting", automatic: true }));
       const element = await mount<SmartPiStatusWidget>(STATUS, hass);

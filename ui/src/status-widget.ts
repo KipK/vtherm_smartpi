@@ -9,7 +9,7 @@ import { css, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 
 import { SmartPiElement, sharedStyles } from "./base.js";
-import { ACTIVITIES, CALIBRATION_IDLE, CALIBRATION_STEPS, STEP_ICONS, STEP_LABELS, STEP_TRACK, PULSES_STAGE, WAITING, WAIT_PAUSED, lookup, stepLineKey } from "./codes.js";
+import { ACTIVITIES, CALIBRATION_IDLE, CALIBRATION_STEPS, CALIBRATION_WAIT_REASONS, STEP_ICONS, STEP_LABELS, STEP_TRACK, PULSES_STAGE, WAITING, WAIT_PAUSED, lookup, stepLineKey } from "./codes.js";
 import type { TrackStep } from "./codes.js";
 import type { SmartPiDiagnostics } from "./entities.js";
 import { MISSING, formatNumber, formatPercent } from "./format.js";
@@ -222,7 +222,8 @@ export class SmartPiStatusWidget extends SmartPiElement {
 
   /**
    * The calibration, whenever one is under way. The activity names it only during a pulse step, so the state itself is read: between
-   * two pulses nothing else says that a calibration goes on. An unknown step is shown as it is.
+   * two pulses nothing else says that a calibration goes on. While it waits for its next pulse, the reason follows the step. An
+   * unknown step or reason is shown as it is.
    */
   private _renderCalibration(diagnostics: SmartPiDiagnostics): TemplateResult | typeof nothing {
     const state = diagnostics.calibrationState;
@@ -234,8 +235,11 @@ export class SmartPiStatusWidget extends SmartPiElement {
         ? t("calibration.indicator.unknown")
         : t(diagnostics.calibrationAutomatic ? "calibration.indicator.automatic" : "calibration.indicator.requested");
     const stepKey = lookup(CALIBRATION_STEPS, state);
+    const reason = diagnostics.calibrationWaitingReason;
+    const reasonKey = reason === undefined ? undefined : lookup(CALIBRATION_WAIT_REASONS, reason);
+    const because = reason === undefined ? "" : ` (${reasonKey === undefined ? reason : t(reasonKey)})`;
     return html`<div class="calibration">
-      <ha-icon icon="mdi:tune-vertical"></ha-icon><span>${origin}: ${stepKey === undefined ? state : t(stepKey)}</span>
+      <ha-icon icon="mdi:tune-vertical"></ha-icon><span>${origin}: ${stepKey === undefined ? state : t(stepKey)}${because}</span>
     </div>`;
   }
 

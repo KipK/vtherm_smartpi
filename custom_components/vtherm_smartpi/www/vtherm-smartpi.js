@@ -8690,7 +8690,8 @@ function Uc(e) {
 		indoor: J(a?.indoor),
 		setpoint: J(a?.setpoint),
 		calibrationState: Y(o?.state),
-		calibrationAutomatic: typeof o?.automatic == "boolean" ? o.automatic : void 0
+		calibrationAutomatic: typeof o?.automatic == "boolean" ? o.automatic : void 0,
+		calibrationWaitingReason: Y(o?.waiting_reason)
 	};
 }
 var Wc = 60, Gc = "bootstrap";
@@ -8941,6 +8942,12 @@ var al = yc({
 	"calibration.step.rest": "resting before a pulse",
 	"calibration.step.full_power": "full power pulse",
 	"calibration.step.stop": "heating stopped",
+	"calibration.wait.learning_blocked": "learning blocked",
+	"calibration.wait.quiet_night": "waiting for a quiet night",
+	"calibration.wait.steady_setpoint": "setpoint changed less than an hour ago",
+	"calibration.wait.setpoint_history": "setpoint changes at these hours on the previous days",
+	"calibration.wait.heating_cut": "heating cut expected",
+	"calibration.wait.pulse_rules": "start conditions of the pulse not met",
 	"analysis.calibration.title": "Calibration",
 	"analysis.calibration.result": "Last result",
 	"analysis.calibration.confirmed": "Response confirmed (dead time and emitter lag)",
@@ -9128,6 +9135,12 @@ var al = yc({
 		"calibration.step.rest": "repos avant une impulsion",
 		"calibration.step.full_power": "impulsion à pleine puissance",
 		"calibration.step.stop": "chauffage arrêté",
+		"calibration.wait.learning_blocked": "apprentissage bloqué",
+		"calibration.wait.quiet_night": "attente d'une nuit calme",
+		"calibration.wait.steady_setpoint": "consigne changée il y a moins d'une heure",
+		"calibration.wait.setpoint_history": "changements de consigne à ces heures les jours précédents",
+		"calibration.wait.heating_cut": "coupure de chauffage prévue",
+		"calibration.wait.pulse_rules": "conditions de départ de l'impulsion non remplies",
 		"analysis.calibration.title": "Calibration",
 		"analysis.calibration.result": "Dernier résultat",
 		"analysis.calibration.confirmed": "Réponse confirmée (temps mort et retard de l'émetteur)",
@@ -9315,6 +9328,12 @@ var al = yc({
 		"calibration.step.rest": "Ruhe vor einem Impuls",
 		"calibration.step.full_power": "Impuls mit voller Leistung",
 		"calibration.step.stop": "Heizung gestoppt",
+		"calibration.wait.learning_blocked": "Lernen blockiert",
+		"calibration.wait.quiet_night": "Warten auf eine ruhige Nacht",
+		"calibration.wait.steady_setpoint": "Sollwert vor weniger als einer Stunde geändert",
+		"calibration.wait.setpoint_history": "Sollwertänderungen zu diesen Stunden an den Vortagen",
+		"calibration.wait.heating_cut": "Heizungsunterbrechung erwartet",
+		"calibration.wait.pulse_rules": "Startbedingungen des Impulses nicht erfüllt",
 		"analysis.calibration.title": "Kalibrierung",
 		"analysis.calibration.result": "Letztes Ergebnis",
 		"analysis.calibration.confirmed": "Antwort bestätigt (Totzeit und Trägheit des Heizkörpers)",
@@ -9571,17 +9590,24 @@ var al = yc({
 	"full power": "calibration.step.full_power",
 	stop: "calibration.step.stop"
 }, ml = {
+	"learning blocked": "calibration.wait.learning_blocked",
+	"quiet night": "calibration.wait.quiet_night",
+	"steady setpoint": "calibration.wait.steady_setpoint",
+	"setpoint history": "calibration.wait.setpoint_history",
+	"heating cut expected": "calibration.wait.heating_cut",
+	"pulse start conditions": "calibration.wait.pulse_rules"
+}, hl = {
 	"in progress": "calibration.result.in_progress",
 	"response confirmed": "calibration.result.confirmed",
 	"readings agree": "calibration.result.readings_agree",
 	"pulses done": "calibration.result.pulses_done",
 	"time limit": "calibration.result.time_limit",
 	cancelled: "calibration.result.cancelled"
-}, hl = {
+}, gl = {
 	agree: "calibration.rate.agree",
 	disagree: "calibration.rate.disagree",
 	"not read": "calibration.rate.not_read"
-}, gl = {
+}, _l = {
 	"setpoint change": "calibration.interruption.setpoint_change",
 	"thermostat stopped": "calibration.interruption.stopped",
 	"mode change": "calibration.interruption.mode_change",
@@ -9590,7 +9616,7 @@ var al = yc({
 	disturbance: "calibration.interruption.disturbance",
 	"water temperature missing": "calibration.interruption.water_missing",
 	"waiting for water sample": "calibration.interruption.water_waiting"
-}, _l = {
+}, vl = {
 	"not needed": "calibration.auto.not_needed",
 	"waiting: 3 days after the update": "calibration.auto.waiting_update",
 	"waiting: quiet night": "calibration.auto.waiting_night",
@@ -9599,7 +9625,7 @@ var al = yc({
 	"in progress": "calibration.auto.in_progress",
 	"attempts used": "calibration.auto.attempts_used",
 	"home position unknown": "calibration.auto.position_unknown"
-}, vl = {
+}, yl = {
 	paused: {
 		title: "wait.paused.title",
 		hint: "wait.paused.hint",
@@ -9691,7 +9717,7 @@ var al = yc({
 		tone: "info"
 	}
 };
-function yl(e, t) {
+function bl(e, t) {
 	switch (e) {
 		case "discovery": return t === "measurement pulses" ? "stepline.discovery_pulses" : "stepline.discovery_bootstrap";
 		case "learning": return "stepline.learning";
@@ -9700,16 +9726,16 @@ function yl(e, t) {
 		default: return;
 	}
 }
-function bl(e, t) {
+function xl(e, t) {
 	return t !== void 0 && Object.hasOwn(e, t) ? e[t] : void 0;
 }
 // src/analysis-page.ts
-var xl = "vtherm-smartpi-history", Sl = {
+var Sl = "vtherm-smartpi-history", Cl = {
 	discovery: "step.discovery",
 	learning: "step.learning",
 	ready: "step.ready",
 	"to confirm": "step.to_confirm"
-}, Cl = 90, wl = class extends cl {
+}, wl = 90, Tl = class extends cl {
 	static {
 		this.styles = [sl, o`
       h1 {
@@ -9842,7 +9868,7 @@ var xl = "vtherm-smartpi-history", Sl = {
       <p class="note">${Z("analysis.model.note")}</p>`;
 	}
 	_renderLearning(e) {
-		let t = this.diagnostics?.step, n = t === void 0 ? void 0 : bl(Sl, t), r = e.blockReason === void 0 ? void 0 : bl(vl, e.blockReason), i = e.blockReason === void 0 ? Z("analysis.learning.active") : r === void 0 ? e.blockReason : Z(r.title);
+		let t = this.diagnostics?.step, n = t === void 0 ? void 0 : xl(Cl, t), r = e.blockReason === void 0 ? void 0 : xl(yl, e.blockReason), i = e.blockReason === void 0 ? Z("analysis.learning.active") : r === void 0 ? e.blockReason : Z(r.title);
 		return E`<h3>${Z("analysis.learning.title")}</h3>
       <dl>
         ${this._item("analysis.learning.state", E`${i}`)}
@@ -9857,20 +9883,20 @@ var xl = "vtherm-smartpi-history", Sl = {
 		let n = e.calibration;
 		return E`<h3>${Z("analysis.calibration.title")}</h3>
       <dl>
-        ${this._item("analysis.calibration.result", this.value(this._known(ml, n.result)))}
+        ${this._item("analysis.calibration.result", this.value(this._known(hl, n.result)))}
         ${this._item("analysis.calibration.confirmed", this.value(this._yesNo(n.responseConfirmed)))}
         ${this._item("analysis.calibration.responses", this.value(X(n.responsesRead, t, 0)))}
-        ${this._item("analysis.calibration.rate", this.value(this._known(hl, n.heatingRateReading)))}
+        ${this._item("analysis.calibration.rate", this.value(this._known(gl, n.heatingRateReading)))}
         ${this._item("analysis.calibration.pulses", this.value(X(n.pulsesDone, t, 0)))}
         ${this._item("analysis.calibration.interruptions", this._interruptions(n.interruptions))}
-        ${this._item("analysis.calibration.automatic", this.value(this._known(_l, n.automaticStatus)))}
+        ${this._item("analysis.calibration.automatic", this.value(this._known(vl, n.automaticStatus)))}
         ${this._item("analysis.calibration.last", this.value(il(n.lastTime, t)))}
       </dl>
       <p class="note">${Z("analysis.calibration.note")}</p>`;
 	}
 	_known(e, t) {
 		if (t === void 0) return "—";
-		let n = bl(e, t);
+		let n = xl(e, t);
 		return n === void 0 ? t : Z(n);
 	}
 	_yesNo(e) {
@@ -9879,7 +9905,7 @@ var xl = "vtherm-smartpi-history", Sl = {
 	_interruptions(e) {
 		let t = this.hass;
 		return t === void 0 || e === void 0 ? this.value("—") : e.length === 0 ? E`${Z("analysis.calibration.no_interruptions")}` : E`<ul>
-      ${e.map((e) => E`<li>${this._known(gl, e.reason)} (${il(e.at, t)})</li>`)}
+      ${e.map((e) => E`<li>${this._known(_l, e.reason)} (${il(e.at, t)})</li>`)}
     </ul>`;
 	}
 	_renderChart(e) {
@@ -9906,71 +9932,71 @@ var xl = "vtherm-smartpi-history", Sl = {
 		let t = this.hass;
 		if (t === void 0 || e === void 0) return "—";
 		let n = e / 60;
-		return n < Cl ? Z("unit.minutes", { n: X(n, t, 0) }) : Z("unit.hours", { n: X(n / 60, t, 1) });
+		return n < wl ? Z("unit.minutes", { n: X(n, t, 0) }) : Z("unit.hours", { n: X(n / 60, t, 1) });
 	}
 	_count(e, t, n) {
 		return e === void 0 ? this.value("—") : t === void 0 || t <= 0 ? E`${e}` : E`${e} / ${t}${this.renderBar(Math.min(e, t) / t * 100, n)}`;
 	}
-}, Tl = /* @__PURE__ */ new Set(["Hysteresis", "Calibration"]), El = 86400;
-function Dl(e) {
+}, El = /* @__PURE__ */ new Set(["Hysteresis", "Calibration"]), Dl = 86400;
+function Ol(e) {
 	return typeof e == "number" && Number.isFinite(e) ? e : void 0;
 }
-function Ol(e) {
+function kl(e) {
 	return typeof e == "object" && e ? e : void 0;
 }
-function kl(e) {
+function Al(e) {
 	if (!Array.isArray(e)) return [];
 	let t = [];
 	for (let n of e) {
-		let e = Ol(n), r = Dl(e?.lu);
+		let e = kl(n), r = Ol(e?.lu);
 		if (e === void 0 || r === void 0) continue;
-		let i = Ol(Ol(e.a)?.history), a = Ol(i?.temperature), o = a?.integral_mode, s = Ol(i?.control)?.phase;
+		let i = kl(kl(e.a)?.history), a = kl(i?.temperature), o = a?.integral_mode, s = kl(i?.control)?.phase;
 		t.push({
 			time: r,
-			indoor: Dl(a?.indoor),
-			setpoint: Dl(a?.setpoint),
+			indoor: Ol(a?.indoor),
+			setpoint: Ol(a?.setpoint),
 			integralMode: typeof o == "string" ? o : void 0,
 			phase: typeof s == "string" ? s : void 0
 		});
 	}
 	return t;
 }
-function Al(e) {
+function jl(e) {
 	return e > 0 ? 1 : e < 0 ? -1 : 0;
 }
-function jl(e, t, n) {
+function Ml(e, t, n) {
 	let r = [...e].sort((e, t) => e.time - t.time), i = [], a, o = !1, s;
 	return r.forEach((e, c) => {
 		let { indoor: l, setpoint: u } = e;
 		u !== void 0 && (a !== void 0 && Math.abs(u - a) >= .049999999 && (o = !0, s = void 0), a = u);
 		let d = !1;
 		if (o && l !== void 0 && u !== void 0) {
-			let e = Al(l - u);
+			let e = jl(l - u);
 			s === void 0 ? (s = e, d = e === 0) : d = e !== s, d && (o = !1);
 		}
 		let f = Math.max(e.time, t), p = Math.min(r[c + 1]?.time ?? n, n) - f;
-		p > 0 && l !== void 0 && u !== void 0 && e.integralMode !== "I:FREEZE(hvac_off)" && !(e.phase !== void 0 && Tl.has(e.phase)) && !o && i.push({
+		p > 0 && l !== void 0 && u !== void 0 && e.integralMode !== "I:FREEZE(hvac_off)" && !(e.phase !== void 0 && El.has(e.phase)) && !o && i.push({
 			seconds: p,
 			error: l - u
 		});
 	}), i;
 }
-function Ml(e) {
+function Nl(e) {
 	let t = [...e].sort((e, t) => e.value - t.value), n = t.reduce((e, t) => e + t.seconds, 0);
 	if (n <= 0) return;
 	let r = 0;
 	for (let e of t) if (r += e.seconds, r >= n / 2) return e.value;
 	return t[t.length - 1]?.value;
 }
-function Nl(e, t) {
-	let n = jl(e, t.start ?? t.end - 86400, t.end), r = n.reduce((e, t) => e + t.seconds, 0);
+function Pl(e, t) {
+	let n = Ml(e, t.start ?? t.end - 86400, t.end), r = n.reduce((e, t) => e + t.seconds, 0);
 	if (r < 3600) return {
 		keptSeconds: r,
 		enough: !1,
 		typicalDeviation: void 0,
 		largestOvershoot: void 0
 	};
-	let i = t.cool === !0 ? -1 : 1, a = Ml(n.map((e) => ({
+	let i = t.cool === !0 ? -1 : 1, a = Nl(n.map((e) => ({
 		value: Math.abs(e.error),
 		seconds: e.seconds
 	}))), o = -1e400;
@@ -9983,32 +10009,32 @@ function Nl(e, t) {
 	};
 }
 // src/history.ts
-var Pl = 3e5, Fl = 6e4, Il = /* @__PURE__ */ new Map();
-function Ll(e, t, n = Date.now()) {
-	let r = Il.get(t);
+var Fl = 3e5, Il = 6e4, Ll = /* @__PURE__ */ new Map();
+function Rl(e, t, n = Date.now()) {
+	let r = Ll.get(t);
 	if (r !== void 0 && n - r.at < r.ttl) return r.result;
 	let i = e.callWS({
 		type: "history/history_during_period",
-		start_time: (/* @__PURE__ */ new Date(n - El * 1e3)).toISOString(),
+		start_time: (/* @__PURE__ */ new Date(n - Dl * 1e3)).toISOString(),
 		end_time: new Date(n).toISOString(),
 		entity_ids: [t],
 		minimal_response: !1,
 		no_attributes: !1
-	}).then((e) => kl(e?.[t])), a = {
+	}).then((e) => Al(e?.[t])), a = {
 		at: n,
-		ttl: Pl,
+		ttl: Fl,
 		result: i
 	};
-	return Il.set(t, a), i.catch(() => {
-		Il.get(t) === a && Il.set(t, {
+	return Ll.set(t, a), i.catch(() => {
+		Ll.get(t) === a && Ll.set(t, {
 			at: n,
-			ttl: Fl,
+			ttl: Il,
 			result: i
 		});
 	}), i;
 }
 // src/heating-widget.ts
-var Rl = class extends cl {
+var zl = class extends cl {
 	static {
 		this.properties = {
 			...cl.properties,
@@ -10068,7 +10094,7 @@ var Rl = class extends cl {
 	_readHistory() {
 		let e = this.hass, t = this.smartPiEntities.sensor, n = this.diagnostics;
 		if (e === void 0 || t === void 0 || n === void 0 || n.step === "discovery") return;
-		let r = Ll(e, t);
+		let r = Rl(e, t);
 		(r !== this._requested || t !== this._requestedSensor) && (t !== this._requestedSensor && (this._samples = []), this._requested = r, this._requestedSensor = t, this._samples.length === 0 && (this._status = "loading"), r.then((e) => {
 			this._requested === r && (this._samples = e, this._status = "ready");
 		}, () => {
@@ -10110,7 +10136,7 @@ var Rl = class extends cl {
         <dt>${Z("heating.overshoot")}</dt>
         <dd>${this.value("—")}</dd>
       </dl>`;
-		let n = Nl(this._samples, {
+		let n = Pl(this._samples, {
 			end: Date.now() / 1e3,
 			cool: this.climateState?.state === "cool"
 		});
@@ -10123,14 +10149,14 @@ var Rl = class extends cl {
       <dd>${this.value(i)}</dd>
     </dl>`;
 	}
-}, zl = "vtherm_smartpi";
-function Bl(e) {
+}, Bl = "vtherm_smartpi";
+function Vl(e) {
 	if (typeof e == "object" && e && "code" in e) {
 		let t = e.code;
 		return typeof t == "string" ? t : void 0;
 	}
 }
-function Vl(e) {
+function Hl(e) {
 	if (e instanceof Error) return e.message;
 	if (typeof e == "object" && e && "message" in e) {
 		let t = e.message;
@@ -10138,72 +10164,72 @@ function Vl(e) {
 	}
 	return "";
 }
-function Hl(e) {
+function Ul(e) {
 	return e === void 0 || e === "" ? {} : { thermostat: e };
 }
-function Ul(e, t) {
+function Wl(e, t) {
 	return e.callWS({
-		type: `${zl}/config/get`,
-		...Hl(t)
-	});
-}
-function Wl(e, t, n) {
-	return e.callWS({
-		type: `${zl}/config/save`,
-		...Hl(t),
-		values: n
+		type: `${Bl}/config/get`,
+		...Ul(t)
 	});
 }
 function Gl(e, t, n) {
 	return e.callWS({
-		type: `${zl}/config/scope`,
+		type: `${Bl}/config/save`,
+		...Ul(t),
+		values: n
+	});
+}
+function Kl(e, t, n) {
+	return e.callWS({
+		type: `${Bl}/config/scope`,
 		thermostat: t,
 		scope: n
 	});
 }
-var Kl = /* @__PURE__ */ new Map();
-async function ql(e, t, n) {
+var ql = /* @__PURE__ */ new Map();
+async function Jl(e, t, n) {
 	return { ...(await e.callWS({
 		type: "frontend/get_translations",
 		language: t,
 		category: n,
-		integration: [zl]
+		integration: [Bl]
 	})).resources };
 }
-function Jl(e) {
-	let t = e.language, n = Kl.get(t);
+function Yl(e) {
+	let t = e.language, n = ql.get(t);
 	if (n !== void 0) return n;
-	let r = Promise.all([ql(e, t, "options"), ql(e, t, "selector")]).then(([e, t]) => ({ resources: {
+	let r = Promise.all([Jl(e, t, "options"), Jl(e, t, "selector")]).then(([e, t]) => ({ resources: {
 		...e,
 		...t
-	} }), () => (Kl.delete(t), { resources: {} }));
-	return Kl.set(t, r), r;
+	} }), () => (ql.delete(t), { resources: {} }));
+	return ql.set(t, r), r;
 }
 // src/settings-fields.ts
-var Yl = [
+var Xl = [
 	"essential",
 	"learning_block",
 	"valve",
 	"water",
 	"advanced"
-], Xl = {
+], Zl = {
 	essential: "settings.section.essential",
 	learning_block: "settings.section.learning_block",
 	valve: "settings.section.valve",
 	water: "settings.section.water",
 	advanced: "settings.section.advanced"
-}, Zl = [
+}, Ql = [
 	"init",
 	"valve_curve",
 	"water_curve"
-], Ql = {
+], $l = {
 	smart_pi_min_valve: "valve_curve",
 	smart_pi_knee_valve: "valve_curve",
 	smart_pi_max_valve: "valve_curve",
 	smart_pi_water_emitter: "water_curve",
 	smart_pi_water_use_sensor: "water_curve",
 	smart_pi_water_sensor: "water_curve"
-}, $l = {
+}, eu = {
 	invalid_type: "settings.error.invalid_type",
 	out_of_range: "settings.error.out_of_range",
 	unknown_field: "settings.error.unknown_field",
@@ -10212,36 +10238,36 @@ var Yl = [
 	valve_min_not_below_knee: "settings.error.valve_min_not_below_knee",
 	valve_knee_not_below_max: "settings.error.valve_knee_not_below_max"
 };
-function eu(e) {
+function tu(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) {
 		let e = t.get(n.section) ?? [];
 		e.push(n), t.set(n.section, e);
 	}
-	let n = Yl;
+	let n = Xl;
 	return [...n.filter((e) => t.has(e)), ...[...t.keys()].filter((e) => !n.includes(e))].map((e) => ({
 		section: e,
 		fields: t.get(e) ?? []
 	}));
 }
-function tu(e, t) {
+function nu(e, t) {
 	return e.visible_when !== void 0 && !t[e.visible_when];
 }
-function nu(e, t) {
+function ru(e, t) {
 	if (Object.is(e, t)) return !0;
-	if (Array.isArray(e) && Array.isArray(t)) return e.length === t.length && e.every((e, n) => nu(e, t[n]));
+	if (Array.isArray(e) && Array.isArray(t)) return e.length === t.length && e.every((e, n) => ru(e, t[n]));
 	if (typeof e == "object" && typeof t == "object" && e !== null && t !== null && !Array.isArray(e) && !Array.isArray(t)) {
 		let n = e, r = t, i = Object.keys(n);
-		return i.length === Object.keys(r).length && i.every((e) => Object.hasOwn(r, e) && nu(n[e], r[e]));
+		return i.length === Object.keys(r).length && i.every((e) => Object.hasOwn(r, e) && ru(n[e], r[e]));
 	}
 	return !1;
 }
-function ru(e, t) {
+function iu(e, t) {
 	let n = {};
-	for (let [r, i] of Object.entries(t)) nu(i, e[r]) || (n[r] = i);
+	for (let [r, i] of Object.entries(t)) ru(i, e[r]) || (n[r] = i);
 	return n;
 }
-function iu(e, t) {
+function au(e, t) {
 	if (t == null || t === "") return null;
 	if (e.kind === "number") {
 		let e = typeof t == "string" ? Number(t.trim()) : t;
@@ -10249,14 +10275,14 @@ function iu(e, t) {
 	}
 	return e.kind === "boolean" ? t === !0 : t;
 }
-function au(e, t) {
+function ou(e, t) {
 	return e.unit === "temperature" ? t.config?.unit_system?.temperature : e.unit;
 }
-var ou = 25;
-function su(e, t, n) {
+var su = 25;
+function cu(e, t, n) {
 	switch (e.kind) {
 		case "number": {
-			let n = au(e, t), r = Tc({
+			let n = ou(e, t), r = Tc({
 				type: "number",
 				key: e.key,
 				...e.min === void 0 ? {} : { min: e.min },
@@ -10264,7 +10290,7 @@ function su(e, t, n) {
 				...e.step === void 0 ? {} : { step: e.step },
 				...n === void 0 ? {} : { unit: n }
 			});
-			return "number" in r && e.step !== void 0 && e.step >= ou ? { number: {
+			return "number" in r && e.step !== void 0 && e.step >= su ? { number: {
 				...r.number,
 				mode: "slider"
 			} } : r;
@@ -10290,27 +10316,27 @@ function su(e, t, n) {
 		});
 	}
 }
-function cu(e, t, n) {
-	let r = Ql[t.key] ?? "init";
-	for (let i of [r, ...Zl.filter((e) => e !== r)]) {
-		let r = e.resources[`component.${zl}.options.step.${i}.${n}.${t.key}`];
+function lu(e, t, n) {
+	let r = $l[t.key] ?? "init";
+	for (let i of [r, ...Ql.filter((e) => e !== r)]) {
+		let r = e.resources[`component.${Bl}.options.step.${i}.${n}.${t.key}`];
 		if (r !== void 0 && r !== "") return r;
 	}
 }
-function lu(e, t) {
-	return cu(e, t, "data") ?? t.key;
-}
 function uu(e, t) {
-	return cu(e, t, "data_description");
+	return lu(e, t, "data") ?? t.key;
 }
-function du(e, t, n) {
+function du(e, t) {
+	return lu(e, t, "data_description");
+}
+function fu(e, t, n) {
 	return e.resources[`component.vtherm_smartpi.selector.${t.key}.options.${n}`] ?? n;
 }
-function fu(e, t) {
-	return e.resources[`component.${zl}.options.error.${t}`];
+function pu(e, t) {
+	return e.resources[`component.${Bl}.options.error.${t}`];
 }
 // src/settings-card.ts
-var pu = "M13,3A9,9 0 0,0 4,12H1L4.89,15.89L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3Z", mu = "vtherm_smartpi", hu = {
+var mu = "M13,3A9,9 0 0,0 4,12H1L4.89,15.89L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3Z", hu = "vtherm_smartpi", gu = {
 	resume: {
 		service: "set_smartpi_learning",
 		data: { learning_enabled: !0 }
@@ -10327,7 +10353,7 @@ var pu = "M13,3A9,9 0 0,0 4,12H1L4.89,15.89L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7
 function Q(e) {
 	return customElements.get(e) !== void 0;
 }
-var gu = class extends cl {
+var _u = class extends cl {
 	static {
 		this.properties = {
 			...cl.properties,
@@ -10503,7 +10529,7 @@ var gu = class extends cl {
 			else if (this._labelsLanguage !== t.language) {
 				this._labelsLanguage = t.language;
 				let e = this._request;
-				Jl(t).then((t) => {
+				Yl(t).then((t) => {
 					e === this._request && (this._labels = t);
 				});
 			}
@@ -10513,17 +10539,17 @@ var gu = class extends cl {
 		let t = this.hass;
 		if (t === void 0) return;
 		let n = ++this._request;
-		this._target = e, this._labelsLanguage = t.language, this._phase = "loading", this._state = void 0, this._draft = {}, this._errors = {}, this._loadMessage = void 0, this._notice = void 0, this._actionError = void 0, this._confirm = void 0, Promise.all([Ul(t, e === "" ? void 0 : e), Jl(t)]).then(([e, t]) => {
+		this._target = e, this._labelsLanguage = t.language, this._phase = "loading", this._state = void 0, this._draft = {}, this._errors = {}, this._loadMessage = void 0, this._notice = void 0, this._actionError = void 0, this._confirm = void 0, Promise.all([Wl(t, e === "" ? void 0 : e), Yl(t)]).then(([e, t]) => {
 			n === this._request && (this._labels = t, this._adopt(e), this._phase = "ready");
 		}, (e) => {
-			n === this._request && (this._phase = Bl(e) === "unauthorized" ? "unauthorized" : "error", this._loadMessage = Vl(e));
+			n === this._request && (this._phase = Vl(e) === "unauthorized" ? "unauthorized" : "error", this._loadMessage = Hl(e));
 		});
 	}
 	_adopt(e) {
 		this._state = e, this._draft = { ...e.values }, this._errors = {};
 	}
 	get _changes() {
-		return this._state === void 0 ? {} : ru(this._state.values, this._draft);
+		return this._state === void 0 ? {} : iu(this._state.values, this._draft);
 	}
 	get _dirty() {
 		return Object.keys(this._changes).length > 0;
@@ -10540,7 +10566,7 @@ var gu = class extends cl {
 	_setValue(e, t) {
 		if (this._draft = {
 			...this._draft,
-			[e.key]: iu(e, t)
+			[e.key]: au(e, t)
 		}, this._errors[e.key] !== void 0) {
 			let { [e.key]: t, ...n } = this._errors;
 			this._errors = n;
@@ -10555,7 +10581,7 @@ var gu = class extends cl {
 		let n = this._request;
 		this._saving = !0, this._notice = void 0;
 		try {
-			let r = await Wl(e, this.thermostatId === "" ? void 0 : this.thermostatId, t);
+			let r = await Gl(e, this.thermostatId === "" ? void 0 : this.thermostatId, t);
 			return n === this._request ? r.saved === !0 ? (this._adopt(r), "success") : (this._errors = r.errors ?? {}, "error") : "error";
 		} catch (e) {
 			return n === this._request && (this._notice = this._failure(e)), "error";
@@ -10564,7 +10590,7 @@ var gu = class extends cl {
 		}
 	}
 	_failure(e) {
-		let t = Vl(e);
+		let t = Hl(e);
 		return t === "" ? Z("settings.operation_failed") : `${Z("settings.operation_failed")} ${t}`;
 	}
 	async _switchTo(e) {
@@ -10573,7 +10599,7 @@ var gu = class extends cl {
 		let n = this._request;
 		this._switching = !0, this._notice = void 0;
 		try {
-			let r = await Gl(t, this.thermostatId, e);
+			let r = await Kl(t, this.thermostatId, e);
 			n === this._request && this._adopt(r);
 		} catch (e) {
 			n === this._request && (this._notice = this._failure(e));
@@ -10591,10 +10617,10 @@ var gu = class extends cl {
 	async _run(e) {
 		let t = this.hass, n = this._state?.climate_entity_id;
 		if (t === void 0 || n === void 0 || this._running.has(e)) return;
-		let r = hu[e];
+		let r = gu[e];
 		this._running = new Set(this._running).add(e), this._actionError = void 0;
 		try {
-			await t.callService(mu, r.service, {
+			await t.callService(hu, r.service, {
 				...r.data,
 				entity_id: n
 			});
@@ -10630,7 +10656,7 @@ var gu = class extends cl {
 		return E`<div class="card-content"><div class="progress" role="status">${Q("ha-spinner") ? E`<ha-spinner size="small" aria-label=${e}></ha-spinner>` : Q("ha-circular-progress") ? E`<ha-circular-progress indeterminate size="small" aria-label=${e}></ha-circular-progress>` : O}<span>${e}</span></div></div>`;
 	}
 	_renderSettings(e) {
-		let t = eu(e.fields), n = new Set(t.flatMap((e) => e.fields.filter((e) => !tu(e, this._draft)).map((e) => e.key)));
+		let t = tu(e.fields), n = new Set(t.flatMap((e) => e.fields.filter((e) => !nu(e, this._draft)).map((e) => e.key)));
 		return E`<div class="card-content">
         ${this._renderScope(e)} ${t.map((e) => this._renderSection(e))} ${this._renderGeneralErrors(e, n)}
         ${this._renderActions(e)}
@@ -10658,9 +10684,9 @@ var gu = class extends cl {
     </div>`;
 	}
 	_renderSection(e) {
-		let t = e.fields.filter((e) => !tu(e, this._draft));
+		let t = e.fields.filter((e) => !nu(e, this._draft));
 		if (t.length === 0) return O;
-		let n = Object.hasOwn(Xl, e.section) ? Z(Xl[e.section]) : e.section, r = E`<div class="fields">${t.map((e) => this._renderField(e))}</div>`;
+		let n = Object.hasOwn(Zl, e.section) ? Z(Zl[e.section]) : e.section, r = E`<div class="fields">${t.map((e) => this._renderField(e))}</div>`;
 		if (e.section !== "advanced") return E`<section class="section" data-section=${e.section}><h3>${n}</h3>${r}</section>`;
 		let i = t.some((e) => this._errors[e.key] !== void 0);
 		return Q("ha-expansion-panel") ? E`<ha-expansion-panel class="advanced" data-section=${e.section} outlined .header=${n} .expanded=${i}>${r}</ha-expansion-panel>` : E`<details class="advanced" data-section=${e.section} ?open=${i}><summary>${n}</summary>${r}</details>`;
@@ -10668,9 +10694,9 @@ var gu = class extends cl {
 	_renderField(e) {
 		let t = this.hass;
 		if (t === void 0) return E``;
-		let n = this._draft[e.key], r = lu(this._labels, e), i = uu(this._labels, e), a = this._readOnly || this._busy, o = this._errors[e.key], s = o === void 0 ? O : E`<div class="field-error" role="alert">${this._errorText(o)}</div>`;
+		let n = this._draft[e.key], r = uu(this._labels, e), i = du(this._labels, e), a = this._readOnly || this._busy, o = this._errors[e.key], s = o === void 0 ? O : E`<div class="field-error" role="alert">${this._errorText(o)}</div>`;
 		if (this._controls?.loaded === !0) {
-			let o = su(e, t, (t) => du(this._labels, e, t));
+			let o = cu(e, t, (t) => fu(this._labels, e, t));
 			return E`<div class="field" data-key=${e.key}>
         <ha-selector
           .hass=${t}
@@ -10691,7 +10717,7 @@ var gu = class extends cl {
 		switch (t.kind) {
 			case "boolean": return E`<label><input type="checkbox" id=${a} .checked=${n === !0} ?disabled=${i} @change=${(e) => this._setValue(t, e.target.checked)} /> ${r}</label>`;
 			case "number": {
-				let o = au(t, e);
+				let o = ou(t, e);
 				return E`<label for=${a}>${r}${o === void 0 ? O : E` (${o})`}</label>
           <input
             type="number"
@@ -10706,21 +10732,21 @@ var gu = class extends cl {
 			}
 			case "select": return E`<label for=${a}>${r}</label>
           <select id=${a} ?disabled=${i} @change=${(e) => this._setValue(t, e.target.value)}>
-            ${(t.options ?? []).map((e) => E`<option value=${e} ?selected=${e === n}>${du(this._labels, t, e)}</option>`)}
+            ${(t.options ?? []).map((e) => E`<option value=${e} ?selected=${e === n}>${fu(this._labels, t, e)}</option>`)}
           </select>`;
 			default: return E`<label for=${a}>${r}</label>
           <input type="text" id=${a} .value=${typeof n == "string" ? n : ""} ?disabled=${i} @change=${(e) => this._setValue(t, e.target.value.trim())} />`;
 		}
 	}
 	_errorText(e) {
-		let t = fu(this._labels, e);
-		return t === void 0 ? Object.hasOwn($l, e) ? Z($l[e]) : e : t;
+		let t = pu(this._labels, e);
+		return t === void 0 ? Object.hasOwn(eu, e) ? Z(eu[e]) : e : t;
 	}
 	_renderGeneralErrors(e, t) {
 		let n = Object.entries(this._errors).filter(([e]) => !t.has(e));
 		return n.length === 0 ? O : E`<div class="general-errors">
       ${n.map(([t, n]) => {
-			let r = e.fields.find((e) => e.key === t), i = t === "base" ? "" : `${r === void 0 ? t : lu(this._labels, r)}: `;
+			let r = e.fields.find((e) => e.key === t), i = t === "base" ? "" : `${r === void 0 ? t : uu(this._labels, r)}: `;
 			return this._alert("error", `${i}${this._errorText(n)}`);
 		})}
     </div>`;
@@ -10750,7 +10776,7 @@ var gu = class extends cl {
 	_renderDiscard() {
 		let e = !this._dirty || this._busy;
 		if (Q("ha-button")) {
-			let t = Q("ha-svg-icon") ? E`<ha-svg-icon slot="start" .path=${pu}></ha-svg-icon>` : O;
+			let t = Q("ha-svg-icon") ? E`<ha-svg-icon slot="start" .path=${mu}></ha-svg-icon>` : O;
 			return E`<ha-button class="discard" appearance="plain" .disabled=${e} @click=${this._discard}>${t}${Z("settings.discard")}</ha-button>`;
 		}
 		return E`<button class="discard" ?disabled=${e} @click=${this._discard}>${Z("settings.discard")}</button>`;
@@ -10790,7 +10816,7 @@ var gu = class extends cl {
       ${Q("ha-dialog-footer") ? E`<ha-dialog-footer slot="footer">${t}</ha-dialog-footer>` : t}
     </ha-dialog>`;
 	}
-}, _u = "vtherm_smartpi", vu = "set_smartpi_learning", yu = class extends cl {
+}, vu = "vtherm_smartpi", yu = "set_smartpi_learning", bu = class extends cl {
 	static {
 		this.properties = {
 			...cl.properties,
@@ -10911,7 +10937,7 @@ var gu = class extends cl {
 			if (!(e === void 0 || t === void 0 || this._resuming)) {
 				this._resuming = !0, this._resumeError = void 0;
 				try {
-					await e.callService(_u, vu, {
+					await e.callService(vu, yu, {
 						learning_enabled: !0,
 						entity_id: t
 					});
@@ -10956,11 +10982,11 @@ var gu = class extends cl {
     </div>`;
 	}
 	_renderLine(e) {
-		let t = yl(e.step, e.stage);
+		let t = bl(e.step, e.stage);
 		return t === void 0 ? e.step === void 0 ? O : E`<p class="line note">${e.step}</p>` : E`<p class="line">${Z(t)}</p>`;
 	}
 	_renderActivity(e) {
-		let t = bl(fl, e.activity), n = e.activity;
+		let t = xl(fl, e.activity), n = e.activity;
 		return E`<h3>${Z("label.right_now")}</h3>
       <div class="activity ${t === void 0 ? "unknown" : ""}">
         <ha-icon icon=${t?.icon ?? "mdi:help-circle-outline"}></ha-icon>
@@ -10970,15 +10996,15 @@ var gu = class extends cl {
 	_renderCalibration(e) {
 		let t = e.calibrationState;
 		if (t === void 0 || t === "idle") return O;
-		let n = e.calibrationAutomatic === void 0 ? Z("calibration.indicator.unknown") : Z(e.calibrationAutomatic ? "calibration.indicator.automatic" : "calibration.indicator.requested"), r = bl(pl, t);
+		let n = e.calibrationAutomatic === void 0 ? Z("calibration.indicator.unknown") : Z(e.calibrationAutomatic ? "calibration.indicator.automatic" : "calibration.indicator.requested"), r = xl(pl, t), i = e.calibrationWaitingReason, a = i === void 0 ? void 0 : xl(ml, i), o = i === void 0 ? "" : ` (${a === void 0 ? i : Z(a)})`;
 		return E`<div class="calibration">
-      <ha-icon icon="mdi:tune-vertical"></ha-icon><span>${n}: ${r === void 0 ? t : Z(r)}</span>
+      <ha-icon icon="mdi:tune-vertical"></ha-icon><span>${n}: ${r === void 0 ? t : Z(r)}${o}</span>
     </div>`;
 	}
 	_renderWaiting(e) {
 		let t = e.waitingFor;
 		if (t === void 0) return O;
-		let n = bl(vl, t), r = n?.tone === "warning";
+		let n = xl(yl, t), r = n?.tone === "warning";
 		return E`<div class="waiting ${r ? "warning" : ""}">
       <h3>${Z("label.waiting")}</h3>
       <div class="title">
@@ -10993,10 +11019,10 @@ var gu = class extends cl {
       ${this._resumeError === void 0 ? O : E`<p class="error" role="alert">${this._resumeError}</p>`}`;
 	}
 }, $ = "vtherm_smartpi";
-function bu(e, t) {
+function xu(e, t) {
 	customElements.get(e) === void 0 && customElements.define(e, t);
 }
-bu("vtherm-smartpi-status-widget", yu), bu("vtherm-smartpi-heating-widget", Rl), bu("vtherm-smartpi-settings", gu), bu("vtherm-smartpi-analysis", wl), Hs(xl), pc({
+xu("vtherm-smartpi-status-widget", bu), xu("vtherm-smartpi-heating-widget", zl), xu("vtherm-smartpi-settings", _u), xu("vtherm-smartpi-analysis", Tl), Hs(Sl), pc({
 	id: $,
 	translations: al,
 	contributions: {

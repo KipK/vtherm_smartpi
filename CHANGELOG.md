@@ -14,7 +14,7 @@ All notable changes to this project will be documented in this file.
 
 ### Diagnostics
 
-- `live.calibration.waiting_reason` (additive) gives the reason a calibration in progress waits: `quiet night`, `steady setpoint`, `setpoint history`, `heating cut expected`, `learning blocked` or `pulse start conditions`; `null` otherwise. The Markdown cards show it.
+- `live.calibration.waiting_reason` (additive) gives the reason a calibration in progress waits: `quiet night`, `steady setpoint`, `setpoint history`, `heating cut expected`, `learning blocked` or `pulse start conditions`; `null` otherwise. The Markdown cards show it, and the calibration line of the SmartPI widget of the VTherm dashboard adds it after the step.
 
 ### Documentation
 

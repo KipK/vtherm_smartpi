@@ -49,6 +49,8 @@ export interface SmartPiDiagnostics {
   readonly calibrationState: string | undefined;
   /** Whether the calibration was started by SmartPI (true) or requested by the user (false). Undefined when it is not published. */
   readonly calibrationAutomatic: boolean | undefined;
+  /** Why the calibration in progress waits for its next pulse, or another code, shown as it is. Undefined when it does not wait. */
+  readonly calibrationWaitingReason: string | undefined;
 }
 
 /** Whether the values of a thermostat say that it regulates with SmartPI. */
@@ -125,5 +127,6 @@ export function readDiagnostics(state: HassState | undefined): SmartPiDiagnostic
     setpoint: numberOf(temperature?.["setpoint"]),
     calibrationState: textOf(calibration?.["state"]),
     calibrationAutomatic: typeof calibration?.["automatic"] === "boolean" ? calibration["automatic"] : undefined,
+    calibrationWaitingReason: textOf(calibration?.["waiting_reason"]),
   };
 }
