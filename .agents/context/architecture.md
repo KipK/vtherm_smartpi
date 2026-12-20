@@ -62,6 +62,7 @@ README.md README.fr.md CHANGELOG.md hacs.json pyproject.toml requirements_*.txt
 - `deadband.py`: `DeadbandManager`: deadband / near-band state with hysteresis and auto near-band.
 - `deadband_output.py`: error shaping inside the deadband.
 - `valve_curve.py`: static valve linearization of the command.
+- `valve_sequencer.py`: `ValveSequencer` (`SmartPI.valve_seq`), the fine valve modulation: VT opening chain replica (`remap_opening`, `physical_opening`, `build_step_table`) and the in-cycle split between two adjacent openings.
 
 **Thermal learning A/B**
 - `ab_estimator.py`: `ABEstimator`: robust online estimate of a and b (1R1C).

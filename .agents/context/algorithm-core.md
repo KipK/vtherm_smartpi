@@ -107,7 +107,8 @@ One mechanism: the holding power `u_ff1`, clamped to [0,1]; runtime FF = `u_ff1`
 
 ## 8. Commit and power plumbing
 
-`ctl.u_cmd` -> rate limit -> `_on_percent` (candidate, linear) -> actuator command through the valve curve -> scheduler commits -> `_committed_on_percent` (`live.power.current_cycle_percent`, `next_cycle_percent`, `command_percent`, `limited_percent`, `applied_percent`). Learning and dead-time read the committed value only. `max_on_percent` caps the output and is the anti-windup limit.
+`ctl.u_cmd` -> rate limit -> `_on_percent` (candidate, linear) -> actuator command through the valve curve -> fine valve modulation (`smartpi/valve_sequencer.py`, `on_percent`) -> scheduler commits -> `_committed_on_percent` (`live.power.current_cycle_percent`, `next_cycle_percent`, `command_percent`, `limited_percent`, `applied_percent`). Learning and dead-time read the committed value only. `max_on_percent` caps the output and is the anti-windup limit.
+
 
 ## 9. Guards, safety and OFF behaviour
 

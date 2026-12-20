@@ -32,6 +32,7 @@ from .const import (
     CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION,
     CONF_SMART_PI_LEARNING_START, CONF_SMART_PI_MIN_VALVE, CONF_SMART_PI_KNEE_VALVE, CONF_SMART_PI_MAX_VALVE,
     CONF_SMART_PI_ROOM_MODEL,
+    CONF_SMART_PI_FINE_VALVE_MODULATION,
     DEFAULT_OPTIONS,
     DIAGNOSTIC_SENSOR_UNIQUE_ID_PREFIX,
     DOMAIN,
@@ -42,7 +43,7 @@ from .const import (
 )
 from .hvac_mode import VThermHvacMode_OFF, VThermHvacMode_HEAT, VThermHvacMode_COOL
 from .commons import write_event_log
-from .valve_config_check import apply_valve_config_check, read_opening_remap, read_valve_mode
+from .valve_config_check import apply_valve_config_check, read_opening_chains, read_opening_remap, read_valve_mode
 from .smartpi.valve_curve import ValveCurveParams
 
 if TYPE_CHECKING:
@@ -150,7 +151,9 @@ class SmartPIHandler:
             valve_curve_params=self._valve_curve_params,
             room_model=room_model,
             learning_start=entry[CONF_SMART_PI_LEARNING_START],
+            fine_valve_modulation=bool(entry[CONF_SMART_PI_FINE_VALVE_MODULATION]),
         )
+        t.prop_algorithm.valve_chains_probe = lambda: read_opening_chains(t)
         t.prop_algorithm.configure_valve_linearization(
             valve_linearization_enabled,
             self._valve_curve_params,
