@@ -212,8 +212,8 @@ def make_algo(enabled: bool | None = False, *, linearization: bool = True) -> Sm
     return algo
 
 
-def test_default_option_is_on() -> None:
-    assert DEFAULT_OPTIONS[CONF_SMART_PI_FINE_VALVE_MODULATION] is True
+def test_default_option_is_off() -> None:
+    assert DEFAULT_OPTIONS[CONF_SMART_PI_FINE_VALVE_MODULATION] is False
 
 
 def test_smartpi_without_the_argument_has_the_modulation_disabled() -> None:

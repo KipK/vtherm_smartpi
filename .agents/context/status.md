@@ -18,7 +18,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.0.
 
 - **Deadband slow integral**: in the code (setting 0-100 %, default 25 %; the damped-P option removed), from a frozen bench (`decisions.md`). The integral-only loop in the band swings slowly on a settled room; the opt-in option **Proportional term in the deadband** damps it (`decisions.md`). Next: field check of the option on a switch room and on a valve (valve moves).
 
-- **Fine valve modulation**: adopted (`decisions.md`), on branch `feature/valve-dither`, option on by default for valve thermostats. Next: merge and release; field check on a thermostatic valve (valve moves, battery, swing).
+- **Fine valve modulation**: adopted (`decisions.md`), on branch `feature/valve-dither`, option off by default for valve thermostats. Next: release; field check on a thermostatic valve (valve moves, battery, swing).
 
 - **Room model option**: the room history and the room model are an experimental option, off by default (`algorithm-room-model.md`). Shipped in 1.0.2 (Equinox hides its room model tab when the block is absent). Next: field check on one room with the option on.
 

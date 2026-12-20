@@ -221,7 +221,7 @@ The option takes into account the opening settings of Versatile Thermostat (thre
 
 It acts only in the stable phase, for a valve command. It does not act during the learning pulses of the bootstrap and the calibration, when the thermostat is off, while the heating is cut above the setpoint, during a safety override of Versatile Thermostat, or for an on/off command. The regulation itself is unchanged: only the opening sent to the valve differs, and the learning reads the opening that Versatile Thermostat actually applied.
 
-The option is offered only for thermostats that drive a valve, in the SmartPI settings of the thermostat, next to the valve linearization. It is enabled by default. On a valve with fine steps it changes little. Disable it if you prefer the valve to keep one opening per calculation. With the linearization enabled, the curve matters: when the radiator still gets hotter well above the configured hot radiator opening, the room can swing with repeated heating cuts above the setpoint; correct the curve, or disable the option.
+The option is offered only for thermostats that drive a valve, in the SmartPI settings of the thermostat, next to the valve linearization. It is disabled by default. On a valve with fine steps it changes little. Enable it on a steep thermostatic valve whose regulation hunts between two openings; without it the valve keeps one opening per calculation. With the linearization enabled, the curve matters: when the radiator still gets hotter well above the configured hot radiator opening, the room can swing with repeated heating cuts above the setpoint; correct the curve, or disable the option.
 
 While it chooses the opening, `live.power.fine_valve_modulation_active` is `true` in the [diagnostics](diagnostics.md).
 
@@ -650,7 +650,7 @@ These values come from simulations of each installation type. A cycle within one
 | **Hysteresis off** | Stop threshold during bootstrap learning: heating stops at setpoint + threshold in HEAT, cooling stops at setpoint − threshold in COOL. Bootstrap start only. | `0.5°C`       |
 | **Record full diagnostics (debug)** | Records the complete live diagnostic payload for historical analysis.                             | `disabled`    |
 | **Enable valve curve linearization** | Adapts SmartPI demand to non-linear radiator valves.                                              | `disabled`    |
-| **Fine valve modulation**      | Valve thermostats only. Splits each cycle between the two valve openings around the demand, for finer heat and small valve moves. See [Fine valve modulation](#fine-valve-modulation). | `enabled`     |
+| **Fine valve modulation**      | Valve thermostats only. Splits each cycle between the two valve openings around the demand, for finer heat and small valve moves. See [Fine valve modulation](#fine-valve-modulation). | `disabled`    |
 | **Last cold opening**          | Largest opening at which the radiator stays cold, when linearization is enabled.                  | `7%`          |
 | **Hot radiator opening**       | Opening from which the radiator is hot over its whole surface.                                    | `15%`         |
 | **Maximum valve opening**      | Maximum allowed opening when linearization is enabled.                                            | `100%`        |

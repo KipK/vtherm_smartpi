@@ -614,8 +614,8 @@ async def test_the_options_open_the_water_step_with_the_saved_values(hass) -> No
     assert done["data"][CONF_SMART_PI_WATER_CURVE] is False
 
 
-def test_the_fine_valve_modulation_is_on_by_default() -> None:
-    assert DEFAULT_OPTIONS[CONF_SMART_PI_FINE_VALVE_MODULATION] is True
+def test_the_fine_valve_modulation_is_off_by_default() -> None:
+    assert DEFAULT_OPTIONS[CONF_SMART_PI_FINE_VALVE_MODULATION] is False
 
 
 @pytest.mark.asyncio
@@ -625,32 +625,32 @@ async def test_the_fine_valve_modulation_is_hidden_for_a_switch_thermostat(hass)
 
 
 @pytest.mark.asyncio
-async def test_the_fine_valve_modulation_is_a_valve_thermostat_option_checked_by_default(hass) -> None:
+async def test_the_fine_valve_modulation_is_a_valve_thermostat_option_unchecked_by_default(hass) -> None:
     """The checkbox sits beside the valve linearization of a valve thermostat."""
     valve = await _thermostat_settings_form(hass, "thermostat_over_valve")
     assert CONF_SMART_PI_FINE_VALVE_MODULATION in _schema_keys(valve["data_schema"])
-    assert _schema_key(valve["data_schema"], CONF_SMART_PI_FINE_VALVE_MODULATION).default() is True
+    assert _schema_key(valve["data_schema"], CONF_SMART_PI_FINE_VALVE_MODULATION).default() is False
 
 
 @pytest.mark.asyncio
-async def test_the_fine_valve_modulation_unchecked_is_stored_at_creation(hass) -> None:
+async def test_the_fine_valve_modulation_checked_is_stored_at_creation(hass) -> None:
     valve = await _thermostat_settings_form(hass, "thermostat_over_valve")
     done = await hass.config_entries.flow.async_configure(
         valve["flow_id"],
-        {CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION: False, CONF_SMART_PI_FINE_VALVE_MODULATION: False},
+        {CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION: False, CONF_SMART_PI_FINE_VALVE_MODULATION: True},
     )
     assert done["type"] == FlowResultType.CREATE_ENTRY
-    assert done["data"][CONF_SMART_PI_FINE_VALVE_MODULATION] is False
+    assert done["data"][CONF_SMART_PI_FINE_VALVE_MODULATION] is True
 
 
 @pytest.mark.asyncio
-async def test_the_fine_valve_modulation_left_checked_is_stored_at_creation(hass) -> None:
+async def test_the_fine_valve_modulation_left_unchecked_is_stored_at_creation(hass) -> None:
     valve = await _thermostat_settings_form(hass, "thermostat_over_valve")
     done = await hass.config_entries.flow.async_configure(
         valve["flow_id"], {CONF_SMART_PI_ENABLE_VALVE_LINEARIZATION: False}
     )
     assert done["type"] == FlowResultType.CREATE_ENTRY
-    assert done["data"][CONF_SMART_PI_FINE_VALVE_MODULATION] is True
+    assert done["data"][CONF_SMART_PI_FINE_VALVE_MODULATION] is False
 
 
 def test_the_global_options_schema_hides_the_fine_valve_modulation() -> None:
@@ -683,13 +683,13 @@ async def _valve_options_entry(hass, monkeypatch, *, saved: dict) -> MockConfigE
 
 
 @pytest.mark.asyncio
-async def test_options_of_a_valve_entry_saved_without_the_key_show_the_modulation_checked(hass, monkeypatch) -> None:
+async def test_options_of_a_valve_entry_saved_without_the_key_show_the_modulation_unchecked(hass, monkeypatch) -> None:
     saved = {key: value for key, value in DEFAULT_OPTIONS.items() if key != CONF_SMART_PI_FINE_VALVE_MODULATION}
     entry = await _valve_options_entry(hass, monkeypatch, saved=saved)
 
     init = await hass.config_entries.options.async_init(entry.entry_id)
 
-    assert _schema_key(init["data_schema"], CONF_SMART_PI_FINE_VALVE_MODULATION).default() is True
+    assert _schema_key(init["data_schema"], CONF_SMART_PI_FINE_VALVE_MODULATION).default() is False
 
 
 @pytest.mark.asyncio
