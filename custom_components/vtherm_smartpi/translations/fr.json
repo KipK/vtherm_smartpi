@@ -186,7 +186,7 @@
     },
     "calibration_report": {
       "title": "Calibration SmartPI de {name}",
-      "description": "Calibration de {name} : {result}.\n\n{details}\n\n{meaning}\n\n{action}"
+      "description": "Calibration de {name} : {result}.\n\n{meaning}\n\n{details}\n\n{action}"
     },
     "calibration_result_confirmed": {
       "title": "le retard de l'émetteur et le temps mort sont mesurés",
@@ -241,8 +241,8 @@
       "description": "attente du premier relevé d'eau"
     },
     "calibration_cause_too_few": {
-      "title": "Trop peu de réponses au chauffage ont pu être mesurées : {responses} pour {pulses} impulsions.",
-      "description": "Trop peu de réponses au chauffage ont pu être mesurées : {responses} pour {pulses} impulsions."
+      "title": "Impulsions effectuées : {pulses}. Impulsions ayant donné une mesure exploitable : {responses}. Il en faut deux qui concordent.",
+      "description": "Impulsions effectuées : {pulses}. Impulsions ayant donné une mesure exploitable : {responses}. Il en faut deux qui concordent."
     },
     "calibration_cause_disagree": {
       "title": "Les {responses} réponses au chauffage mesurées ne concordent pas entre elles.",
@@ -273,8 +273,8 @@
       "description": "Interruptions des impulsions :"
     },
     "calibration_meaning": {
-      "title": "La régulation continue avec les valeurs qu'elle a apprises, et l'apprentissage continue avec les changements de consigne.",
-      "description": "La régulation continue avec les valeurs qu'elle a apprises, et l'apprentissage continue avec les changements de consigne."
+      "title": "Ce n'est pas une panne : la régulation continue avec les valeurs qu'elle a apprises, et l'apprentissage continue. Une calibration mesure le temps que met la pièce à répondre au chauffage, pour affiner le modèle appris.",
+      "description": "Ce n'est pas une panne : la régulation continue avec les valeurs qu'elle a apprises, et l'apprentissage continue. Une calibration mesure le temps que met la pièce à répondre au chauffage, pour affiner le modèle appris."
     },
     "calibration_action_retry": {
       "title": "SmartPI réessaiera de lui-même lors d'une nuit calme : il n'y a rien à faire.",
@@ -291,6 +291,50 @@
     "calibration_advice_setpoint": {
       "title": "Une impulsion dure environ {duration} : gardez la consigne inchangée pendant ce temps, de préférence la nuit.",
       "description": "Une impulsion dure environ {duration} : gardez la consigne inchangée pendant ce temps, de préférence la nuit."
+    },
+    "calibration_cause_no_pulse": {
+      "title": "Aucune impulsion n'a atteint son étape de chauffe.",
+      "description": "Aucune impulsion n'a atteint son étape de chauffe."
+    },
+    "calibration_cause_room_warm": {
+      "title": "Aucune impulsion n'a pu démarrer : la pièce est restée la plupart du temps à plus de {margin} °C au-dessus de la consigne.",
+      "description": "Aucune impulsion n'a pu démarrer : la pièce est restée la plupart du temps à plus de {margin} °C au-dessus de la consigne."
+    },
+    "calibration_cause_room_cold": {
+      "title": "Aucune impulsion n'a pu démarrer : la pièce est restée la plupart du temps à plus de {margin} °C en dessous de la consigne.",
+      "description": "Aucune impulsion n'a pu démarrer : la pièce est restée la plupart du temps à plus de {margin} °C en dessous de la consigne."
+    },
+    "calibration_unread": {
+      "title": "Pourquoi des impulsions n'ont pas donné de mesure exploitable :",
+      "description": "Pourquoi des impulsions n'ont pas donné de mesure exploitable :"
+    },
+    "calibration_unread_small_rise": {
+      "title": "la hausse de température était trop faible pour être lue avec le capteur de la pièce",
+      "description": "la hausse de température était trop faible pour être lue avec le capteur de la pièce"
+    },
+    "calibration_unread_no_heat": {
+      "title": "aucun effet du chauffage n'a été vu",
+      "description": "aucun effet du chauffage n'a été vu"
+    },
+    "calibration_unread_daylight": {
+      "title": "mesurée en plein jour",
+      "description": "mesurée en plein jour"
+    },
+    "calibration_unread_unclear": {
+      "title": "la réponse n'était pas assez nette pour être lue",
+      "description": "la réponse n'était pas assez nette pour être lue"
+    },
+    "calibration_action_no_retry": {
+      "title": "SmartPI ne lancera pas d'autre calibration de lui-même. Vous pouvez redemander une calibration si vous le souhaitez, à un moment où la consigne reste inchangée pendant environ {duration}.",
+      "description": "SmartPI ne lancera pas d'autre calibration de lui-même. Vous pouvez redemander une calibration si vous le souhaitez, à un moment où la consigne reste inchangée pendant environ {duration}."
+    },
+    "calibration_action_setpoint_close": {
+      "title": "Pour qu'une calibration puisse démarrer, réglez la consigne près de la température actuelle de la pièce, gardez-la inchangée pendant environ {duration}, puis redemandez une calibration.",
+      "description": "Pour qu'une calibration puisse démarrer, réglez la consigne près de la température actuelle de la pièce, gardez-la inchangée pendant environ {duration}, puis redemandez une calibration."
+    },
+    "calibration_more": {
+      "title": "Plus de détails : [quand demander une calibration]({url}).",
+      "description": "Plus de détails : [quand demander une calibration]({url})."
     },
     "calibration_notice_no_night": {
       "title": "Aucune nuit calme pour la calibration automatique",

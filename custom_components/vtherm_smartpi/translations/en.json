@@ -186,7 +186,7 @@
     },
     "calibration_report": {
       "title": "SmartPI calibration of {name}",
-      "description": "Calibration of {name}: {result}.\n\n{details}\n\n{meaning}\n\n{action}"
+      "description": "Calibration of {name}: {result}.\n\n{meaning}\n\n{details}\n\n{action}"
     },
     "calibration_result_confirmed": {
       "title": "the emitter lag and the dead time are measured",
@@ -241,8 +241,8 @@
       "description": "waiting for water sample"
     },
     "calibration_cause_too_few": {
-      "title": "Too few heating responses could be measured: {responses} for {pulses} pulses.",
-      "description": "Too few heating responses could be measured: {responses} for {pulses} pulses."
+      "title": "Pulses that ran: {pulses}. Pulses that gave a usable measurement: {responses}. Two that agree are needed.",
+      "description": "Pulses that ran: {pulses}. Pulses that gave a usable measurement: {responses}. Two that agree are needed."
     },
     "calibration_cause_disagree": {
       "title": "The {responses} heating responses measured do not agree with each other.",
@@ -273,8 +273,8 @@
       "description": "Pulse interruptions:"
     },
     "calibration_meaning": {
-      "title": "The regulation goes on with the values it has learned, and the learning goes on with the setpoint changes.",
-      "description": "The regulation goes on with the values it has learned, and the learning goes on with the setpoint changes."
+      "title": "This is not a fault: the regulation goes on with the values it has learned, and the learning goes on. A calibration measures how long the room takes to respond to the heating, to refine the learned model.",
+      "description": "This is not a fault: the regulation goes on with the values it has learned, and the learning goes on. A calibration measures how long the room takes to respond to the heating, to refine the learned model."
     },
     "calibration_action_retry": {
       "title": "SmartPI will try again by itself on a quiet night: there is nothing to do.",
@@ -291,6 +291,50 @@
     "calibration_advice_setpoint": {
       "title": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night.",
       "description": "A pulse lasts about {duration}: keep the setpoint unchanged meanwhile, preferably at night."
+    },
+    "calibration_cause_no_pulse": {
+      "title": "No pulse reached its heating step.",
+      "description": "No pulse reached its heating step."
+    },
+    "calibration_cause_room_warm": {
+      "title": "No pulse could start: the room stayed more than {margin} °C above the setpoint most of the time.",
+      "description": "No pulse could start: the room stayed more than {margin} °C above the setpoint most of the time."
+    },
+    "calibration_cause_room_cold": {
+      "title": "No pulse could start: the room stayed more than {margin} °C below the setpoint most of the time.",
+      "description": "No pulse could start: the room stayed more than {margin} °C below the setpoint most of the time."
+    },
+    "calibration_unread": {
+      "title": "Why pulses gave no usable measurement:",
+      "description": "Why pulses gave no usable measurement:"
+    },
+    "calibration_unread_small_rise": {
+      "title": "the temperature rise was too small to be read with the room sensor",
+      "description": "the temperature rise was too small to be read with the room sensor"
+    },
+    "calibration_unread_no_heat": {
+      "title": "no effect of the heating was seen",
+      "description": "no effect of the heating was seen"
+    },
+    "calibration_unread_daylight": {
+      "title": "measured in daylight",
+      "description": "measured in daylight"
+    },
+    "calibration_unread_unclear": {
+      "title": "the response was not clear enough to be read",
+      "description": "the response was not clear enough to be read"
+    },
+    "calibration_action_no_retry": {
+      "title": "SmartPI will not start another calibration by itself. You can request a calibration again if you wish, at a moment when the setpoint stays unchanged for about {duration}.",
+      "description": "SmartPI will not start another calibration by itself. You can request a calibration again if you wish, at a moment when the setpoint stays unchanged for about {duration}."
+    },
+    "calibration_action_setpoint_close": {
+      "title": "To let a calibration start, set the setpoint close to the current room temperature, keep it unchanged for about {duration}, then request a calibration again.",
+      "description": "To let a calibration start, set the setpoint close to the current room temperature, keep it unchanged for about {duration}, then request a calibration again."
+    },
+    "calibration_more": {
+      "title": "More details: [when to ask for a calibration]({url}).",
+      "description": "More details: [when to ask for a calibration]({url})."
     },
     "calibration_notice_no_night": {
       "title": "No quiet night for the automatic calibration",

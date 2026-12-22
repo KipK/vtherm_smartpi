@@ -1022,14 +1022,55 @@ async def test_an_unconfirmed_calibration_notifies_when_the_user_can_act(notifie
 def test_the_message_says_what_happened_what_it_means_and_what_to_do():
     words: dict = {}
     few = calibration_report.compose(words, "Room", _report(RESULT_PULSES_DONE, responses=1, heating_rate="disagree"))
-    assert "pulses done" in few and "Too few heating responses could be measured: 1 for 3 pulses." in few
+    assert "pulses done" in few and "Pulses that ran: 3. Pulses that gave a usable measurement: 1." in few
     assert "The heating rate readings do not agree." in few and "goes on with the values it has learned" in few
+    assert few.index("not a fault") < few.index("Pulses that ran")
+    assert "will not start another calibration by itself" in few and "en/best_practices.md#when-to-ask" in few
+    assert "fr/bonnes_pratiques.md#quand" in calibration_report.compose(words, "Room", _report(RESULT_PULSES_DONE), "fr")
     retry = calibration_report.compose(words, "Room", _report(RESULT_PULSES_DONE, retry=True))
     assert "try again by itself" in retry
     moved = calibration_report.compose(words, "Room", _report(RESULT_PULSES_DONE, ("setpoint change",)))
     assert "A pulse lasts about 4 h: keep the setpoint unchanged" in moved
     cancelled = calibration_report.compose(words, "Room", _report(RESULT_CANCELLED, ("learning paused",)))
     assert "heating responses" not in cancelled and "learning paused" in cancelled
+
+
+def test_the_message_names_why_pulses_gave_no_usable_measurement_and_counts_each_cause():
+    report = dict(_report(RESULT_PULSES_DONE, responses=0),
+                  outcomes=["temperature rise too small", "too few temperature changes", "eight fits"])
+    text = calibration_report.compose({}, "Room", report)
+    assert "too small to be read with the room sensor (2)" in text and "not clear enough to be read (1)" in text
+    one = calibration_report.compose({}, "Room", dict(report, responses=1, outcomes=["accepted", "no heating seen"]))
+    assert "no effect of the heating was seen (1)" in one and "not clear enough" not in one
+    none = calibration_report.compose({}, "Room", dict(report, outcomes=[]))
+    assert "Why pulses gave" not in none
+
+
+def test_the_message_of_a_calibration_without_a_pulse_names_the_room_past_the_setpoint_on_the_side_of_the_mode():
+    ended = dict(_report(RESULT_TIME_LIMIT, responses=0), pulses=0, outcomes=[])
+    plain = calibration_report.compose({}, "Room", ended)
+    assert "No pulse reached its heating step." in plain and "Pulses that ran" not in plain
+    warm = calibration_report.compose({}, "Room", dict(ended, room_past_setpoint=True, retry=True))
+    assert "more than 0.2 °C above the setpoint" in warm and "close to the current room temperature" in warm
+    assert "nothing to do" not in warm
+    cold = calibration_report.compose({}, "Room", dict(ended, room_past_setpoint=True, mode="cool"))
+    assert "more than 0.2 °C below the setpoint" in cold
+    ran = calibration_report.compose({}, "Room", dict(ended, room_past_setpoint=True, pulses=1))
+    assert "above the setpoint" not in ran
+
+
+@pytest.mark.parametrize("offset, past", [(1.0, True), (-1.0, False)])
+def test_the_report_tells_a_calibration_held_back_by_the_room_past_the_setpoint(clock, offset, past):
+    algo = _learned()
+    room = _Room(algo, clock)
+    room.run(240)
+    assert algo.force_calibration() is True
+    for _ in range(30):
+        room.target = room.temp - offset
+        room.tick()
+    assert algo._start.calibration.in_progress and algo._start.calibration.pulses == 0
+    algo._start.calibration.finish(RESULT_TIME_LIMIT)
+    assert algo._start.take_report()["room_past_setpoint"] is past
 
 
 async def test_a_confirmed_calibration_dismisses_the_notification_even_with_interruptions(notifier):

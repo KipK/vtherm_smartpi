@@ -1965,7 +1965,8 @@ class SmartPI:
                 )
             self.ctl.last_i_mode = GUARD_CUT_I_MODE
             self.guards.note_cut(target_temp, current_temp, hvac_mode)   # published error of the cut
-            self._start.follow_calibration(now, hvac_mode, current_temp)  # the end of a calibration is checked too
+            # the end of a calibration is checked too
+            self._start.follow_calibration(now, hvac_mode, current_temp, target_temp)
             self._unwind_integral_during_guard_cut(now, target_temp, current_temp)
             self._set_linear_output(0.0)
             self._last_calculate_time = None

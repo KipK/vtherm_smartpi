@@ -125,6 +125,12 @@ OUTCOME_OUTLIER = "not used: far from the model in force, waiting for a confirmi
 OUTCOME_CONFIRMED = "accepted with an earlier event far from the model, both replace it"
 _FED = (OUTCOME_ACCEPTED, OUTCOME_LOWER_LIMIT, OUTCOME_TOO_FAST, OUTCOME_NOT_CLEARER, OUTCOME_DAYTIME_FIRST)
 
+
+def is_used(outcome: str) -> bool:
+    """Whether an event with this ``outcome`` feeds the model."""
+    return outcome in _FED
+
+
 _EVENT_KEYS = ("theta_s", "tau_e_s", "s_s")
 
 

@@ -749,7 +749,10 @@ learning reset leaves none): `result`, `automatic`, `mode`, `interruptions`, `pu
 `response_confirmed`, `responses`, `heating_rate`; `LearningStart.take_report` adds
 `waiting_reason`, `outcomes` (the outcome of each event of the calibration in the response model, plain
 words), `retry` (the response is not confirmed, the home position is known and the mode
-has automatic attempts left) and `duration_s` (the pulse window, for the advice). The
+has automatic attempts left), `room_past_setpoint` (on most of the calculations where the
+calibration waited, only the start rules of the pulse held it back and the room was more
+than `CALIBRATION_START_OVER_C` past the setpoint, heating cuts above the setpoint
+included; counted since the request or the last restart) and `duration_s` (the pulse window, for the advice). The
 handler calls `calibration_report.schedule_report` after its calculation; a task fires
 the `calibration_ended` event (fields `result`, `automatic`, `interruptions`, `pulses`,
 `response_confirmed`, `responses`, `heating_rate`, `outcomes`, `retry`) and, for the
@@ -759,7 +762,9 @@ not) and creates or replaces it when the response is not confirmed and the user 
 the calibration was requested, or it was automatic and `retry` is false (attempts used,
 or home position unknown). Its text gives the result, the pulses, the responses measured
 and the cause (fewer than two, or not agreeing; a heating cut expected when `waiting_reason`
-was `heating cut expected` and no pulse ran; omitted for a cancelled calibration), the
+was `heating cut expected` and no pulse ran; the room past the setpoint when
+`room_past_setpoint` is true and no pulse ran; with fewer than two responses, the causes
+of the `outcomes` that did not feed the model, counted; omitted for a cancelled calibration), the
 heating-rate reading (omitted for a cancelled one), the interruptions, what it means for
 the regulation and the action (nothing when `retry`, a request that waits for the same reason
 after a heating cut, else a request later); the advice on

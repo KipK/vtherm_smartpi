@@ -186,7 +186,7 @@
     },
     "calibration_report": {
       "title": "SmartPI-Kalibrierung von {name}",
-      "description": "Kalibrierung von {name}: {result}.\n\n{details}\n\n{meaning}\n\n{action}"
+      "description": "Kalibrierung von {name}: {result}.\n\n{meaning}\n\n{details}\n\n{action}"
     },
     "calibration_result_confirmed": {
       "title": "die Verzögerung des Heizkörpers und die Totzeit sind gemessen",
@@ -241,8 +241,8 @@
       "description": "warten auf erste Wassermessung"
     },
     "calibration_cause_too_few": {
-      "title": "Zu wenige Heizantworten konnten gemessen werden: {responses} für {pulses} Impulse.",
-      "description": "Zu wenige Heizantworten konnten gemessen werden: {responses} für {pulses} Impulse."
+      "title": "Ausgeführte Impulse: {pulses}. Impulse mit brauchbarer Messung: {responses}. Zwei übereinstimmende sind nötig.",
+      "description": "Ausgeführte Impulse: {pulses}. Impulse mit brauchbarer Messung: {responses}. Zwei übereinstimmende sind nötig."
     },
     "calibration_cause_disagree": {
       "title": "Die {responses} gemessenen Heizantworten stimmen nicht miteinander überein.",
@@ -273,8 +273,8 @@
       "description": "Unterbrechungen der Impulse:"
     },
     "calibration_meaning": {
-      "title": "Die Regelung läuft mit den gelernten Werten weiter, und das Lernen geht mit den Sollwertänderungen weiter.",
-      "description": "Die Regelung läuft mit den gelernten Werten weiter, und das Lernen geht mit den Sollwertänderungen weiter."
+      "title": "Das ist keine Störung: Die Regelung läuft mit den gelernten Werten weiter, und das Lernen geht weiter. Eine Kalibrierung misst, wie lange der Raum braucht, um auf die Heizung zu reagieren, um das gelernte Modell zu verfeinern.",
+      "description": "Das ist keine Störung: Die Regelung läuft mit den gelernten Werten weiter, und das Lernen geht weiter. Eine Kalibrierung misst, wie lange der Raum braucht, um auf die Heizung zu reagieren, um das gelernte Modell zu verfeinern."
     },
     "calibration_action_retry": {
       "title": "SmartPI versucht es in einer ruhigen Nacht von selbst erneut: Es ist nichts zu tun.",
@@ -291,6 +291,50 @@
     "calibration_advice_setpoint": {
       "title": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts.",
       "description": "Ein Impuls dauert etwa {duration}: Halten Sie den Sollwert in dieser Zeit unverändert, vorzugsweise nachts."
+    },
+    "calibration_cause_no_pulse": {
+      "title": "Kein Impuls hat seinen Heizschritt erreicht.",
+      "description": "Kein Impuls hat seinen Heizschritt erreicht."
+    },
+    "calibration_cause_room_warm": {
+      "title": "Es konnte kein Impuls starten: Der Raum lag die meiste Zeit mehr als {margin} °C über dem Sollwert.",
+      "description": "Es konnte kein Impuls starten: Der Raum lag die meiste Zeit mehr als {margin} °C über dem Sollwert."
+    },
+    "calibration_cause_room_cold": {
+      "title": "Es konnte kein Impuls starten: Der Raum lag die meiste Zeit mehr als {margin} °C unter dem Sollwert.",
+      "description": "Es konnte kein Impuls starten: Der Raum lag die meiste Zeit mehr als {margin} °C unter dem Sollwert."
+    },
+    "calibration_unread": {
+      "title": "Warum Impulse keine brauchbare Messung ergaben:",
+      "description": "Warum Impulse keine brauchbare Messung ergaben:"
+    },
+    "calibration_unread_small_rise": {
+      "title": "der Temperaturanstieg war zu klein, um mit dem Raumsensor gelesen zu werden",
+      "description": "der Temperaturanstieg war zu klein, um mit dem Raumsensor gelesen zu werden"
+    },
+    "calibration_unread_no_heat": {
+      "title": "es war keine Wirkung der Heizung zu sehen",
+      "description": "es war keine Wirkung der Heizung zu sehen"
+    },
+    "calibration_unread_daylight": {
+      "title": "bei Tageslicht gemessen",
+      "description": "bei Tageslicht gemessen"
+    },
+    "calibration_unread_unclear": {
+      "title": "die Antwort war nicht deutlich genug, um gelesen zu werden",
+      "description": "die Antwort war nicht deutlich genug, um gelesen zu werden"
+    },
+    "calibration_action_no_retry": {
+      "title": "SmartPI startet von selbst keine weitere Kalibrierung. Sie können auf Wunsch erneut eine Kalibrierung anfordern, zu einem Zeitpunkt, an dem der Sollwert etwa {duration} lang unverändert bleibt.",
+      "description": "SmartPI startet von selbst keine weitere Kalibrierung. Sie können auf Wunsch erneut eine Kalibrierung anfordern, zu einem Zeitpunkt, an dem der Sollwert etwa {duration} lang unverändert bleibt."
+    },
+    "calibration_action_setpoint_close": {
+      "title": "Damit eine Kalibrierung starten kann, stellen Sie den Sollwert nahe an die aktuelle Raumtemperatur, halten Sie ihn etwa {duration} lang unverändert und fordern Sie dann erneut eine Kalibrierung an.",
+      "description": "Damit eine Kalibrierung starten kann, stellen Sie den Sollwert nahe an die aktuelle Raumtemperatur, halten Sie ihn etwa {duration} lang unverändert und fordern Sie dann erneut eine Kalibrierung an."
+    },
+    "calibration_more": {
+      "title": "Mehr dazu: [wann eine Kalibrierung sinnvoll ist (Englisch)]({url}).",
+      "description": "Mehr dazu: [wann eine Kalibrierung sinnvoll ist (Englisch)]({url})."
     },
     "calibration_notice_no_night": {
       "title": "Keine ruhige Nacht für die automatische Kalibrierung",

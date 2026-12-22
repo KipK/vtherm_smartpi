@@ -50,6 +50,7 @@ from typing import Any
 from ..const import LEARNING_START_BOOTSTRAP, LEARNING_START_DIRECT, LEARNING_STARTS
 from ..hvac_mode import VThermHvacMode_COOL, VThermHvacMode_HEAT
 from .calibration import (
+    CALIBRATION_START_OVER_C,
     DECISION_MOVING,
     DECISION_STANDS,
     HEATING_RATE_AGREE,
@@ -141,6 +142,7 @@ class LearningStart:
         self._calibration_pulse_seen = False
         self._start_obstacle: str | None = None   # what held the pulse of the calibration back at this calculation
         self.waiting_reason: str | None = None    # why the calibration waits, as last evaluated (not saved)
+        self._waits = [0, 0]             # calculations a calibration waited: room past the start window, other (not saved)
         self._restart_pending = False    # a saved state was loaded: the first calculation anchors the restart wait
         self._restart_s: float | None = None   # time of the first calculation after the load of a saved state
         if owner is not None:
@@ -356,6 +358,8 @@ class LearningStart:
                 self._follow_calibration(now, hvac_mode, learning_stage, temp)   # its pulse ended: it may end now
         if cal.in_progress:
             self.waiting_reason = self._wait_reason(blocked, self._calibration_pulses_left(True))
+            if self.waiting_reason is not None:
+                self._note_waiting(self.waiting_reason == REASON_PULSE_RULES, target, temp, hvac_mode)
         self._follow_recovery(target, temp, hvac_mode)
         owner.est.calibrating = cal.in_progress
         self.reading.step(now, owner.learn_win.events.phase_start)
@@ -476,7 +480,8 @@ class LearningStart:
         """End report of the calibration that has just ended, once: result, automatic, interruptions (plain words and
         time), the calibration mode, its pulses, whether its response is confirmed, the responses the model took and
         the outcome of each of its events, the agreement of its heating-rate readings, ``retry`` (an automatic
-        calibration will be asked for again) and ``duration_s``, the time a pulse keeps the setpoint busy
+        calibration will be asked for again), ``room_past_setpoint`` (most of its wait was due to the room past the start
+        window of a pulse) and ``duration_s``, the time a pulse keeps the setpoint busy
         (smartpi/calibration_report.py sends it)."""
         report = self.calibration.take_report()
         if report is not None:
@@ -484,6 +489,7 @@ class LearningStart:
             report["duration_s"] = pulse_window_s(self._lag_s(mode))
             report["waiting_reason"] = self.waiting_reason
             self.waiting_reason = None
+            report["room_past_setpoint"] = self._waits[0] > self._waits[1]
             report["outcomes"] = self.model.calibration_outcomes
             report["retry"] = (not report["response_confirmed"] and self.model_reading.position is not None
                                and self.auto.retry_left(None if mode is None else str(mode)))
@@ -543,6 +549,7 @@ class LearningStart:
             _LOGGER.info("%s - Calibration request %s", self._name, reason)
             return reason == REQUEST_TAKEN_OVER
         self.waiting_reason = None   # the reason of a previous calibration is not this one's
+        self._waits = [0, 0]
         self.reading.start_calibration(time.monotonic())
         self.model.start_calibration()
         _LOGGER.info("%s - Calibration started%s", self._name, " automatically" if automatic else "")
@@ -564,10 +571,20 @@ class LearningStart:
         _LOGGER.info("%s - Measurement pulse asked for", self._name)
         return True
 
-    def follow_calibration(self, now: float, hvac_mode: object, temp: float | None = None) -> None:
+    def follow_calibration(
+        self, now: float, hvac_mode: object, temp: float | None = None, target: float | None = None,
+    ) -> None:
         """End check of a calibration in progress on a calculation that does not advance the pulses (guard cut)."""
         if self.calibration.in_progress:
             self._follow_calibration(now, hvac_mode, self.learning_stage, temp)
+        if self.calibration.in_progress and not self.pulse.active and temp is not None and target is not None:
+            self._note_waiting(True, target, temp, hvac_mode)
+
+    def _note_waiting(self, room_rules: bool, target: float, temp: float, hvac_mode: object) -> None:
+        """Count a calculation on which the calibration waited, for its end report: held back by the room past the start
+        window of a pulse (``room_rules``: nothing but the start rules of the pulse holds it back), or otherwise."""
+        over = target - temp if hvac_mode == VThermHvacMode_COOL else temp - target
+        self._waits[0 if room_rules and over > CALIBRATION_START_OVER_C + 1e-9 else 1] += 1
 
     def _follow_recovery(self, target: float, temp: float, hvac_mode: object) -> None:
         """After each calibration pulse the integral is held until the room reaches the setpoint (``recovering``)."""

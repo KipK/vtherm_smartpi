@@ -59,6 +59,7 @@ The calibration (`force_smartpi_calibration` service) runs a new measurement of 
 For it to succeed:
 
 - choose a time when **the setpoint will not change for several hours**; at night, at the night setpoint, works well;
+- **set the setpoint close to the room temperature**: a pulse starts only when the room is between 0.3 °C below and 0.2 °C above the setpoint (mirrored in cooling);
 - **do not turn off the thermostat** and do not pause the learning during that time;
 - avoid unmeasured heat losses or gains during the pulses (a door to a cold room left open, guests, a fireplace): both pulses would be biased alike. A heating rate the learning has already measured is changed only when its own recent measures confirm the reading; otherwise the reading is only published (`calibration.heating_rate_decision`);
 - the result appears in the diagnostics card (`calibration.result`): `response confirmed` means it succeeded. When the response is not confirmed, a Home Assistant notification gives the reason (for a calibration you requested, or an automatic one SmartPI will not repeat); you can request a new calibration right away.

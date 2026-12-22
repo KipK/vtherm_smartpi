@@ -59,6 +59,7 @@ La calibration (service `force_smartpi_calibration`) refait une mesure de la pi�
 Pour qu'elle réussisse :
 
 - choisissez un moment où **la consigne ne changera pas pendant plusieurs heures** ; la nuit, à la consigne de nuit, convient bien ;
+- **réglez la consigne près de la température de la pièce** : une impulsion ne démarre que si la pièce est entre 0,3 °C sous la consigne et 0,2 °C au-dessus (l'inverse en refroidissement) ;
 - **n'éteignez pas le thermostat** et ne suspendez pas l'apprentissage pendant ce temps ;
 - le résultat apparaît dans la carte de diagnostic (`calibration.result`) : `response confirmed` signifie que la calibration a réussi. Lorsque la réponse n'est pas confirmée, une notification Home Assistant en donne la raison (pour une calibration que vous avez demandée, ou une calibration automatique que SmartPI ne relancera pas) ; vous pouvez relancer une calibration aussitôt.
 
