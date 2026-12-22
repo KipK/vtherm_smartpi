@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 ### Documentation
 
 - The heating unavailable entity is to be on only while no heat reaches the emitter: a boiler lockout during which the pump keeps circulating hot water should not be mapped as unavailable for that part, since the heat still delivered would be counted as none and bias the learning.
+- The best practices advise giving Versatile Thermostat the raw sensor reading, not a smoothed or time-averaged value.
 
 ## [1.1.3]
 

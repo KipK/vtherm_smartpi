@@ -5,6 +5,7 @@ SmartPI learns your room on its own: how fast it heats up, how much heat it lose
 ## Before anything else
 
 - **A good sensor.** The best choice is a sensor with 0.01 °C resolution that reports at least every 5 minutes. A sensor with 0.1 °C resolution that reports on every change also works. Place it near the middle of the room, away from the radiator, direct sunlight and drafts.
+- **The raw sensor reading.** Give Versatile Thermostat the value the sensor reports, not one that is smoothed or averaged over time (Home Assistant Filter or Statistics entity, template, automation). Smoothing adds decimals that make the sensor look more precise than it is: SmartPI can then take noise for real cooling and misjudge the heat losses of the room.
 - **The outdoor temperature** must be available in Versatile Thermostat.
 - **The home location** must be set in Home Assistant (Settings > System > General). SmartPI uses it to know whether it is day or night and to ignore measurements distorted by the sun.
 - **Window detection** in Versatile Thermostat must be enabled (sensor or automatic detection).

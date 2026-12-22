@@ -5,6 +5,7 @@ SmartPI apprend votre pièce tout seul : sa vitesse de chauffe, ses pertes et le
 ## Avant tout
 
 - **Une bonne sonde.** L'idéal est une sonde au 0,01 °C qui publie au moins toutes les 5 minutes. Une sonde au 0,1 °C qui publie à chaque changement convient aussi. Placez-la vers le milieu de la pièce, loin du radiateur, du soleil direct et des courants d'air.
+- **La mesure brute de la sonde.** Donnez à Versatile Thermostat la valeur que publie la sonde, et non une valeur lissée ou moyennée dans le temps (entité « Filtre » ou « Statistiques » de Home Assistant, modèle, automatisation). Le lissage ajoute des décimales qui font paraître la sonde plus précise qu'elle ne l'est : SmartPI peut alors prendre du bruit pour un vrai refroidissement et mal estimer les pertes de la pièce.
 - **La température extérieure** doit être disponible dans Versatile Thermostat.
 - **La position de la maison** doit être renseignée dans Home Assistant (Paramètres > Système > Général). SmartPI s'en sert pour savoir s'il fait jour ou nuit et écarter les mesures faussées par le soleil.
 - **La détection des fenêtres** de Versatile Thermostat doit être activée (capteur ou détection automatique).
