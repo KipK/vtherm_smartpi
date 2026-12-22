@@ -248,7 +248,7 @@ Pendant le bootstrap, `learning.bootstrap_status` décrit l'étape en cours :
 | `step1 - waiting response model` | Aucune fenêtre d'apprentissage avant la publication du modèle de réponse du mode (la première phase de chauffe ou impulsion lue en entier le donne) |
 | `step2 - collecting emeas: A:n/5 B:n/5` | Collecte des mesures de `a` et `b` |
 
-`valve` vaut `null` sauf si le thermostat pilote une vanne. En mode vanne, il contient :
+`valve` vaut `null` si le thermostat ne pilote pas de vanne, et tant que la plage d'une vanne qui a des réglages d'ouverture n'est pas connue. En mode vanne, il contient :
 
 | Champ | Signification |
 |---|---|

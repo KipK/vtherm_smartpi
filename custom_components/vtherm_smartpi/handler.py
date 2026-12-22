@@ -43,7 +43,13 @@ from .const import (
 )
 from .hvac_mode import VThermHvacMode_OFF, VThermHvacMode_HEAT, VThermHvacMode_COOL
 from .commons import write_event_log
-from .valve_config_check import apply_valve_config_check, read_opening_chains, read_opening_remap, read_valve_mode
+from .valve_config_check import (
+    apply_valve_config_check,
+    is_valve_range_known,
+    read_opening_chains,
+    read_opening_remap,
+    read_valve_mode,
+)
 from .smartpi.valve_curve import ValveCurveParams
 
 if TYPE_CHECKING:
@@ -317,7 +323,7 @@ class SmartPIHandler:
         """Startup actions."""
         if self._removed:
             return
-        apply_valve_config_check(self._thermostat, self._valve_linearization_configured)
+        self._sync_valve_settings(self._thermostat.cycle_scheduler)
         # Check if we need to start the periodic recalculation timer
         await self.on_state_changed(True)
 
@@ -371,6 +377,21 @@ class SmartPIHandler:
             self._receipt_remove()
             self._receipt_remove = None
 
+    def _sync_valve_settings(self, scheduler) -> None:
+        """Give the valve curve the VT opening remap and publish the check of the valve settings."""
+        t = self._thermostat
+        algo = t.prop_algorithm
+        if not algo:
+            return
+        valve_mode = bool(getattr(scheduler, "is_valve_mode", False))
+        algo.configure_valve_linearization(
+            self._valve_linearization_configured and valve_mode,
+            self._valve_curve_params,
+            valve_mode=valve_mode,
+            remap=read_opening_remap(t),
+        )
+        apply_valve_config_check(t, self._valve_linearization_configured, scheduler)
+
     def on_scheduler_ready(self, scheduler) -> None:
         """Register SmartPI learning callbacks on the cycle scheduler."""
         algo = self._thermostat.prop_algorithm
@@ -380,13 +401,7 @@ class SmartPIHandler:
                 self._thermostat.minimal_deactivation_delay,
                 scheduler=scheduler,
             )
-            algo.configure_valve_linearization(
-                self._valve_linearization_configured
-                and bool(getattr(scheduler, "is_valve_mode", False)),
-                self._valve_curve_params,
-                valve_mode=bool(getattr(scheduler, "is_valve_mode", False)),
-                remap=read_opening_remap(self._thermostat),
-            )
+            self._sync_valve_settings(scheduler)
             self._remove_receipt_callback()
             # Older VT versions do not report applied commands
             if hasattr(scheduler, "register_command_receipt_callback"):
@@ -401,9 +416,6 @@ class SmartPIHandler:
                 )
                 scheduler.register_cycle_start_callback(self._on_legacy_cycle_started)
             scheduler.register_cycle_end_callback(algo.on_cycle_completed)
-            apply_valve_config_check(
-                self._thermostat, self._valve_linearization_configured, scheduler
-            )
 
     def _synchronize_scheduler_timing(
         self,
@@ -552,9 +564,10 @@ class SmartPIHandler:
                 isinstance(algo, SmartPI)
                 and getattr(algo, "valve_config_diag", None) is None
                 and read_valve_mode(t) is True
+                and is_valve_range_known(t)
             ):
-                # The valve check missed its startup and scheduler hooks: run it once.
-                apply_valve_config_check(t, self._valve_linearization_configured)
+                # The valve mode or range was unknown at the startup and scheduler hooks.
+                self._sync_valve_settings(t.cycle_scheduler)
             algo.vt_safety_override = safety is True
             if isinstance(algo, SmartPI):
                 # The restart is decided once, before the first observations of this session.

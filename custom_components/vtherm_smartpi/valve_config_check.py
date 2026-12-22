@@ -6,6 +6,11 @@ publishes them in the diagnostics and reads the opening remap that the valve
 linearization compensates. It raises a Home Assistant repair only for a remap
 that cannot be compensated.
 
+Versatile Thermostat applies the min and max openings in the unit of the valve
+entity (0 to 255 for some valves) and the opening threshold in percent of the
+command. They are converted here to percent of the valve range, which is known
+only once the valve has reported a first valid state.
+
 Home Assistant keeps the dismissal ("Ignore") of a repair while the issue is
 created again, but drops it when the issue is deleted. A repair is therefore
 deleted only when its condition has disappeared for a live thermostat, or when
@@ -85,11 +90,34 @@ def _remapping_underlyings(thermostat: Any) -> list[Any]:
     return [u for u in underlyings if getattr(u, "_has_valve_control", False) is True]
 
 
+def _native_max(under: Any) -> float | None:
+    """Return the fully open value of the valve entity; None until the valve has reported it."""
+    native_max = _as_float(getattr(under, "_max_open", None))
+    return native_max if native_max is not None and native_max > 0.0 else None
+
+
+def is_valve_range_known(thermostat: Any) -> bool:
+    """Return True when the range of every valve that remaps the opening is known."""
+    return all(_native_max(under) is not None for under in _remapping_underlyings(thermostat))
+
+
 def _remap_settings(under: Any) -> tuple[float | None, ...]:
-    """Return (threshold, min opening, max opening, max closing) of one underlying."""
-    return tuple(
-        _as_float(getattr(under, name, None))
-        for name in ("_opening_threshold", "_min_opening_degree", "_max_opening_degree", "_max_closing_degree")
+    """Return (threshold, min opening, max opening, max closing) of one underlying, in percent.
+
+    The min and max openings are converted from the unit of the valve entity. The max
+    closing is kept as is: only 100 (closed in any unit) can be compensated.
+    """
+    native_max = _native_max(under)
+
+    def opening_percent(name: str) -> float | None:
+        value = _as_float(getattr(under, name, None))
+        return None if value is None or native_max is None else value * 100.0 / native_max
+
+    return (
+        _as_float(getattr(under, "_opening_threshold", None)),
+        opening_percent("_min_opening_degree"),
+        opening_percent("_max_opening_degree"),
+        _as_float(getattr(under, "_max_closing_degree", None)),
     )
 
 
@@ -112,10 +140,13 @@ def _is_remap_active(thermostat: Any) -> bool:
 def read_opening_remap(thermostat: Any) -> OpeningRemap | None:
     """Return the opening remap the valve linearization can compensate.
 
-    None when no remap is active or when it cannot be compensated: the remapping
-    underlyings differ (SmartPI sends one command), a max closing degree below
-    100 keeps the valve open at a zero command, or a setting is missing.
+    None when no remap is active, while the range of a valve is unknown, or when the
+    remap cannot be compensated: the remapping underlyings differ (SmartPI sends one
+    command), a max closing degree below 100 keeps the valve open at a zero command,
+    or a setting is missing.
     """
+    if not is_valve_range_known(thermostat):
+        return None
     settings = {_remap_settings(u) for u in _remapping_underlyings(thermostat)}
     if len(settings) != 1:
         return None
@@ -189,8 +220,8 @@ def read_valve_mode(thermostat: Any, scheduler: Any = None) -> bool | None:
 def inspect_valve_config(
     thermostat: Any, linearization_enabled: bool, scheduler: Any = None
 ) -> ValveConfigCheck | None:
-    """Read the valve settings of a thermostat; None when it is not in valve mode."""
-    if read_valve_mode(thermostat, scheduler) is not True:
+    """Read the valve settings; None outside valve mode or while a valve range is unknown."""
+    if read_valve_mode(thermostat, scheduler) is not True or not is_valve_range_known(thermostat):
         return None
 
     dpercent = _as_float(getattr(thermostat, "_auto_regulation_dpercent", None))
@@ -219,9 +250,9 @@ def apply_valve_config_check(
 ) -> None:
     """Publish the valve check on the algorithm and sync the repair issues.
 
-    While the valve mode is undetermined nothing is published and no repair is
-    touched; outside valve mode the published check is emptied and the repairs
-    are left alone (a thermostat that is not a valve raises none).
+    While the valve mode or the range of a valve is unknown nothing is published
+    and no repair is touched; outside valve mode the published check is emptied and
+    the repairs are left alone (a thermostat that is not a valve raises none).
     """
     mode = read_valve_mode(thermostat, scheduler)
     algo = getattr(thermostat, "prop_algorithm", None)
@@ -231,6 +262,8 @@ def apply_valve_config_check(
         algo.valve_config_diag = None
         return
     check = inspect_valve_config(thermostat, linearization_enabled, scheduler)
+    if check is None:
+        return
     algo.valve_config_diag = check.to_diagnostics()
 
     try:

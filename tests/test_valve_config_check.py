@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smartpi.algo import SmartPI
@@ -13,8 +14,11 @@ from custom_components.vtherm_smartpi.handler import SmartPIHandler
 from custom_components.vtherm_smartpi.smartpi.valve_curve import (
     OpeningRemap,
     RemapCompensatedValveCurve,
+    TwoSlopeValveCurve,
     ValveCurveParams,
+    build_valve_curve,
 )
+from custom_components.vtherm_smartpi.smartpi.valve_sequencer import remap_opening
 from custom_components.vtherm_smartpi.valve_config_check import (
     ISSUE_DPERCENT_FILTER,
     ISSUE_OPENING_REMAP,
@@ -38,6 +42,8 @@ def _under(**overrides) -> SimpleNamespace:
         "_max_opening_degree": 100,
         "_max_closing_degree": 100,
         "_opening_threshold": 0,
+        "_min_open": 0,
+        "_max_open": 100,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -118,6 +124,91 @@ def test_different_remaps_between_valves_are_not_compensated():
 
     assert read_opening_remap(thermostat) is None
     assert inspect_valve_config(thermostat, True).issues == (ISSUE_OPENING_REMAP,)
+
+
+def test_full_native_range_is_the_identity():
+    """A max opening equal to the native max of the valve (255) is the full range."""
+    thermostat = _thermostat(under=_under(_has_valve_control=True, _max_opening_degree=255, _max_open=255))
+
+    check = inspect_valve_config(thermostat, True)
+    assert not check.opening_remap_active
+    assert check.issues == ()
+    assert read_opening_remap(thermostat) is None
+
+
+NATIVE_255_REMAPS = [
+    {"_max_opening_degree": 200},
+    {"_max_opening_degree": 100},
+    {"_max_opening_degree": 80},
+    {"_max_opening_degree": 255, "_min_opening_degree": 25},
+    {"_max_opening_degree": 100, "_min_opening_degree": 25},
+    {"_max_opening_degree": 255, "_opening_threshold": 3},
+]
+
+
+@pytest.mark.parametrize("settings", NATIVE_255_REMAPS)
+def test_native_range_remap_keeps_the_curve_in_physical_openings(settings):
+    """On a 0-255 valve the compensated command gives the opening the curve asks for."""
+    under = _under(_has_valve_control=True, _max_open=255, **settings)
+    thermostat = _thermostat(under=under)
+    check = inspect_valve_config(thermostat, True)
+    assert check.opening_remap_active
+    assert check.opening_remap_compensated
+    assert check.issues == ()
+
+    params = ValveCurveParams(min_valve=10.0, knee_valve=25.0, max_valve=100.0)
+    remap = read_opening_remap(thermostat)
+    curve = build_valve_curve(True, params, remap)
+    # The command is a whole percent: half a step of it, plus half a native step.
+    span = (remap.max_opening - remap.min_opening) / (100.0 - remap.threshold)
+    tolerance = 0.5 * span + 0.5 * 100.0 / 255.0 + 1e-6
+    for demand in (0.1, 0.3, 0.5, 0.7, 0.9, 1.0):
+        wanted = min(TwoSlopeValveCurve(params).apply(demand) * 100.0, remap.max_opening)
+        native = remap_opening(
+            round(curve.apply(demand) * 100.0),
+            under._min_opening_degree,
+            under._max_closing_degree,
+            under._max_opening_degree,
+            under._opening_threshold,
+        )
+        assert native * 100.0 / 255.0 == pytest.approx(wanted, abs=tolerance)
+
+
+def test_max_closing_below_100_is_not_compensated_on_a_native_range():
+    """A max closing below 100 leaves the valve open in any unit."""
+    thermostat = _thermostat(
+        under=_under(_has_valve_control=True, _max_opening_degree=255, _max_open=255, _max_closing_degree=90)
+    )
+
+    assert inspect_valve_config(thermostat, True).issues == (ISSUE_OPENING_REMAP,)
+
+
+def test_valves_are_compared_in_percent_of_their_range():
+    """Valves of different native ranges share a remap when their percentages are equal."""
+    full = _thermostat(regulation=[_under(), _under(_max_opening_degree=255, _max_open=255)])
+    assert not inspect_valve_config(full, True).opening_remap_active
+
+    same = _thermostat(regulation=[_under(_max_opening_degree=80), _under(_max_opening_degree=204, _max_open=255)])
+    assert read_opening_remap(same) == OpeningRemap(threshold=0.0, min_opening=0.0, max_opening=80.0)
+
+    # The same number on different ranges is not the same opening.
+    different = _thermostat(regulation=[_under(_max_opening_degree=80), _under(_max_opening_degree=80, _max_open=255)])
+    assert inspect_valve_config(different, True).issues == (ISSUE_OPENING_REMAP,)
+
+
+def test_unknown_valve_range_publishes_nothing_and_keeps_repairs():
+    """Until every valve has reported its range, the settings cannot be judged."""
+    thermostat = _thermostat(regulation=[_under(), _under(_max_opening_degree=80, _max_open=None)])
+    thermostat.prop_algorithm = MagicMock(valve_config_diag=None)
+    with patch(f"{MODULE}.ir.async_create_issue") as create, patch(
+        f"{MODULE}.ir.async_delete_issue"
+    ) as delete:
+        apply_valve_config_check(thermostat, True)
+
+    create.assert_not_called()
+    delete.assert_not_called()
+    assert thermostat.prop_algorithm.valve_config_diag is None
+    assert read_opening_remap(thermostat) is None
 
 
 def test_identity_remap_reads_no_remap():
@@ -378,3 +469,32 @@ def test_scheduler_ready_compensates_the_remap_under_linearization(fake_handler_
     assert algo.valve_curve.remap == OpeningRemap(threshold=3.0, min_opening=0.0, max_opening=100.0)
     assert algo.valve_config_diag["opening_remap_compensated"] is True
     assert ISSUE_OPENING_REMAP not in algo.valve_config_diag["issues"]
+
+
+@pytest.mark.parametrize("over_climate", [False, True])
+async def test_late_valve_range_sets_the_curve_at_the_next_control(fake_handler_runtime, over_climate):
+    """A range reported after the scheduler hook reaches the curve and the check together."""
+    thermostat = fake_handler_runtime
+    under = _under(_has_valve_control=True, _max_opening_degree=200, _max_open=None)
+    if over_climate:
+        thermostat._underlyings_valve_regulation = [under]
+    else:
+        thermostat._underlyings = [under]
+    handler = SmartPIHandler(thermostat)
+    handler.init_algorithm()
+    handler._valve_linearization_configured = True
+    handler._valve_curve_params = ValveCurveParams(min_valve=10.0, knee_valve=25.0, max_valve=100.0)
+    thermostat.cycle_scheduler.is_valve_mode = True
+    algo = thermostat.prop_algorithm
+
+    handler.on_scheduler_ready(thermostat.cycle_scheduler)
+    await handler.control_heating()
+    assert algo.valve_config_diag is None
+    assert isinstance(algo.valve_curve, TwoSlopeValveCurve)
+
+    under._max_open = 255
+    await handler.control_heating()
+    assert isinstance(algo.valve_curve, RemapCompensatedValveCurve)
+    assert algo.valve_curve.remap.max_opening == pytest.approx(200 * 100 / 255)
+    assert algo.valve_config_diag["opening_remap_compensated"] is True
+    assert algo.valve_config_diag["issues"] == []

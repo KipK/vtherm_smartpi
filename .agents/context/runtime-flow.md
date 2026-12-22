@@ -65,10 +65,11 @@ VT calls the `InterfacePropAlgorithmHandler` methods (contract in `vtherm_api/in
   - else legacy: warning, `_on_legacy_cycle_started` as cycle-start callback, valve position read back from
     `thermostat.valve_open_percent`;
   - always registers `SmartPI.on_cycle_completed` as cycle-end callback.
-- `async_startup`: `valve_config_check.apply_valve_config_check` (observation only), then `on_state_changed(True)`.
-  The valve check also runs at the end of `on_scheduler_ready` and, once, at the first calculation while
-  `valve_config_diag` is None and the scheduler is in valve mode. It publishes `live.valve` and raises only the
-  `opening_remap` repair; while the valve mode is undetermined (no scheduler or algorithm) nothing is touched, and
+- `async_startup`: `_sync_valve_settings`, then `on_state_changed(True)`. That method sets the valve curve with the VT
+  opening remap, then runs `valve_config_check.apply_valve_config_check`. It also runs in `on_scheduler_ready` and, once,
+  at the first calculation where `valve_config_diag` is None, the scheduler is in valve mode and the valve range is known
+  (over_climate_valve: always there, its valves start after `async_startup`). The check publishes `live.valve` and raises only the
+  `opening_remap` repair; while the valve mode (no scheduler or algorithm) or a valve range is unknown nothing is touched, and
   outside valve mode only `live.valve` is emptied. Repairs are never deleted at removal or reload (HA drops the
   "Ignore" of a deleted issue); `async_setup` deletes once per start the issues of unknown VT climate unique ids and
   the obsolete `dpercent_filter`/`period_filter` ones (`cleanup_valve_config_issues`).

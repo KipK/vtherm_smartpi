@@ -243,7 +243,7 @@ During the bootstrap, `learning.bootstrap_status` describes the current step:
 | `step1 - waiting response model` | No learning window before the response model of the mode is published (the first heating phase or pulse read as a whole gives it) |
 | `step2 - collecting emeas: A:n/5 B:n/5` | Collecting the `a` and `b` measurements |
 
-`valve` is `null` unless the thermostat drives a valve. In valve mode it contains:
+`valve` is `null` unless the thermostat drives a valve, and until the range of a valve with opening settings is known. In valve mode it contains:
 
 | Field | Meaning |
 |---|---|
