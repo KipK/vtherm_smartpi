@@ -21,6 +21,10 @@ jobs:
           repository: jmcollin78/versatile_thermostat
           path: versatile_thermostat
 
+      # The valve tests read Versatile Thermostat from a sibling folder of the repository and are skipped without it.
+      - name: Link Versatile Thermostat next to the repository
+        run: ln -s "$GITHUB_WORKSPACE/versatile_thermostat" "$GITHUB_WORKSPACE/../versatile_thermostat"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
