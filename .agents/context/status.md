@@ -1,10 +1,10 @@
 # Branch status: workstreams, open questions, next steps
 
-BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.1.3). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
+BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.2.0). Short index only, at most 60 lines: one to three lines per item (goal, state, next step). Narratives, bench numbers and field follow-ups live in the local task folders (`.agents/local/tasks/`, unversioned); outcomes go to `decisions.md`. On a merge, resolve it to the merged result.
 
 ## Released
 
-`master` is released as 1.1.3 (`CHANGELOG.md`); mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`. `0.6-hotfixes` holds the 0.6.x line.
+`master` is released as 1.2.0 (`CHANGELOG.md`); mechanisms in `decisions.md`, details in `algorithm-core.md` and `algorithm-room-model.md`. `0.6-hotfixes` holds the 0.6.x line.
 
 ## Workstreams
 
@@ -19,7 +19,7 @@ BRANCH-SPECIFIC index of the branch it lives on (here `master`, released as 1.1.
 
 - **Deadband slow integral**: in the code (setting 0-100 %, default 25 %; the damped-P option removed), from a frozen bench (`decisions.md`). The integral-only loop in the band swings slowly on a settled room; the opt-in option **Proportional term in the deadband** damps it (`decisions.md`). Next: field check of the option on a switch room and on a valve (valve moves).
 
-- **Fine valve modulation**: adopted (`decisions.md`), merged on `master`, unreleased, option off by default for valve thermostats. Next: release; field check on a thermostatic valve (valve moves, battery, swing).
+- **Fine valve modulation** (shipped in 1.2.0): adopted (`decisions.md`), option off by default for valve thermostats. Next: field check on a thermostatic valve (valve moves, battery, swing).
 
 - **VT opening remap compensated under valve linearization** (shipped in 1.1.0): repair only when not compensable (max closing < 100, valves set differently). Next: field check on a TRVZB with the 3 % threshold.
 

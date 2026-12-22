@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0]
+
 ### Calibration
 
 - A calibration, requested or automatic, is no longer held back by brief recurring heating cuts such as the lockout of a boiler burner of a few minutes several times an hour. The pulses of a calibration wait for an expected heating cut only when, in the same hours of one of the two previous days, the heating unavailable entity was on for one period of more than 30 minutes or for more than a quarter of those hours. Before, any cut in those hours held them: a requested calibration waited until its 48 hour limit with no pulse and an automatic one was never requested.
