@@ -100,6 +100,7 @@ Standing design rules (apply to any change):
 | Cap of the gains' dead time by the response model | Not silent (fast emitters) or no gain (emitter lag) | Run records | None |
 | Setback anticipation | No next setpoint in VT or `vtherm_api`; a forecast is a second reference; a floor's setback excess is mostly free cooling | Trace study | None (scheduler's job) |
 | Start in PI with fallback gains and no measurement, shorter hysteresis bootstrap | No model without measurement pulses; a shorter bootstrap makes two heavy phases share the low `a` of wall-mass rooms (owner dropped it) | Screening | Direct start with measurement pulses (`learning_start`) or the bootstrap |
+| Matching the indoor-outdoor gap of an OFF window to its trimmed slope, alone or blended with the power correction | Alone: `b` error not improved (-4 %, 95 % interval -12 to +3 %). Blend: +7 % (-1 to +18 %), no better than the power alone and more complex | External closed-loop review bench, 60 main cells | Correct the residual power alone, if anything (candidate, section 4) |
 
 ## 3. Release line timeline
 
@@ -117,6 +118,7 @@ Standing design rules (apply to any change):
 ## 4. Open questions / not yet decided
 
 - Deferred learning items awaiting winter field data (mild-weather `b` is biased low by free gains): power returning inside an OFF window, optional stopping in sliding windows, dead time bias of about one sensor period, window anchor and EMA alpha per dt.
+- Candidate, not adopted: residual emitter power of an OFF window averaged over the samples the slope keeps (the slope drops the first 10 %, the power mean does not, so the first `b` after a cut reads 3 to 6 % high). Review bench: published `b` error about 10 % lower in relative terms (0.08 point, two seed sets, 95 % interval +1 to +22 %), no change in comfort, command or `b/a`; worse with sun and a 0.1 C sensor. Before adopting: bench a wrong `theta`/`tau_e`, short OFF phases, cold start, rooms with walls.
 - Dedicated tuning for slow emitters (floor heating, heavy radiators): more overshoot after a large setpoint increase. Emitter inertia in the gains helps only rooms without mass (massive rooms sit at `KP_MIN`/`KI_MIN`). A low-margin floor with a correct `a` rises later and heats until the setback: accepted (section 2).
 - Room model: first publication after about 6 days; short setbacks with heavy walls keep it unpublished; valves unsupported; gains present every night are missed; 0.1 C sensors with mass rooms refused.
 - Guard-cut floor assumes the feed-forward already balances losses; cold start or slow sensors can unwind a still-needed integral.
