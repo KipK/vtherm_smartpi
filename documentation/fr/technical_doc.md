@@ -1042,11 +1042,11 @@ Les protections complémentaires actuellement présentes sont :
 - anti-windup à chaque tick sur la limite haute applicable (voir ci-dessous),
 - `I:HOLD` explicite pendant le temps mort effectif après une reprise pour `window_resume` et `power_shedding_resume` en chauffage,
 - `I:HOLD` avec source `vt_safety` pendant que le mode sécurité de Versatile Thermostat applique sa puissance par défaut à la place de la commande SmartPI,
-- `I:HOLD` avec source `deadband_hysteresis_shell` tant que l'état de deadband hystérétique est actif et que l'erreur est hors de la deadband centrale,
+- `I:HOLD` avec source `deadband_hysteresis_shell` tant que l'état de deadband hystérétique est actif et que l'erreur est hors de la deadband centrale, uniquement lorsque la vitesse de l'intégrale dans la bande morte est de 0 %,
 - `I:HOLD` avec source `governance_sensor_invalid` tant qu'aucune température extérieure n'a été reçue (régime `DEGRADED`),
 - `I:HOLD` avec source `calibration_recovery` après chaque impulsion de calibration jusqu'à ce que la pièce atteigne la consigne,
 - `I:HOLD` avec source `heating_unavailable` tant que l'entité de chauffage indisponible est à `on` (`smartpi/learning_block.py`), puis le `I:HOLD` explicite `heating_unavailable_resume` sur le temps mort effectif compté depuis son retour à `off` (l'épisode de chauffe ou de refroidissement repart à cet instant), par le maintien de reprise ci-dessus. Ce maintien ne met pas la gouvernance en `HOLD` : les fenêtres d'apprentissage continuent au retour, de sorte qu'une fenêtre active peut couvrir des cycles marche/arrêt complets de l'entité même quand la chaleur revient chaque fois moins longtemps que le temps mort effectif,
-- gel de P et I dans la deadband centrale.
+- dans la deadband, l'intégrale avance à la part de sa vitesse donnée par le réglage **Vitesse de l'intégrale dans la bande morte** (25 % par défaut, `I:RUN(deadband)`). Dans la deadband centrale, elle est gelée (`I:FREEZE(deadband)`) à 0 % ou pendant un autre maintien, et P vaut 0 sauf si l'option **Terme proportionnel dans la bande morte** est activée.
 
 L'anti-windup agit à chaque calcul, dans l'espace de demande linéaire, sur la limite haute applicable : `1`, ou l'image linéaire de `max_on_percent` lorsqu'elle est plus basse. Il comporte deux parties :
 
@@ -1058,9 +1058,9 @@ Ne sont pas traités comme une saturation : la quantification de Versatile Therm
 Le calcul distingue aussi deux zones autour de la consigne :
 
 - la deadband hystérétique, utilisée pour stabiliser l'état `in_deadband`,
-- la deadband centrale réelle, définie par `abs(error_i) < deadband_c` une fois la constante de temps de la pièce fiable, utilisée pour geler effectivement P et I.
+- la deadband centrale réelle, définie par `abs(error_i) < deadband_c` une fois la constante de temps de la pièce fiable, où P vaut 0 (ou est réduit, avec l'option du terme proportionnel) et où l'intégrale est gelée lorsque sa vitesse dans la bande morte est de 0 %.
 
-Cette séparation évite de garder P et I gelés uniquement parce que l'hystérésis maintient encore l'état de deadband alors que l'erreur a déjà quitté la deadband configurée.
+Cette séparation évite de garder P à 0 uniquement parce que l'hystérésis maintient encore l'état de deadband alors que l'erreur a déjà quitté la deadband configurée. La vitesse réduite de l'intégrale s'applique aux deux zones.
 
 ---
 
@@ -1387,7 +1387,7 @@ Cette gouvernance est centrale :
 - elle évite de faire bouger les gains dans des régimes peu informatifs,
 - elle laisse malgré tout l'apprentissage thermique actif dans certains régimes contraints comme `SATURATED`.
 
-La matrice pilote uniquement la mise à jour des gains et l'apprentissage thermique. Une transition de régime (`REGIME_TRANSITION`) gèle les gains et l'apprentissage mais ne maintient pas l'intégrale. L'intégrale n'est maintenue que par les sources listées dans les protections de la section 4 (deadtime, phases de reprise, `vt_safety`, `calibration_recovery`) et par deux sources liées à la gouvernance : `deadband_hysteresis_shell` (état de deadband hystérétique actif, erreur hors de la deadband centrale) et `governance_sensor_invalid` (régime `DEGRADED` avant la réception d'une première température extérieure). Lorsque la sonde extérieure cesse de fournir des valeurs après une première valeur, le régime est `DEGRADED` : les gains et l'apprentissage thermique restent gelés, l'intégrale continue d'intégrer, et la chaîne de commande utilise la dernière température extérieure valide.
+La matrice pilote uniquement la mise à jour des gains et l'apprentissage thermique. Une transition de régime (`REGIME_TRANSITION`) gèle les gains et l'apprentissage mais ne maintient pas l'intégrale. L'intégrale n'est maintenue que par les sources listées dans les protections de la section 4 (deadtime, phases de reprise, `vt_safety`, `calibration_recovery`) et par deux sources liées à la gouvernance : `deadband_hysteresis_shell` (état de deadband hystérétique actif, erreur hors de la deadband centrale, vitesse de l'intégrale dans la bande morte à 0 %) et `governance_sensor_invalid` (régime `DEGRADED` avant la réception d'une première température extérieure). Lorsque la sonde extérieure cesse de fournir des valeurs après une première valeur, le régime est `DEGRADED` : les gains et l'apprentissage thermique restent gelés, l'intégrale continue d'intégrer, et la chaîne de commande utilise la dernière température extérieure valide.
 
 ---
 

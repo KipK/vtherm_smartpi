@@ -1436,11 +1436,11 @@ Additional protections currently present are:
 - per-tick anti-windup on the applicable upper limit (see below),
 - explicit `I:HOLD` during the effective dead time after a resume for `window_resume` and `power_shedding_resume` in heating mode,
 - `I:HOLD` with source `vt_safety` while Versatile Thermostat safety mode applies its default power instead of the SmartPI command,
-- `I:HOLD` with source `deadband_hysteresis_shell` while the hysteretic deadband state is active and the error is outside the core deadband,
+- `I:HOLD` with source `deadband_hysteresis_shell` while the hysteretic deadband state is active and the error is outside the core deadband, only when the integral speed in the deadband is 0 %,
 - `I:HOLD` with source `governance_sensor_invalid` while no outdoor temperature has been received yet (`DEGRADED` regime),
 - `I:HOLD` with source `calibration_recovery` after each calibration pulse until the room reaches the setpoint,
 - `I:HOLD` with source `heating_unavailable` while the heating unavailable entity is on (`smartpi/learning_block.py`), then the explicit `I:HOLD` `heating_unavailable_resume` over the effective dead time counted from the instant it turns off (the heating or cooling episode restarts then), through the resume hold below. This hold does not put the governance in `HOLD`: the learning windows go on over the return, so that an active window can span full on/off cycles of the entity even when the heat comes back for less than the effective dead time each time,
-- freeze of P and I inside the core deadband.
+- inside the deadband, the integral runs at the share of its speed given by the **Integral speed in the deadband** setting (25 % by default, `I:RUN(deadband)`). In the core deadband it is frozen (`I:FREEZE(deadband)`) at 0 % or while another hold applies, and P is 0 unless the **Proportional term in the deadband** option is on.
 
 The anti-windup acts at every calculation, in the linear demand space, on the applicable upper limit: `1`, or the linear image of `max_on_percent` when it is lower. It has two parts:
 
@@ -1452,9 +1452,9 @@ The following are not treated as saturation: Versatile Thermostat quantization a
 The calculation also distinguishes two zones around the setpoint:
 
 - the hysteretic deadband, used to stabilize the `in_deadband` state,
-- the core deadband, defined by `abs(error_i) < deadband_c` once the time constant of the room is reliable, used to actually freeze P and I.
+- the core deadband, defined by `abs(error_i) < deadband_c` once the time constant of the room is reliable, where P is 0 (or reduced, with the proportional term option) and where the integral is frozen when its speed in the deadband is 0 %.
 
-This separation avoids keeping P and I frozen only because the hysteresis still holds the deadband state while the error has already left the configured deadband.
+This separation avoids keeping P at 0 only because the hysteresis still holds the deadband state while the error has already left the configured deadband. The slow speed of the integral applies to both zones.
 
 ---
 
@@ -1835,7 +1835,7 @@ This governance is central because:
 - it avoids moving gains in poorly informative regimes,
 - it still keeps thermal learning active in some constrained regimes such as `SATURATED`.
 
-The matrix drives the gain updates and thermal learning only. A regime transition (`REGIME_TRANSITION`) freezes gains and learning but does not hold the integral. The integral is held only by the sources listed in the protections of section 4 (deadtime, resume phases, `vt_safety`, `calibration_recovery`) and by two governance-related sources: `deadband_hysteresis_shell` (hysteretic deadband state active, error outside the core deadband) and `governance_sensor_invalid` (`DEGRADED` regime before a first outdoor temperature has been received). When the outdoor sensor stops reporting after a first value, the regime is `DEGRADED`: gains and thermal learning stay frozen, the integral keeps integrating, and the control path uses the last valid outdoor temperature.
+The matrix drives the gain updates and thermal learning only. A regime transition (`REGIME_TRANSITION`) freezes gains and learning but does not hold the integral. The integral is held only by the sources listed in the protections of section 4 (deadtime, resume phases, `vt_safety`, `calibration_recovery`) and by two governance-related sources: `deadband_hysteresis_shell` (hysteretic deadband state active, error outside the core deadband, integral speed in the deadband at 0 %) and `governance_sensor_invalid` (`DEGRADED` regime before a first outdoor temperature has been received). When the outdoor sensor stops reporting after a first value, the regime is `DEGRADED`: gains and thermal learning stay frozen, the integral keeps integrating, and the control path uses the last valid outdoor temperature.
 
 ---
 

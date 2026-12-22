@@ -2136,8 +2136,9 @@ class SmartPI:
             integrator_hold, integrator_hold_source = True, "vt_safety"
 
         # Deadband ENTRY: no bumpless transfer. The integral keeps its
-        # naturally accumulated value and is simply frozen by compute_pwm.
-        # On deadband exit the PI resumes from this authentic state and the
+        # accumulated value; inside the deadband compute_pwm moves it at
+        # deadband_integral_ratio of its speed (0 freezes it, as does another
+        # hold). On deadband exit the PI resumes from this state and the
         # integrator fills the gap to hold power within a few cycles — the
         # building's thermal inertia absorbs the brief transient.
 
