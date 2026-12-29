@@ -475,7 +475,7 @@ def test_without_sensor_the_holding_power_is_zero_with_a_plain_reason_and_no_ste
     assert result.u_ff1 == 0.0 and result.ff_reason == FF_REASON_NO_SENSOR and result.warmup_scale == 0.5
     assert step.update(learned=result, target_temp=20.0, ext_temp=5.0) == 0.0
     assert water.public() == {"mode": "without sensor", "emitter": "radiator", "water_temperature": None,
-                              "heat_output_factor": 1.0, "water_too_cold": False}
+                              "heat_output_factor": 1.0, "heat_time_share": 1.0, "water_too_cold": False}
 
 
 def test_a_smartpi_without_sensor_publishes_the_reason_and_a_zero_holding_power(clock):  # noqa: F811
@@ -617,7 +617,7 @@ def test_the_published_block_has_plain_values(clock):  # noqa: F811
     algo = _learned()
     assert algo.get_published_diagnostics()["water"] == {
         "mode": "off", "emitter": None, "water_temperature": None, "heat_output_factor": 1.0,
-        "water_too_cold": False}
+        "heat_time_share": 1.0, "water_too_cold": False}
     _with_sensor(algo, 60.0)
     room = _Room(algo, clock)
     room.target = TARGET + 2.0

@@ -75,7 +75,7 @@ class WaterTransition:
         self.power_unit = False
         if phi is None:
             return
-        self._convert(algo, water.heating_factor or phi, phi, to_power=False, loaded=True)
+        self._convert(algo, water.heating_factor or phi, water.last_divisor, to_power=False, loaded=True)
         if water.mode == MODE_WITHOUT_SENSOR:
             self._move = _INTO_INTEGRAL
 
@@ -86,7 +86,7 @@ class WaterTransition:
         water = algo.water
         if self.power_unit or not water.dividing:
             return
-        self._convert(algo, water.heating_factor or water.phi, water.phi, to_power=True, loaded=False)
+        self._convert(algo, water.heating_factor or water.last_phi, water.phi, to_power=True, loaded=False)
         self.power_unit = True
         if self.holding_power_off:
             self.holding_power_off = False

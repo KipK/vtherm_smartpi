@@ -1009,7 +1009,8 @@ tandis qu'une détection dont la tendance avant démarrage est rejetée la termi
 une impulsion donne un seul événement même lorsqu'une coupure de chaleur tombe dans son
 étape à pleine puissance. L'historique de la pièce et le modèle de pièce, qui
 enregistrent la commande et non la puissance délivrée, excluent ses relevés (raison
-`heating unavailable`). L'entité maintient l'intégrale (ci-dessus).
+`heating unavailable`). L'entité maintient l'intégrale (ci-dessus), sauf
+dans les courtes pauses avec l'option eau chaude et une sonde (ci-dessous).
 
 Avec l'option eau chaude et une sonde (`water_curve.py`), l'entité agit aussi sur le
 facteur d'eau : tant qu'elle est à `on`, la température d'eau n'est pas échantillonnée et
@@ -1019,6 +1020,22 @@ du cycle), le premier échantillon relance le filtre et les échantillons des 5 
 suivantes sont pris sans filtre, pour que le facteur suive le départ pendant qu'il
 chauffe. Ces échantillons, et ceux pris tant que l'entité est à `on`, ne sont pas des
 échantillons de chauffe du premier facteur, et le premier facteur n'en est pas tiré.
+
+Les conversions entre puissance et commande divisent alors par le facteur multiplié par la
+part du temps avec chaleur $s$ (`heat_share.py`, `HeatShare`, publiée dans
+`water.heat_time_share`). Sur les derniers cycles complets de l'entité (une chaleur vue
+depuis son début, puis une pause de moins de `SHORT_PAUSE_MAX_S = 1800` s) qui couvrent au
+moins `SPAN_S = 3600` s, $s = \sum chaleur / \sum (chaleur + pause)$, bornée à
+[`SHARE_FLOOR = 0.25`, 1] et gardée entre deux retours de la chaleur. Une chaleur plus
+longue que la plus longue de ces cycles compte aussitôt, et `SPAN_S` au-delà les efface
+($s = 1$). Une pause plus longue est une coupure : elle ne donne pas de cycle et $s$ est
+gardée pendant elle. Un trou de `GAP_S = 600` s sans calcul relance l'observation et garde
+les cycles, qui sont sauvegardés (`water_state.boiler_cycles`). Un relais adopte $s$ à un
+nouveau cycle, une vanne quand elle varie de plus de 2 %. La limite de puissance du PI est
+multipliée par $s$, et `learning_ratio` est divisé par elle : l'apprentissage compte
+toujours la puissance délivrée pendant qu'il y a de la chaleur. Tant que les conversions
+divisent, l'intégrale n'est maintenue que lorsqu'une pause a duré `SHORT_PAUSE_MAX_S`
+(`LearningBlock.holds_integral`), et une pause plus courte n'arme aucun maintien de reprise.
 
 Les états transitoires de rattrapage ne sont pas restaurés après reboot :
 
@@ -1097,6 +1114,7 @@ Cette séparation évite de garder P à 0 uniquement parce que l'hystérésis ma
 | `starting_values.py`   | valeurs de départ de `a` et `b`, relâchement et crédit de montée en charge |
 | `learning_start.py`    | début de l'apprentissage (phase de l'algorithme, source de la commande, transmission des valeurs retenues) |
 | `learning_block.py`    | blocage de l'apprentissage : pause du service et de l'entité de perturbation ; entité de chauffage indisponible : puissance délivrée nulle pour l'apprentissage, intégrale maintenue |
+| `heat_share.py`        | part du temps avec chaleur sur les courtes pauses d'une chaudière, qui divise la commande d'un émetteur à eau chaude avec sonde |
 | `learning_outcomes.py` | compteurs bornés des issues de fenêtres d'apprentissage  |
 | `gains.py`             | calcul et gel des gains                                  |
 | `controller.py`        | PI discret, anti-windup, maintien, hystérésis, transferts d'intégrale |
@@ -1234,7 +1252,7 @@ Sans prise en charge des reçus par Versatile Thermostat, SmartPI engage la puis
 - `build_published_diagnostics()` : la fonction qui construit ce payload.
 
 `diagnostic_history.py` enveloppe ce payload dans `schema_version`, `live` et le
-bloc stable de trente-trois séries `history`. Les entités normales excluent `live` du
+bloc stable de trente-quatre séries `history`. Les entités normales excluent `live` du
 Recorder ; la sous-classe debug l'enregistre directement. Le mode debug ne fait que sélectionner la classe de capteur enregistrée ; il n'ajoute pas de second bloc de diagnostic.
 
 `control.last_restart` donne la décision sur le redémarrage de la session courante : `bridged`, la durée d'arrêt `downtime_s` (en secondes, `null` lorsque l'horloge a sauté ou que rien n'a été sauvegardé) et, pour un redémarrage non ponté, la `reason` en mots simples. Il vaut `null` avant le premier calcul d'un thermostat restauré depuis un stockage, et pour un thermostat sans état sauvegardé.

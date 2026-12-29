@@ -25,7 +25,7 @@ _GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     ("learning", ("learning",), ("enabled", "stage", "block_reason", "last_reason")),
     ("calibration", ("calibration",), ("state", "result", "heating_rate_decision")),
-    ("water", ("water",), ("mode", "heat_output_factor", "water_too_cold")),
+    ("water", ("water",), ("mode", "heat_output_factor", "heat_time_share", "water_too_cold")),
     ("room_model", ("room_model",), ("status",)),
 )
 

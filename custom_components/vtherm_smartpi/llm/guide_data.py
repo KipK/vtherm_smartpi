@@ -45,6 +45,10 @@ Command chain (power.*, percent):
   setpoint the heating is cut.
 - Integral (temperature.integral_error, integral_mode): accumulated error in degC*min; ki times it is its share.
 
+Hot-water heating with a sensor: the command is the power divided by water.heat_output_factor (what the emitter gives at
+this water temperature) and by water.heat_time_share (share of the time with heat over boiler pauses under 30 minutes,
+read from the heating unavailable entity; 1 without such pauses). The integral is held only in longer pauses.
+
 Learning:
 - Bootstrap: on/off heating around the setpoint while the model is learned (phase Hysteresis). Direct start: normal
   regulation from the first minute with measurement pulses (three at first, more until values are kept and the response
@@ -346,7 +350,8 @@ _FINDINGS = (
      "apart, each once the emitter has been commanded on for 5 minutes in a row (half of a shorter switch on time); "
      "an emitter that seldom heats takes longer."),
     ("heating_unavailable", "info",
-     "The heating unavailable entity is on: the learning goes on with no power delivered meanwhile, the integral is held.",
+     "The heating unavailable entity is on: the learning goes on with no power delivered meanwhile, the integral is held "
+     "(with a hot-water sensor, from 30 minutes on: the command accounts for the short pauses of the boiler).",
      "Normal while the emitter cannot produce (boiler off, hot-water priority, defrost); measurement and calibration "
      "pulses go on and wait for the heat. Set it on only while no heat reaches the emitter."),
     ("learning_paused", "warning",

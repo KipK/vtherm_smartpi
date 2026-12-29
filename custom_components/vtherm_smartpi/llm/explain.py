@@ -126,7 +126,7 @@ class _Frame:
             ff=number(get_path(h, "power", "ff_percent")),
             p=number(get_path(h, "power", "p_percent")),
             i=number(get_path(h, "power", "i_percent")),
-            water_factor=number(get_path(h, "water", "heat_output_factor")),
+            water_factor=_water_divisor(h),
             phase=get_path(h, "control", "phase"),
             integral_mode=get_path(h, "temperature", "integral_mode"),
             regime=get_path(h, "governance", "regime"),
@@ -152,6 +152,12 @@ class _Frame:
         if self.ff is None or self.p is None or self.i is None:
             return None
         return self.ff + self.p + self.i
+
+
+def _water_divisor(history: Any) -> float | None:
+    """What a hot-water command is divided by: the heat output factor times the share of the time with heat."""
+    factor, share = (number(get_path(history, "water", key)) for key in ("heat_output_factor", "heat_time_share"))
+    return factor if factor is None or share is None else factor * share
 
 
 def _error_sign(frames: Sequence[_Frame], hvac_mode: str | None) -> tuple[int, str]:

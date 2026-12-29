@@ -224,6 +224,7 @@
   "water",
   "water.emitter",
   "water.heat_output_factor",
+  "water.heat_time_share",
   "water.mode",
   "water.water_temperature",
   "water.water_too_cold"

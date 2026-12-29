@@ -42,7 +42,7 @@ Sources of truth: `smartpi/diagnostics.py::build_published_diagnostics` (one
 `power.{applied_percent,command_percent,pi_percent,ff_percent,p_percent,i_percent}`,
 `model.{a,b,effective_dead_time_s,dead_time_s,response_time_constant_s}`,
 `governance.regime`, `learning.{stage,block_reason,last_reason}`, `calibration.state`,
-`water.{water_temperature,heat_output_factor}`, `feedforward.source`,
+`water.{water_temperature,heat_output_factor,heat_time_share}`, `feedforward.source`,
 `room_model.{a,b_eq,forecast_error_1h_c,forecast_error_12h_c}`.
 Series are null when their block is missing; other live-only fields need debug mode or logs.
 
@@ -134,7 +134,7 @@ never "zero". `tau_min` is the sentinel `9999.0` when tau is unreliable.
 | `analysis.feedforward` | Holding power | `reason`, `u_ff1`, `u_ff_final`, `u_ff_effective` (the last two equal `u_ff1`) |
 | `analysis.deadtime`, `analysis.governance` | Dead-time detector, gain freeze | `state`, `heat_last_outcome` (HEAT) or `cool_last_outcome` (COOL); `last_decision_gains`, `last_freeze_reason_gains`, `kp_source` |
 | `valve` | VT valve settings (null outside valve mode) | `vt_dpercent`, `vt_period_min`, `opening_remap_active`, `opening_remap_compensated`, `issues`, `quantization_step_linear_percent` |
-| `water` | Hot-water curve (additive for Equinox) | `mode` (`off`/`with sensor`/`without sensor`), `emitter`, `water_temperature`, `heat_output_factor` (1: not divided), `water_too_cold` |
+| `water` | Hot-water curve (additive for Equinox) | `mode` (`off`/`with sensor`/`without sensor`), `emitter`, `water_temperature`, `heat_output_factor` (1: not divided), `heat_time_share` (command divided by it too; 1: no short pause), `water_too_cold` |
 | `room_model` | Room model with walls | `status`, `tracking`, `walls`, `a`, `b_eq`, `last_refusal_reason`, `energy_balance_*`, `sensor_resolution_c`, `forecast_error_c`, `quiet_periods.{reason,count,last}`, `data_invalid_reason`, `history_h`, `last_error` |
 | `summary` | Plain state for dashboards | `step`, `step_progress_percent`, `activity`, `waiting_for` |
 
@@ -175,7 +175,7 @@ Integral modes (`temperature.integral_mode`, `smartpi/controller.py`, `algo.py`)
 | `I:SKIP(SAT_HI\|SAT_LO)` | output saturated against the error: integration blocked |
 | `I:UNWIND(SAT_*)` | saturated but within 1.5 sensor steps of setpoint: integral may shrink toward 0 |
 | `I:CLAMP(near_ovr)` | error <= 0.04 degC: integral cannot grow (overshoot clamp) |
-| `I:HOLD` / `I:HOLD(<mode>)` | frozen; source in `integral_hold_source`: `deadtime` (effective dead time after an episode start), `deadband_hysteresis_shell`, `governance_sensor_invalid` (no outdoor temp yet), `vt_safety` (VT safety default power), `calibration_recovery` (after a calibration pulse until the setpoint), `heating_unavailable` (entity on), `window_resume`, `power_shedding_resume`, `heating_unavailable_resume` (dead time after the entity turns off) |
+| `I:HOLD` / `I:HOLD(<mode>)` | frozen; source in `integral_hold_source`: `deadtime` (effective dead time after an episode start), `deadband_hysteresis_shell`, `governance_sensor_invalid` (no outdoor temp yet), `vt_safety` (VT safety default power), `calibration_recovery` (after a calibration pulse until the setpoint), `heating_unavailable` (entity on; from 30 min on when the water factor divides), `window_resume`, `power_shedding_resume`, `heating_unavailable_resume` (dead time after the entity turns off) |
 | `I:RUN(deadband)` | deadband, set speed |
 | `I:FREEZE(deadband)` | core, speed 0 or other hold |
 | `I:FREEZE(missing_sensor)` / `I:FREEZE(hvac_off)` | no indoor temp (output 0 or kept restart command) / HVAC off |

@@ -26,8 +26,12 @@ measurement events (a switch's noted cycles are forgotten at each change of the 
 power while the heating is unavailable and the command otherwise (its start of a measurement wants a near-full command),
 and the arming of a measurement pulse waits for the heat. The integral is held
 (``INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE``); back to off, the integral stays held for the effective dead time of the
-emitter through the resume hold (smartpi/resume_hold.py), counted from that instant. The room history and the room
-model, which record the command and not the delivered power, exclude its ticks (``exclusion_for``).
+emitter through the resume hold (smartpi/resume_hold.py), counted from that instant. When the command is divided by the
+water factor (a hot-water emitter with its sensor, smartpi/water_curve.py) it is also divided by the share of the time
+with heat over the short pauses of the boiler (smartpi/heat_share.py): the integral then answers to the mean power over
+these cycles, so it is not held in the first ``SHORT_PAUSE_MAX_S`` of a pause nor after a shorter one. The room
+history and the room model, which record the command and not the delivered power, exclude its ticks
+(``exclusion_for``).
 
 An entity is a ``binary_sensor`` or an ``input_boolean``; only the state ``on`` counts as on: ``off``, ``unavailable``,
 ``unknown`` and an absent entity count as off. The states are read at the start of every calculation, the first one
@@ -51,6 +55,7 @@ import time
 from typing import Any, Mapping
 
 from ..const import CONF_SMART_PI_DISTURBANCE_ENTITY, CONF_SMART_PI_HEATING_UNAVAILABLE_ENTITY
+from .heat_share import SHORT_PAUSE_MAX_S
 from .resume_hold import ResumeHoldSource
 from .room_model.const import RM_EXCLUDED_WINDOW
 
@@ -100,6 +105,7 @@ class LearningBlock:
         self._disturbance_entity: str | None = None
         self._heating_unavailable_entity: str | None = None
         self._applied = False   # the block whose effects were applied
+        self._pause_start: float | None = None   # monotonic time the heating-unavailable entity was first read on
         self.heat_back_at: float | None = None   # monotonic time of the last return of the heat
 
     def configure(self, hass: Any, config: Mapping[str, Any]) -> None:
@@ -181,11 +187,22 @@ class LearningBlock:
         self.water_waiting = self._owner.water.waiting
         if self._heating_unavailable_entity is not None:
             self._owner._start.cuts.note(time.time(), self.heating_unavailable)   # when calibration pulses may start
+        if self.heating_unavailable and not was_unavailable:
+            self._pause_start = now
         self._apply(now)
         if was_unavailable != self.heating_unavailable:
             self._owner._start.forget_cycles()   # the noted cycles hold the power of the other state
         if was_unavailable and not self.heating_unavailable:
             self._heating_back(now)
+
+    def holds_integral(self, now: float) -> bool:
+        """The heating is unavailable, and has been for ``SHORT_PAUSE_MAX_S`` or more when the command is divided by the
+        share of the time with heat (smartpi/water_curve.py)."""
+        return self.heating_unavailable and not self._short_pause(now)
+
+    def _short_pause(self, now: float) -> bool:
+        return (self._owner.water.dividing and self._pause_start is not None
+                and now - self._pause_start < SHORT_PAUSE_MAX_S)
 
     def heat_off(self) -> bool:
         """The heating-unavailable entity is on now (read before the water temperature, smartpi/water_curve.py)."""
@@ -205,10 +222,13 @@ class LearningBlock:
                      f"blocked ({self._block_reason})" if blocked else "resumed")
 
     def _heating_back(self, now: float) -> None:
-        """The emitter produces again: its effective dead time counts from now, the integral is held over it and the
-        anticipation reads the slope from now on."""
+        """The emitter produces again: the anticipation reads the slope from now on and, except after a short pause that
+        the command accounts for, the effective dead time counts from now and the integral is held over it."""
         owner = self._owner
         self.heat_back_at = now
+        if self._short_pause(now):
+            owner._anticipation.restart(now)
+            return
         if owner._t_heat_episode_start is not None:
             owner._t_heat_episode_start = now
         if owner._t_cool_episode_start is not None:

@@ -2130,7 +2130,7 @@ class SmartPI:
             integrator_hold, integrator_hold_source = True, "governance_sensor_invalid"
         elif not integrator_hold and self._start.recovering:  # back to the setpoint after a calibration pulse
             integrator_hold, integrator_hold_source = True, "calibration_recovery"
-        if self.learning_block.heating_unavailable:  # the emitter does not produce: the error is not the PI's
+        if self.learning_block.holds_integral(now):  # a long cut: the error is not the PI's
             integrator_hold, integrator_hold_source = True, INTEGRAL_HOLD_SOURCE_HEATING_UNAVAILABLE
         if self.vt_safety_override:  # the PI does not drive the actuator
             integrator_hold, integrator_hold_source = True, "vt_safety"

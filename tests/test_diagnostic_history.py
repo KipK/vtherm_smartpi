@@ -58,7 +58,7 @@ def test_history_contains_only_equinox_time_series() -> None:
         "governance": {"regime": None},
         "learning": {"stage": None, "block_reason": None, "last_reason": None},
         "calibration": {"state": None},
-        "water": {"water_temperature": None, "heat_output_factor": None},
+        "water": {"water_temperature": None, "heat_output_factor": None, "heat_time_share": None},
         "feedforward": {"source": None},
         "room_model": {
             "a": None,
@@ -136,7 +136,7 @@ def test_history_carries_the_first_diagnosis_series() -> None:
     live["governance"] = {"regime": "EXCELLENT", "thermal_update_decision": "x"}
     live["learning"] = {"stage": "monitoring", "block_reason": "none", "last_reason": "learn_ok", "enabled": True}
     live["calibration"] = {"state": "idle", "pulses": []}
-    live["water"] = {"mode": "on", "water_temperature": 41.5, "heat_output_factor": 0.8}
+    live["water"] = {"mode": "on", "water_temperature": 41.5, "heat_output_factor": 0.8, "heat_time_share": 0.4}
 
     history = build_history_diagnostics(live)
 
@@ -150,7 +150,7 @@ def test_history_carries_the_first_diagnosis_series() -> None:
     assert history["governance"] == {"regime": "EXCELLENT"}
     assert history["learning"] == {"stage": "monitoring", "block_reason": "none", "last_reason": "learn_ok"}
     assert history["calibration"] == {"state": "idle"}
-    assert history["water"] == {"water_temperature": 41.5, "heat_output_factor": 0.8}
+    assert history["water"] == {"water_temperature": 41.5, "heat_output_factor": 0.8, "heat_time_share": 0.4}
 
 
 def test_history_new_series_are_null_when_their_block_is_missing() -> None:
@@ -162,4 +162,4 @@ def test_history_new_series_are_null_when_their_block_is_missing() -> None:
     assert history["governance"] == {"regime": None}
     assert history["learning"] == {"stage": None, "block_reason": None, "last_reason": None}
     assert history["calibration"] == {"state": None}
-    assert history["water"] == {"water_temperature": None, "heat_output_factor": None}
+    assert history["water"] == {"water_temperature": None, "heat_output_factor": None, "heat_time_share": None}

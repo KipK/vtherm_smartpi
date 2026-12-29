@@ -60,7 +60,7 @@ def _learning(live: _Live) -> list[dict[str, Any]]:
         findings.append(_finding(
             "heating_unavailable", "info",
             "The heating unavailable entity is on: the learning goes on and counts no power delivered meanwhile; the "
-            "integral is held.",
+            "integral is held (with a hot-water sensor, from 30 minutes on: the command accounts for short pauses).",
             live, "learning.block_reason", "temperature.integral_hold_source"))
     elif reason is not None:
         cause = _BLOCK_REASONS.get(reason, str(reason))

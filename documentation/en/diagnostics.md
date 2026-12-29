@@ -38,7 +38,7 @@ Debug mode records both `live` and `history`. The content is not duplicated
 inside `history`: the historical contract remains identical in both modes.
 Debug mode therefore changes retention, not publication.
 
-The `history` block contains these thirty-three series:
+The `history` block contains these thirty-four series:
 
 | Path under `history` | Meaning |
 |---|---|
@@ -70,6 +70,7 @@ The `history` block contains these thirty-three series:
 | `calibration.state` | State of the calibration, as in `live.calibration.state` |
 | `water.water_temperature` | Filtered water temperature of the hot-water heating; `null` without it |
 | `water.heat_output_factor` | Share of the reference power the emitter delivers at the water temperature (1 when the power is not divided) |
+| `water.heat_time_share` | Share of the time with heat over the short pauses of the boiler (1 without a pause) |
 | `feedforward.source` | Holding power source, as in `live.feedforward.source` (always `learned model`) |
 | `room_model.a` | Heating response of the room model, in the units of `model.a`; `null` before a publication |
 | `room_model.b_eq` | Static loss of the room model, in the units of `model.b`; `null` before a publication |
@@ -132,7 +133,8 @@ indoor temperature.
 
 `temperature.integral_hold_source` is `calibration_recovery` while the integral
 is held after a calibration pulse, until the room reaches the setpoint. It is
-`heating_unavailable` while the heating unavailable entity is on, then
+`heating_unavailable` while the heating unavailable entity is on (from 30 minutes on
+when `water.mode` is `with sensor` and a factor is known), then
 `heating_unavailable_resume` while the integral stays held for the effective dead
 time of the response model after it turns off.
 
@@ -356,6 +358,7 @@ feed-forward):
 | `emitter` | `radiator` or `floor`; `null` when `mode` is `off` |
 | `water_temperature` | Filtered supply water temperature in °C, one decimal; `null` without a sensor and before the first value |
 | `heat_output_factor` | Share of the reference power that the emitter delivers at the water temperature, between 0.05 and 1; the command is divided by it. `1` while the command is not divided: option off, `without sensor`, cooling, or no first factor yet |
+| `heat_time_share` | Share of the time with heat over the short pauses of the boiler (heating unavailable entity on for less than 30 minutes), between 0.25 and 1; the command is divided by it too. `1` without the entity, without such pauses, and while the command is not divided |
 | `water_too_cold` | `true` while the mean water of the emitter is less than 4 K above the room (until it exceeds 5 K); `false` when the command is not divided |
 
 The reasons that go with the option:

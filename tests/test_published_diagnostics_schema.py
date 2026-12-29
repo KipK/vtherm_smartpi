@@ -319,6 +319,7 @@ def test_recorded_history_key_paths() -> None:
         "temperature.setpoint",
         "water",
         "water.heat_output_factor",
+        "water.heat_time_share",
         "water.water_temperature",
     ]
     live_paths = _paths(published)

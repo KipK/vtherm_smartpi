@@ -46,6 +46,13 @@ Modes (set by the configuration):
   is not adopted from them.
 - ``without sensor``: the outdoor feed-forward is off (the emitter power is unknown), the division is inactive.
 
+A boiler that stops for short pauses gives heat for a part of the time only. With the heating-unavailable entity the
+conversions divide by ``phi`` times the share of the time with heat (smartpi/heat_share.py), so that the mean power over
+the cycles of the boiler is the one asked for; the power limit follows. ``phi`` below and above stands for that product
+wherever a command is converted. The share is adopted as the factor is (at a new cycle for a switch, beyond the deadband
+for a valve), saved with it, and 1 without the entity. ``learning_ratio`` divides by it: the learning counts the power
+delivered now, and zero in the pauses, so ``a`` and ``b`` keep their meaning.
+
 Thresholds that mean a share of the actuator (start of a dead-time measurement, start of a pulse, full and zero
 command of the on/off control, saturation, classes of the learning windows, the floor of Kp) read the share of the full
 command (``share``) or are multiplied by ``phi``; the event record of a switch gives its on edges the power ``phi``.
@@ -73,6 +80,7 @@ from ..const import (
 from ..hvac_mode import VThermHvacMode_COOL
 from .const import clamp
 from .feedforward import FFResult
+from .heat_share import HeatShare
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -156,7 +164,9 @@ class WaterCurve:
         self._sensor: str | None = None
         self._active = False            # the option applies to this calculation (not off, not cooling)
         self._phi: float | None = None  # factor in force; None until a first one is adopted
-        self._phi_before: float | None = None  # factor in force before the last adoption
+        self._share_meter = HeatShare()   # share of the time with heat over the short pauses of the boiler
+        self._share = 1.0                 # share in force: the command is divided by phi x share
+        self._phi_before: float | None = None  # divisor in force before the last adoption
         self._candidate: float | None = None  # factor of the last calculation
         self._t_w: float | None = None  # filtered water temperature
         self._t_w_ts: float | None = None
@@ -196,8 +206,9 @@ class WaterCurve:
 
     @property
     def phi(self) -> float:
-        """The factor in force (1 when the conversions do not divide)."""
-        return self._phi if self.dividing else 1.0
+        """The divisor in force: the factor times the share of the time with heat (1 when the conversions do not
+        divide)."""
+        return self._phi * self._share if self.dividing else 1.0
 
     @property
     def missing(self) -> bool:
@@ -228,11 +239,11 @@ class WaterCurve:
 
     @property
     def learning_ratio(self) -> float:
-        """Power the emitter delivers now over the power the factor in force converts: the factor of the present
-        reading over the factor in force, 1 without a present reading or when the conversions do not divide."""
-        if not self.dividing or self._phi_now is None:
+        """Power the emitter delivers now over the power the divisor in force converts: the factor of the present
+        reading (the factor in force without one) over the divisor, 1 when the conversions do not divide."""
+        if not self.dividing:
             return 1.0
-        return self._phi_now / self._phi
+        return (self._phi if self._phi_now is None else self._phi_now) / self.phi
 
     @property
     def too_cold(self) -> bool:
@@ -243,19 +254,19 @@ class WaterCurve:
         """Actuator command of a power: the valve curve of the share of the available power."""
         if not self.dividing:
             return curve.apply(power)
-        return curve.apply(min(1.0, power / self._phi))
+        return curve.apply(min(1.0, power / self.phi))
 
     def invert(self, curve: Any, actuator: float) -> float:
         """Power of an actuator command."""
         if not self.dividing:
             return curve.invert(actuator)
-        return curve.invert(actuator) * self._phi
+        return curve.invert(actuator) * self.phi
 
     def limit(self, curve: Any, max_on: float | None) -> float | None:
         """Largest power: the maximum output (an actuator limit) in power, bounded by the factor. None without a bound."""
         if not self.dividing:
             return curve.invert(max_on) if max_on is not None and curve.params else max_on
-        return self._phi if max_on is None else self._phi * curve.invert(max_on)
+        return self.phi if max_on is None else self.phi * curve.invert(max_on)
 
     @property
     def ceiling(self) -> float:
@@ -266,7 +277,7 @@ class WaterCurve:
     def share(self, power: float) -> float:
         """Share of the full actuator command that a power takes, at most 1 (the power itself when the conversions do
         not divide). A threshold that means "this share of what the emitter can do" compares it, not the power."""
-        return min(1.0, power / self._phi) if self.dividing else power
+        return min(1.0, power / self.phi) if self.dividing else power
 
     def level(self, power: float) -> float | None:
         """On/off level of a stored command: 0 (zero command), 1 (full command) or None (a modulated command). When the
@@ -276,12 +287,12 @@ class WaterCurve:
             return power if power in (0.0, 1.0) else None
         if power <= 0.0:
             return 0.0
-        full = min(self._phi, self._phi_before or self._phi)
+        full = min(self.phi, self._phi_before or self.phi)
         return 1.0 if power >= full * (1.0 - 1e-9) else None
 
     def cap(self, power: float) -> float:
         """A remembered power bounded by the power available now (unchanged when the conversions do not divide)."""
-        return min(power, self._phi) if self.dividing else power
+        return min(power, self.phi) if self.dividing else power
 
     def feedforward(self, result: FFResult, step: Any) -> FFResult:
         """Without a sensor the holding power is 0 with its reason, and the calibration step of the learned holding
@@ -301,6 +312,13 @@ class WaterCurve:
         self._active = self.mode != MODE_OFF and hvac_mode != VThermHvacMode_COOL
         if not self._active or self.mode != MODE_WITH_SENSOR:
             return
+        before = self.phi if self.dividing else None
+        share = self._share_meter.update(now, heat_available)
+        if share != self._share and (
+            abs(share - self._share) > VALVE_DEADBAND * self._share if valve_mode
+            else self._cycle_end is None or now >= self._cycle_end - CONTIGUITY_S
+        ):
+            self._phi_before, self._share = before, share
         if heat_available and self._heat_off:
             self._restart_filter = True
             self._raw_until = now + START_GRACE_S
@@ -338,7 +356,7 @@ class WaterCurve:
         else:  # a switch: at the first value and at the calculation that opens a new cycle
             adopt = self._phi is None or self._cycle_end is None or now >= self._cycle_end - CONTIGUITY_S
         if adopt and self._candidate != self._phi:
-            self._phi_before, self._phi = self._phi, self._candidate
+            self._phi_before, self._phi = before, self._candidate
 
     def _factor(self, t_water: float, room_temp: float) -> tuple[float, float]:
         """Excess of the mean water over the room and the unclamped factor at a supply temperature."""
@@ -396,12 +414,20 @@ class WaterCurve:
         do not divide."""
         return self._phi
 
+    @property
+    def last_divisor(self) -> float | None:
+        """The last factor known times the last share of the time with heat (None before any factor)."""
+        return None if self._phi is None else self._phi * self._share
+
     def save_state(self) -> dict:
-        """The last factor, filtered water temperature and heating samples of a configuration with a sensor; empty
+        """The last factor, filtered water temperature, heating samples and boiler cycles with a sensor; empty
         while none was known and in the other modes (a later start with a sensor then waits for first samples)."""
         if self.mode != MODE_WITH_SENSOR or (self._phi is None and self._t_w is None and not self._heating):
             return {}
-        return {STATE_KEY: {"phi": self._phi, "water_temperature": self._t_w, "heating_factors": list(self._heating)}}
+        saved = {"phi": self._phi, "water_temperature": self._t_w, "heating_factors": list(self._heating)}
+        if cycles := self._share_meter.save():
+            saved["boiler_cycles"] = cycles
+        return {STATE_KEY: saved}
 
     def load_state(self, state: Mapping[str, Any] | None) -> None:
         """Restore the saved values; a state without them leaves the option as at a first start."""
@@ -417,16 +443,19 @@ class WaterCurve:
         if isinstance(heating, list):
             self._heating = [float(f) for f in heating if isinstance(f, (int, float)) and not isinstance(f, bool)
                              and math.isfinite(f) and PHI_FLOOR <= f <= 1.0][-HEATING_SAMPLES:]
+        self._share_meter.load(saved.get("boiler_cycles"))
+        self._share = self._share_meter.value
 
     # -- diagnostics -------------------------------------------------------------------------------------------
     def public(self) -> dict:
-        """live.water: the mode, the emitter type, the filtered water temperature, the factor in force (1 when the
-        power is not divided) and the too-cold state."""
+        """live.water: the mode, the emitter type, the filtered water temperature, the factor and the share of the time
+        with heat in force (1 when the power is not divided) and the too-cold state."""
         on = self.mode != MODE_OFF
         return {
             "mode": self.mode,
             "emitter": self.emitter if on else None,
             "water_temperature": round(self._t_w, 1) if on and self._t_w is not None else None,
-            "heat_output_factor": round(self.phi, 3),
+            "heat_output_factor": round(self._phi if self.dividing else 1.0, 3),
+            "heat_time_share": round(self._share if self.dividing else 1.0, 3),
             "water_too_cold": self.too_cold,
         }

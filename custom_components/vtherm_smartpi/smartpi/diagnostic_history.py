@@ -89,6 +89,7 @@ def build_history_diagnostics(live: Mapping[str, Any]) -> dict[str, Any]:
         "water": {
             "water_temperature": water.get("water_temperature"),
             "heat_output_factor": water.get("heat_output_factor"),
+            "heat_time_share": water.get("heat_time_share"),
         },
         "feedforward": {
             "source": feedforward.get("source"),

@@ -541,7 +541,7 @@ def test_diagnostic_sensor_builds_stable_envelope_and_deduplicates(hass) -> None
             "governance": {"regime": None},
             "learning": {"stage": None, "block_reason": None, "last_reason": None},
             "calibration": {"state": None},
-            "water": {"water_temperature": None, "heat_output_factor": None},
+            "water": {"water_temperature": None, "heat_output_factor": None, "heat_time_share": None},
             "feedforward": {"source": None},
             "room_model": {
                 "a": None,

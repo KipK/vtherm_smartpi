@@ -1404,7 +1404,8 @@ again (`min_off_time_seconds`), in the pulses of the learning stage and of a cal
 alike, while a detection whose pre-start trend is rejected still ends it (`not armed`);
 one pulse gives one event even when a heat cut falls inside its full-power step. The room history and the room model, which record the
 command and not the delivered power, exclude its ticks (reason `heating unavailable`).
-The entity holds the integral (above).
+The entity holds the integral (above), except in short pauses with the hot-water option
+and a sensor (below).
 
 With the hot-water option and a sensor (`water_curve.py`), the entity also acts on the
 water factor: while it is on the water temperature is not sampled and the factor in
@@ -1414,6 +1415,21 @@ first sample restarts the filter and the samples of the 5 minutes that follow ar
 unfiltered, so that the factor follows the supply as it warms up. Those samples, and
 the ones taken while the entity is on, are not heating samples of the first factor, and
 the first factor is not taken from them.
+
+The conversions between power and command then divide by the factor times the share of
+the time with heat $s$ (`heat_share.py`, `HeatShare`, published `water.heat_time_share`).
+Over the last complete cycles of the entity (a heat seen from its start, then a pause
+under `SHORT_PAUSE_MAX_S = 1800` s) that span at least `SPAN_S = 3600` s,
+$s = \sum heat / \sum (heat + pause)$, clamped to [`SHARE_FLOOR = 0.25`, 1] and held
+between two returns of the heat. Heat longer than the longest one of these cycles counts at
+once, and `SPAN_S` beyond it drops them ($s = 1$). A longer pause is a cut: it gives no
+cycle and $s$ is held through it. A gap of `GAP_S = 600` s without a calculation
+restarts the observation and keeps the cycles, which are saved (`water_state.boiler_cycles`).
+A switch adopts $s$ at a new cycle, a valve when it moves by more than 2 %. The power
+limit of the PI is multiplied by $s$, and `learning_ratio` is divided by it, so the
+learning still counts the power delivered while there is heat. While the conversions
+divide, the integral is held only once a pause has lasted `SHORT_PAUSE_MAX_S`
+(`LearningBlock.holds_integral`), and a shorter pause arms no resume hold.
 
 Transient catch-up states are not restored after a reboot:
 
@@ -1491,6 +1507,7 @@ This separation avoids keeping P at 0 only because the hysteresis still holds th
 | `starting_values.py`   | starting values of `a` and `b`, release and warm-up credit |
 | `learning_start.py`    | start of the learning (phase of the algorithm, source of the command, hand-over of the kept values) |
 | `learning_block.py`    | learning block: pause of the service and of the disturbance entity; heating unavailable entity: zero delivered power for the learning, integral held |
+| `heat_share.py`        | share of the time with heat over the short pauses of a boiler, which divides the command of a hot-water emitter with a sensor |
 | `learning_outcomes.py` | bounded counters of learning-window outcomes                |
 | `gains.py`             | gain calculation and freezing                               |
 | `controller.py`        | discrete PI, anti-windup, hold, hysteresis, integral transfers |
@@ -1679,7 +1696,7 @@ opening commits nothing.
 - `build_published_diagnostics()`: the function that builds that payload.
 
 `diagnostic_history.py` wraps this payload in `schema_version`, `live` and the
-stable thirty-three-series `history` block. Normal sensor entities exclude `live` from
+stable thirty-four-series `history` block. Normal sensor entities exclude `live` from
 Recorder; the debug sensor subclass records it directly. The debug option only selects the sensor class that is recorded; it does not
 add a second diagnostic block.
 

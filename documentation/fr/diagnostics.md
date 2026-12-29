@@ -38,7 +38,7 @@ Le mode debug enregistre `live` et `history`. Le contenu n'est pas dupliqué
 dans `history` : le contrat historique reste identique dans les deux modes. Le
 mode debug change donc la conservation, pas la publication.
 
-Le bloc `history` contient ces trente-trois séries :
+Le bloc `history` contient ces trente-quatre séries :
 
 | Chemin sous `history` | Signification |
 |---|---|
@@ -70,6 +70,7 @@ Le bloc `history` contient ces trente-trois séries :
 | `calibration.state` | État de la calibration, comme dans `live.calibration.state` |
 | `water.water_temperature` | Température d'eau filtrée du chauffage à eau chaude ; `null` sans lui |
 | `water.heat_output_factor` | Part de la puissance de référence que l'émetteur délivre à la température d'eau (1 quand la puissance n'est pas divisée) |
+| `water.heat_time_share` | Part du temps avec chaleur sur les courtes pauses de la chaudière (1 sans pause) |
 | `feedforward.source` | Source de la puissance de maintien, comme dans `live.feedforward.source` (toujours `learned model`) |
 | `room_model.a` | Réponse de chauffe du modèle de pièce, dans les unités de `model.a` ; `null` avant une publication |
 | `room_model.b_eq` | Déperdition statique du modèle de pièce, dans les unités de `model.b` ; `null` avant une publication |
@@ -133,7 +134,8 @@ température du dernier calcul, `analysis.control.anticipation_c` vaut `0` et
 `temperature.integral_hold_source` vaut `calibration_recovery` tant que
 l'intégrale est figée après une impulsion de calibration, jusqu'à ce que la
 pièce atteigne la consigne. Il vaut `heating_unavailable` tant que l'entité de
-chauffage indisponible est à `on`, puis `heating_unavailable_resume` tant que
+chauffage indisponible est à `on` (à partir de 30 minutes quand `water.mode` vaut
+`with sensor` et qu'un facteur est connu), puis `heating_unavailable_resume` tant que
 l'intégrale reste figée pendant le temps mort effectif du modèle de réponse après son
 retour à `off`.
 
@@ -361,6 +363,7 @@ feed-forward structurel) :
 | `emitter` | `radiator` ou `floor` ; `null` quand `mode` vaut `off` |
 | `water_temperature` | Température filtrée de l'eau de départ en °C, une décimale ; `null` sans sonde et avant la première valeur |
 | `heat_output_factor` | Part de la puissance de référence que l'émetteur fournit à la température d'eau, entre 0,05 et 1 ; la commande est divisée par lui. `1` tant que la commande n'est pas divisée : option décochée, `without sensor`, refroidissement, ou pas encore de premier facteur |
+| `heat_time_share` | Part du temps avec chaleur sur les courtes pauses de la chaudière (entité de chauffage indisponible à `on` moins de 30 minutes), entre 0,25 et 1 ; la commande est aussi divisée par elle. `1` sans l'entité, sans pause de ce type, et tant que la commande n'est pas divisée |
 | `water_too_cold` | `true` tant que l'eau moyenne de l'émetteur est à moins de 4 K au-dessus de la pièce (jusqu'à ce qu'elle dépasse 5 K) ; `false` quand la commande n'est pas divisée |
 
 Les raisons qui accompagnent l'option :
