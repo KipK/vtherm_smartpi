@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.2.1]
+
 ### Regulation
 
 - With hot-water heating, its water-temperature sensor and the heating unavailable entity, the command accounts for the short pauses of the boiler (under 30 minutes, such as a burner lockout after each run). SmartPI measures the share of the time with heat and divides the command by it, and the integral is no longer held in these pauses nor after them. Before, a boiler that heats for a third of the time left the room below the setpoint for hours after a rise. Nothing changes without the entity, without the sensor or without such pauses. A room with an emitter far more powerful than it needs can go slightly further past the setpoint.
